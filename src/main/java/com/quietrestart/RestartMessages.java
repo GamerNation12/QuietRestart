@@ -34,7 +34,7 @@ public final class RestartMessages {
         return prefix()
                 .append(Component.literal("Server restarting in ").withStyle(ChatFormatting.GRAY))
                 .append(Component.literal(formatDuration(secondsLeft)).withStyle(tone, ChatFormatting.BOLD))
-                .append(Component.literal(" — " + reason).withStyle(ChatFormatting.DARK_GRAY));
+                .append(Component.literal(" — " + reason).withStyle(ChatFormatting.GRAY));
     }
 
     public static Component voteExpired(int votes) {
@@ -42,6 +42,29 @@ public final class RestartMessages {
                 .append(Component.literal("Restart vote expired with ").withStyle(ChatFormatting.GRAY))
                 .append(Component.literal(votes + (votes == 1 ? " vote" : " votes")).withStyle(ChatFormatting.YELLOW))
                 .append(Component.literal(". No restart scheduled.").withStyle(ChatFormatting.GRAY));
+    }
+
+    public static Component status(String text) {
+        return prefix().append(Component.literal(text).withStyle(ChatFormatting.GRAY));
+    }
+
+    public static Component about() {
+        return prefix()
+                .append(Component.literal("Version " + Updater.currentVersion() + ", made by ").withStyle(ChatFormatting.GRAY))
+                .append(FmCommand.url("GamerNation12", "https://github.com/GamerNation12"))
+                .append(Component.literal(". Music by ").withStyle(ChatFormatting.GRAY))
+                .append(FmCommand.url("DJ Scratch", DjScratchApi.SITE))
+                .append(Component.literal(".").withStyle(ChatFormatting.GRAY));
+    }
+
+    public static Component updateReady(String version) {
+        return status("Version " + version + " is installed and starts with the next restart.");
+    }
+
+    public static Component votingToggled(boolean enabled) {
+        return prefix().append(Component.literal(enabled
+                ? "Restart voting is open again." : "Restart voting is paused.")
+                .withStyle(enabled ? ChatFormatting.GREEN : ChatFormatting.GOLD));
     }
 
     public static Component cancelled(String reason) {

@@ -1,2 +1,7 @@
 QuietRestart (Forge 1.20.1)
-Created by: GamerNation12
+Created by GamerNation12
+https://github.com/GamerNation12
+
+/fm is powered by DJ Scratch, a Discord music-stats bot also by GamerNation12.
+https://dj-scratch.is-a-fullstack.dev
+https://github.com/GamerNation12/DJ-Scratch

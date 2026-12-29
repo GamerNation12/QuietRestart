@@ -9,26 +9,38 @@ import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.server.ServerStartedEvent;
 import net.minecraftforge.event.server.ServerStoppingEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.IExtensionPoint;
+import net.minecraftforge.fml.ModLoadingContext;
 import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.config.ModConfig;
+import net.minecraftforge.fml.event.lifecycle.FMLLoadCompleteEvent;
+import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
 
 @Mod(QuietRestart.MOD_ID)
 public final class QuietRestart {
     public static final String MOD_ID = "quietrestart";
 
     public QuietRestart() {
+        ModLoadingContext.get().registerConfig(ModConfig.Type.COMMON, QuietRestartConfig.SPEC);
         ModNetwork.register();
+        // Different versions can play together as long as they speak the same network format.
+        ModLoadingContext.get().registerExtensionPoint(IExtensionPoint.DisplayTest.class,
+                () -> new IExtensionPoint.DisplayTest(() -> ModNetwork.PROTOCOL,
+                        (remote, isServer) -> ModNetwork.PROTOCOL.equals(remote)));
+        FMLJavaModLoadingContext.get().getModEventBus().addListener((FMLLoadCompleteEvent e) -> Updater.start());
         MinecraftForge.EVENT_BUS.register(this);
     }
 
     @SubscribeEvent
     public void onRegisterCommands(RegisterCommandsEvent event) {
         RestartManager.registerCommands(event.getDispatcher());
-        LastFmCommand.register(event.getDispatcher());
+        FmCommand.register(event.getDispatcher());
     }
 
     @SubscribeEvent
     public void onServerStarted(ServerStartedEvent event) {
         RestartManager.resetForServerStart();
+        FmLinks.load();
         WebConsole.start(event.getServer());
     }
 
@@ -41,6 +53,9 @@ public final class QuietRestart {
     public void onPlayerLoggedIn(PlayerEvent.PlayerLoggedInEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) {
             RestartManager.sendStatusTo(player);
+            if (Updater.readyVersion() != null && player.server.isDedicatedServer() && player.hasPermissions(2)) {
+                player.sendSystemMessage(RestartMessages.updateReady(Updater.readyVersion()));
+            }
         }
     }
 

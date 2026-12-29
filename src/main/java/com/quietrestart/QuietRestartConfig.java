@@ -1,0 +1,44 @@
+package com.quietrestart;
+
+import net.minecraftforge.common.ForgeConfigSpec;
+
+/** Server-side rules, stored in config/quietrestart-common.toml. */
+public final class QuietRestartConfig {
+    public static final ForgeConfigSpec SPEC;
+    public static final ForgeConfigSpec.IntValue VOTE_PERCENT;
+    public static final ForgeConfigSpec.IntValue VOTE_WINDOW_SECONDS;
+    public static final ForgeConfigSpec.IntValue VOTE_COUNTDOWN_SECONDS;
+    public static final ForgeConfigSpec.BooleanValue EMPTY_RESTART;
+    public static final ForgeConfigSpec.IntValue EMPTY_LIMIT_SECONDS;
+    public static final ForgeConfigSpec.BooleanValue EMPTY_NEEDS_VISIT;
+    public static final ForgeConfigSpec.BooleanValue AUTO_UPDATE;
+
+    static {
+        ForgeConfigSpec.Builder b = new ForgeConfigSpec.Builder();
+        b.push("voting");
+        VOTE_PERCENT = b.comment("Percentage of online players that must vote for a restart.")
+                .defineInRange("requiredPercent", 60, 1, 100);
+        VOTE_WINDOW_SECONDS = b.comment("How long a vote stays open.")
+                .defineInRange("windowSeconds", 60, 10, 3600);
+        VOTE_COUNTDOWN_SECONDS = b.comment("Countdown length once a vote passes.")
+                .defineInRange("countdownSeconds", 30, 5, 3600);
+        b.pop();
+        b.push("emptyServer");
+        EMPTY_RESTART = b.comment("Restart the server after it has been empty for a while.")
+                .define("enabled", true);
+        EMPTY_LIMIT_SECONDS = b.comment("How long the server must be empty first.")
+                .defineInRange("afterSeconds", 300, 30, 86400);
+        EMPTY_NEEDS_VISIT = b.comment(
+                        "Only restart when empty if someone has joined since the last start.",
+                        "Turning this off makes an unused server restart over and over.")
+                .define("onlyAfterPlayersJoined", true);
+        b.pop();
+        b.push("updates");
+        AUTO_UPDATE = b.comment("Download new versions from GitHub. They start with the next restart.")
+                .define("automatic", true);
+        b.pop();
+        SPEC = b.build();
+    }
+
+    private QuietRestartConfig() {}
+}

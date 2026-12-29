@@ -1,16 +1,7 @@
-QuietRestart third-party asset credits
+QuietRestart (Forge 1.20.1)
+Created by GamerNation12
+https://github.com/GamerNation12
 
-The following icons are from Flaticon and are included under the free license
-with attribution. The icon colors were changed to match the QuietRestart UI.
-
-Clock icon by Icon Hubs from Flaticon:
-https://www.flaticon.com/free-icon/clock_9307712
-
-Users icon by Uniconlabs from Flaticon:
-https://www.flaticon.com/free-icon/users_11493970
-
-Vote icon by Magnific from Flaticon:
-https://www.flaticon.com/free-icon/vote_768843
-
-Server status icon by zky.icon from Flaticon:
-https://www.flaticon.com/free-icon/server-check_6073350
+/fm is powered by DJ Scratch, a Discord music-stats bot also by GamerNation12.
+https://dj-scratch.is-a-fullstack.dev
+https://github.com/GamerNation12/DJ-Scratch

@@ -1,8 +1,0 @@
-Manifest-Version: 1.0
-Specification-Title: quietrestart
-Specification-Vendor: GamerNation12
-Specification-Version: 1
-Implementation-Title: QuietRestart
-Implementation-Version: 1.1.0
-Implementation-Vendor: GamerNation12
-

@@ -1,172 +1,190 @@
 package com.quietrestart.client;
 
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.quietrestart.QuietRestart;
 import com.quietrestart.network.C2SActionPacket;
+import com.quietrestart.network.C2SActionPacket.Action;
 import com.quietrestart.network.ModNetwork;
 import com.quietrestart.network.S2CStatusPacket;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.PlayerFaceRenderer;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.multiplayer.PlayerInfo;
-import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 
 /**
- * Fully custom-drawn QuietRestart screen (Spicetify-inspired, web-style):
- * gradient glass panel with accent glow, hero vote card with an animated
- * progress ring, glass stat cards with hover lift, staggered fade/slide
- * entrances, animated counters and shine-sweep pill buttons, theme selector.
+ * The QuietRestart screen. The stage shows the vote as a row of ballot slots,
+ * one per vote needed, which fill with the faces of the players who voted.
+ * Sized to fit 320x240, the smallest GUI area Minecraft scales to.
  */
 public class QuietRestartScreen extends Screen {
-    private static final int PANEL_W = 332;
-    private static final int PANEL_H = 362;
-    private static final int PAD = 16;
-    private static final int ICON_SRC = 32;
+    private static final int MAX_WIDTH = 340;
+    private static final int PAD = 12;
+    private static final int STAGE_TOP = 28;
+    private static final int STAGE_H = 88;
+    private static final int VOTE_Y = STAGE_TOP + STAGE_H + 8;
+    private static final int OP_Y = VOTE_Y + 22 + 9;
+    private static final int OP_H = 31;
+    private static final int SLOT = 16;
+    private static final int SLOT_GAP = 3;
+    private static final int MAX_LISTED = 12;
 
-    private static final ResourceLocation ICON_CLOCK = icon("clock.png");
-    private static final ResourceLocation ICON_PLAYERS = icon("players.png");
-    private static final ResourceLocation ICON_VOTE = icon("vote.png");
-    private static final ResourceLocation ICON_SERVER = icon("server.png");
-    private static final ResourceLocation ICON_LOGO = icon("logo.png");
-    private static final ResourceLocation ICON_VOTE_BLACK = icon("vote_black.png");
-
-    private static final long FALLBACK_SYNC_MS = 10_000L;
-
-    // Stagger delays (ms) for entrance animations.
-    private static final long D_HEADER = 0, D_HERO = 70, D_STATS = 150, D_EMPTY = 220,
-            D_VOTE = 280, D_OP = 340, D_THEME = 400;
+    private static final int[] PRESETS = {10, 60, 300, 900};
+    private static final long CONFIRM_MS = 4_000L;
+    private static final long RESYNC_MS = 10_000L;
+    private static final long OPEN_MS = 160L;
+    private static final long STAMP_MS = 180L;
 
     private final long openedAt = System.currentTimeMillis();
     private long lastRequestAt = 0L;
-    private long statusReceivedAt = 0L;
-    private long lastFrameMs = System.currentTimeMillis();
-    private S2CStatusPacket status;
+    private S2CStatusPacket status = QuietRestartClient.lastStatus;
+    private boolean opLayout;
     private int px, py, panelW, panelH;
 
-    // Animated values (smoothed toward their targets each frame).
-    private float displayedProgress = 0f;
-    private int lastCountdownShown = Integer.MIN_VALUE;
-    private long countdownPopAt = 0L;
+    /** The preset waiting for its confirming second click, or -1. */
+    private int armed = -1;
+    private long armedAt = 0L;
 
-    private PillButton closeButton;
-    private PillButton voteButton;
-    private PillButton cancelButton;
-    private PillButton forceButton;
-    private PillButton themeButton;
-    private int closeBaseY, voteBaseY, opBaseY, themeBaseY;
+    private FlatButton voteButton;
+    private FlatButton cancelButton;
+    private FlatButton pauseButton;
+    private final List<FlatButton> presetButtons = new ArrayList<>();
+    private final Map<UUID, Long> stampedAt = new HashMap<>();
+    private final RollingText figureText = new RollingText();
+    private final DriftingPixels pixels = new DriftingPixels();
+    private Confetti confetti;
+    private boolean onlineHovered;
+    private Component hoveredName;
 
     public QuietRestartScreen() {
         super(Component.literal("QuietRestart"));
-        status = QuietRestartClient.lastStatus;
-        if (status != null) {
-            statusReceivedAt = System.currentTimeMillis();
-        }
-    }
-
-    private static ResourceLocation icon(String name) {
-        return ResourceLocation.fromNamespaceAndPath(QuietRestart.MOD_ID, "textures/gui/icons/" + name);
-    }
-
-    /** Entrance progress for an element, with its stagger delay. */
-    private float animIn(long delayMs, long now) {
-        return GuiStyle.easeOutCubic((now - openedAt - delayMs) / 320f);
-    }
-
-    /**
-     * Entrance fade is intentionally a no-op for paint colours: every fill
-     * and text colour is fully opaque (translucent whites blew out into
-     * grey slabs on some clients). Sections still slide in via offsets.
-     */
-    private static int fade(int color, float a) {
-        return color;
+        if (status != null) status.voterUuids().forEach(id -> stampedAt.put(id, 0L));
     }
 
     @Override
     protected void init() {
         GuiStyle.ensureLoaded();
-        panelW = Math.min(PANEL_W, Math.max(220, width - 8));
-        panelH = Math.min(PANEL_H, Math.max(200, height - 8));
+        opLayout = status != null && status.isOp();
+        panelW = Math.min(MAX_WIDTH, width - 16);
+        panelH = OP_Y + (opLayout ? OP_H + 9 : 0) + 22;
         px = (width - panelW) / 2;
-        py = (height - panelH) / 2;
+        py = Math.max(2, (height - panelH) / 2);
 
-        int innerW = panelW - 2 * PAD;
-        int right = px + PAD + innerW;
+        int left = px + PAD, right = px + panelW - PAD, innerW = right - left;
 
-        closeBaseY = py + 13;
-        closeButton = addRenderableWidget(new PillButton(right - 20, closeBaseY, 20, 20,
-                Component.literal("Close"), b -> onClose(), PillButton.Style.CLOSE));
+        // Added first so keyboard focus starts on the main action.
+        voteButton = addRenderableWidget(new FlatButton(left, py + VOTE_Y, innerW, 22, "",
+                FlatButton.Style.PRIMARY, b -> send(status != null && status.hasVoted() ? Action.WITHDRAW : Action.VOTE, 0)));
 
-        voteBaseY = py + 262;
-        voteButton = addRenderableWidget(new PillButton(px + PAD, voteBaseY, innerW, 26,
-                Component.literal("VOTE TO RESTART"), b -> sendAction(C2SActionPacket.Action.VOTE),
-                PillButton.Style.PRIMARY).setIcon(ICON_VOTE_BLACK).setCheckWhenDisabled(true));
+        presetButtons.clear();
+        cancelButton = null;
+        pauseButton = null;
+        if (opLayout) {
+            int y = py + OP_Y + 13;
+            for (int i = 0; i < PRESETS.length; i++) {
+                int index = i;
+                presetButtons.add(addRenderableWidget(new FlatButton(left + i * 33, y, 30, 18,
+                        GuiStyle.duration(PRESETS[i]), FlatButton.Style.PLAIN, b -> pressPreset(index))));
+            }
+            pauseButton = addRenderableWidget(new FlatButton(right - 78, y, 78, 18, "",
+                    FlatButton.Style.PLAIN, b -> send(Action.TOGGLE_VOTING, 0)));
+            cancelButton = addRenderableWidget(new FlatButton(right - 78 - 3 - 46, y, 46, 18, "Cancel",
+                    FlatButton.Style.PLAIN, b -> send(Action.CANCEL, 0)));
+        }
 
-        opBaseY = py + 294;
-        int opW = (innerW - 8) / 2;
-        cancelButton = addRenderableWidget(new PillButton(px + PAD, opBaseY, opW, 22,
-                Component.literal("CANCEL"), b -> sendAction(C2SActionPacket.Action.CANCEL),
-                PillButton.Style.GHOST));
-        forceButton = addRenderableWidget(new PillButton(px + PAD + opW + 8, opBaseY, opW, 22,
-                Component.literal("FORCE RESTART"), b -> sendAction(C2SActionPacket.Action.FORCE),
-                PillButton.Style.DANGER_GHOST));
-
-        themeBaseY = py + 330;
-        themeButton = addRenderableWidget(new PillButton(right - 118, themeBaseY, 118, 20,
-                Component.literal(GuiStyle.theme.displayName.toUpperCase()),
-                b -> GuiStyle.cycleTheme(), PillButton.Style.GHOST));
+        Theme[] themes = Theme.values();
+        int swatchX = right - 14 - 5 - themes.length * 12;
+        for (int i = 0; i < themes.length; i++) {
+            addRenderableWidget(new ThemeSwatch(swatchX + i * 12, py + 8, 11, themes[i]));
+        }
+        addRenderableWidget(new SoundToggle(swatchX - 15, py + 8));
+        addRenderableWidget(new MusicToggle(swatchX - 30, py + 7));
+        ScreenMusic.start();
+        addRenderableWidget(new FlatButton(right - 14, py + 7, 14, 14, "Close",
+                FlatButton.Style.CLOSE, b -> onClose()));
 
         refreshButtons();
-        requestStatus();
+        if (status == null || lastRequestAt == 0L) requestStatus();
     }
 
     @Override
     public void tick() {
         long now = System.currentTimeMillis();
-        if (status == null) {
-            if (now - lastRequestAt >= 2_000L) requestStatus();
-        } else if (now - statusReceivedAt >= FALLBACK_SYNC_MS) {
-            requestStatus();
-        }
+        long wait = status == null ? 2_000L : RESYNC_MS;
+        if (now - Math.max(lastRequestAt, QuietRestartClient.lastStatusAt) >= wait) requestStatus();
+        if (armed >= 0 && now - armedAt > CONFIRM_MS) armed = -1;
         refreshButtons();
+    }
+
+    public void onStatusUpdate(S2CStatusPacket packet) {
+        long now = System.currentTimeMillis();
+        boolean votePassed = status != null && !countingDown() && packet.restartCountdown() >= 0
+                && packet.votes() >= packet.requiredVotes();
+        if (votePassed) confetti = new Confetti();
+        status = packet;
+        stampedAt.keySet().retainAll(packet.voterUuids());
+        packet.voterUuids().forEach(id -> stampedAt.putIfAbsent(id, now));
+        if (packet.isOp() != opLayout) {
+            rebuildWidgets();
+        } else {
+            refreshButtons();
+        }
+    }
+
+    private boolean countingDown() {
+        return status != null && status.restartCountdown() >= 0;
     }
 
     private void refreshButtons() {
         if (voteButton == null) return;
-        boolean connected = status != null;
-        boolean countingDown = connected && status.restartCountdown() >= 0;
-        boolean voted = connected && status.hasVoted();
+        if (status == null) {
+            voteButton.set("Waiting for the server", FlatButton.Style.PRIMARY, false);
+        } else if (countingDown()) {
+            voteButton.set("Restart already scheduled", FlatButton.Style.PRIMARY, false);
+            armed = -1;
+        } else if (!status.enabled()) {
+            voteButton.set("Voting is paused", FlatButton.Style.PRIMARY, false);
+        } else if (status.hasVoted()) {
+            voteButton.set("Withdraw my vote", FlatButton.Style.PLAIN, true);
+        } else {
+            voteButton.set("Vote to restart", FlatButton.Style.PRIMARY, true);
+        }
+        if (!opLayout || status == null) return;
+        for (int i = 0; i < presetButtons.size(); i++) {
+            presetButtons.get(i).set(GuiStyle.duration(PRESETS[i]),
+                    armed == i ? FlatButton.Style.DANGER : FlatButton.Style.PLAIN, !countingDown());
+        }
+        cancelButton.active = countingDown() || status.voteSecondsRemaining() > 0;
+        pauseButton.set(status.enabled() ? "Pause voting" : "Resume voting", FlatButton.Style.PLAIN, true);
+    }
 
-        voteButton.active = connected && !countingDown && !voted;
-        voteButton.setMessage(Component.literal(
-                !connected ? "CONNECTING..."
-                        : countingDown ? "RESTART SCHEDULED"
-                        : voted ? "VOTE CAST"
-                        : "VOTE TO RESTART"));
-
-        boolean isOp = connected && status.isOp();
-        boolean hasSomethingToCancel = connected
-                && (countingDown || status.voteSecondsRemaining() > 0 || status.votes() > 0);
-        cancelButton.visible = isOp;
-        forceButton.visible = isOp;
-        cancelButton.active = hasSomethingToCancel;
-        forceButton.active = connected && !countingDown;
-
-        themeButton.setMessage(Component.literal(GuiStyle.theme.displayName.toUpperCase()));
+    private void pressPreset(int index) {
+        long now = System.currentTimeMillis();
+        if (armed == index && now - armedAt <= CONFIRM_MS) {
+            armed = -1;
+            send(Action.SCHEDULE, PRESETS[index]);
+        } else {
+            armed = index;
+            armedAt = now;
+        }
+        refreshButtons();
     }
 
     private void requestStatus() {
         lastRequestAt = System.currentTimeMillis();
-        if (Minecraft.getInstance().player != null && Minecraft.getInstance().level != null) {
-            ModNetwork.CHANNEL.sendToServer(new C2SActionPacket(C2SActionPacket.Action.REQUEST_STATUS));
-        }
+        send(Action.REQUEST_STATUS, 0);
     }
 
-    public void onStatusUpdate(S2CStatusPacket packet) {
-        status = packet;
-        statusReceivedAt = System.currentTimeMillis();
+    private void send(Action action, int value) {
+        if (minecraft == null || minecraft.getConnection() == null) return;
+        ModNetwork.CHANNEL.sendToServer(new C2SActionPacket(action, value));
+    }
+
+    @Override
+    public void removed() {
+        ScreenMusic.fadeOut();
     }
 
     @Override
@@ -174,9 +192,13 @@ public class QuietRestartScreen extends Screen {
         return false;
     }
 
-    private void sendAction(C2SActionPacket.Action action) {
-        if (Minecraft.getInstance().player == null) return;
-        ModNetwork.CHANNEL.sendToServer(new C2SActionPacket(action));
+    @Override
+    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (QuietRestartClient.OPEN_KEY.matches(keyCode, scanCode)) {
+            onClose();
+            return true;
+        }
+        return super.keyPressed(keyCode, scanCode, modifiers);
     }
 
     @Override
@@ -189,391 +211,166 @@ public class QuietRestartScreen extends Screen {
     }
 
     @Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        long now = System.currentTimeMillis();
-        float dt = Math.max(1f, now - lastFrameMs);
-        lastFrameMs = now;
-        // Smooth animated counters toward their targets.
-        float target = targetProgress();
-        float blend = 1f - (float) Math.exp(-dt / 140f);
-        displayedProgress += (target - displayedProgress) * blend;
-        if (Math.abs(target - displayedProgress) < 0.001f) displayedProgress = target;
+    public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        float open = GuiStyle.clamp((System.currentTimeMillis() - openedAt) / (float) OPEN_MS);
+        float rest = (1f - open) * (1f - open);
+        g.fill(0, 0, width, height, Math.round(0xA0 * (1f - rest)) << 24);
 
-        float panelT = GuiStyle.easeOutBack((now - openedAt) / 380f);
-        int slide = Math.round((1f - GuiStyle.clamp(panelT)) * 14f);
-        graphics.fill(0, 0, width, height,
-                Math.round(0x80 * GuiStyle.clamp(panelT)) << 24); // rgba(0,0,0,0.5) backdrop
+        pixels.draw(g, width, height, 1f - rest);
 
-        if (closeButton != null) {
-            closeButton.setPosition(closeButton.getX(), closeBaseY + slide);
-            voteButton.setPosition(voteButton.getX(), voteBaseY + staggerOffset(D_VOTE, now));
-            cancelButton.setPosition(cancelButton.getX(), opBaseY + staggerOffset(D_OP, now));
-            forceButton.setPosition(forceButton.getX(), opBaseY + staggerOffset(D_OP, now));
-            themeButton.setPosition(themeButton.getX(), themeBaseY + staggerOffset(D_THEME, now));
+        hoveredName = null;
+        onlineHovered = false;
+        g.pose().pushPose();
+        g.pose().translate(0f, rest * 10f, 0f);
+        drawPanel(g, mouseX, mouseY);
+        super.render(g, mouseX, mouseY, partialTick);
+        g.pose().popPose();
+        if (confetti != null) {
+            confetti.draw(g, px + panelW / 2, py + STAGE_TOP + STAGE_H - 20);
+            if (confetti.finished()) confetti = null;
         }
-
-        drawPanel(graphics, py + slide, now, mouseX, mouseY);
-        super.render(graphics, mouseX, mouseY, partialTick);
+        if (hoveredName != null) g.renderTooltip(font, hoveredName, mouseX, mouseY);
+        if (onlineHovered) g.renderComponentTooltip(font, onlineList(), mouseX, mouseY);
     }
 
-    private int staggerOffset(long delayMs, long now) {
-        float t = animIn(delayMs, now);
-        return Math.round((1f - t) * 12f);
+    private List<Component> onlineList() {
+        List<String> names = status.onlineNames();
+        List<Component> out = new ArrayList<>();
+        for (String name : names.subList(0, Math.min(MAX_LISTED, names.size()))) out.add(Component.literal(name));
+        if (names.size() > MAX_LISTED) out.add(Component.literal("and " + (names.size() - MAX_LISTED) + " more"));
+        return out;
     }
 
-    private float targetProgress() {
-        if (status == null) return 0f;
-        if (status.restartCountdown() >= 0) {
-            return GuiStyle.clamp(1f - status.restartCountdown() / 60f);
-        }
-        if (status.voteSecondsRemaining() > 0) {
-            return GuiStyle.clamp(status.votes() / (float) Math.max(1, status.requiredVotes()));
-        }
-        return 0f;
+    private void drawPanel(GuiGraphics g, int mouseX, int mouseY) {
+        Theme t = GuiStyle.theme;
+        int left = px + PAD, right = px + panelW - PAD;
+        GuiStyle.box(g, px, py, panelW, panelH, t.panel, t.panel, t.line);
+        GuiStyle.logo(g, left, py + 6, 16);
+        g.drawString(font, "QuietRestart", left + 22, py + 11, GuiStyle.TEXT, false);
+        g.drawString(font, "by GamerNation12", left + 27 + font.width("QuietRestart"), py + 11,
+                GuiStyle.SUBTEXT, false);
+
+        drawStage(g, left, py + STAGE_TOP, right - left, mouseX, mouseY);
+        if (opLayout) drawOperatorLabel(g, left, py + OP_Y);
+        drawFooter(g, left, right, py + panelH - 15, mouseX, mouseY);
     }
 
-    private void drawPanel(GuiGraphics g, int y, long now, int mouseX, int mouseY) {
-        int x = px;
-        int radius = GuiStyle.PANEL_RADIUS;
-        float panelA = animIn(D_HEADER, now);
+    private void drawStage(GuiGraphics g, int x, int y, int w, int mouseX, int mouseY) {
+        Theme t = GuiStyle.theme;
+        boolean counting = countingDown();
+        boolean voting = status != null && !counting && status.voteSecondsRemaining() > 0;
+        boolean urgent = counting && status.restartCountdown() <= 10;
+        GuiStyle.box(g, x, y, w, STAGE_H, t.stageTop, t.stageBottom, urgent ? GuiStyle.mix(GuiStyle.DANGER_LINE, GuiStyle.DANGER,
+                0.5f + 0.5f * (float) Math.sin(System.currentTimeMillis() / 160.0)) : t.line);
 
-        // Frosted glass: large radius, hairline white border, gentle gradient
-        // wash, single soft shadow (stacked halo layers banded into outlines).
-        int frostRadius = GuiStyle.theme == Theme.OLED ? 0 : 20;
-        GuiStyle.roundedRect(g, x, y + 8, panelW, panelH, frostRadius, GuiStyle.SHADOW);
-        int panelBorderSolid = GuiStyle.blendOver(0x37FFFFFF, GuiStyle.PANEL_BG_SOLID & 0xFFFFFF);
-        GuiStyle.roundedBox(g, x, y, panelW, panelH, frostRadius, GuiStyle.PANEL_BG_SOLID, panelBorderSolid, 1);
-        if (GuiStyle.theme == Theme.AURORA) {
-            GuiStyle.verticalGradient(g, x + 1, y + 1, panelW - 2, panelH - 2, Math.max(0, frostRadius - 1),
-                    GuiStyle.PANEL_GRADIENT, 0xB3);
-        }
-
-        int innerX = x + PAD;
-        int innerW = panelW - 2 * PAD;
-        int right = innerX + innerW;
-
-        drawHeader(g, innerX, y, right, now, panelA);
-        drawHero(g, innerX, y + 52, innerW, now, mouseX, mouseY);
-        drawStats(g, innerX, y + 164, innerW, now, mouseX, mouseY);
-        drawEmptyRow(g, innerX, y + 224, innerW, now);
-        drawThemeRow(g, innerX, y + 330, innerW, now);
-    }
-
-    private void drawHeader(GuiGraphics g, int innerX, int y, int right, long now, float a) {
-        int off = Math.round((1f - a) * 10f);
-        int yy = y + off;
-        // Brand mark: the mod logo (its own rounded tile on transparency).
-        RenderSystem.setShaderColor(1f, 1f, 1f, a);
-        g.blit(ICON_LOGO, innerX, yy + 10, 26, 26, 0f, 0f, 512, 512, 512, 512);
-        RenderSystem.setShaderColor(1f, 1f, 1f, 1f);
-
-        g.drawString(font, "QuietRestart", innerX + 36, yy + 12, fade(GuiStyle.TEXT, a), false);
-        g.drawString(font, "Server control", innerX + 36, yy + 24, fade(GuiStyle.SUBTEXT, a), false);
-        drawBadge(g, right - 26, yy + 15, now, a); // centred on the close button (y+23)
-    }
-
-    /** Green-tint badge pill in the header. rightX is its right edge. */
-    private void drawBadge(GuiGraphics g, int rightX, int y, long now, float a) {
-        String label = status == null ? "CONNECTING" : status.enabled() ? "ACTIVE" : "PAUSED";
-        int fill, border, textColor;
-        if (status != null && status.enabled()) {
-            fill = GuiStyle.GREEN_BADGE_BG;
-            border = GuiStyle.GREEN_BADGE_BORDER;
-            textColor = GuiStyle.GREEN;
-        } else if (status != null) {
-            fill = GuiStyle.RED_DARK;
-            border = GuiStyle.RED_BORDER;
-            textColor = GuiStyle.RED;
-        } else {
-            fill = GuiStyle.GHOST_BG;
-            border = GuiStyle.GHOST_BORDER;
-            textColor = GuiStyle.SUBTEXT;
-        }
-        int w = font.width(label) + 18;
-        GuiStyle.roundedBox(g, rightX - w, y, w, 16, GuiStyle.theme == Theme.OLED ? 0 : 8,
-                fade(fill, a), fade(border, a), 1);
-        float pulse = status == null ? 0.5f : 0.78f + 0.22f * (float) Math.sin(now / 310.0);
-        int dot = GuiStyle.withAlpha(textColor, Math.round(210 * pulse * a));
-        g.fill(rightX - w + 6, y + 6, rightX - w + 10, y + 10, dot);
-        g.drawString(font, label, rightX - w + 13, y + 4, fade(textColor, a), false);
-    }
-
-    private void drawHero(GuiGraphics g, int x, int y, int w, long now, int mouseX, int mouseY) {
-        float a = animIn(D_HERO, now);
-        int off = Math.round((1f - a) * 12f);
-        int yy = y + off;
-        int h = 104;
-        boolean countingDown = status != null && status.restartCountdown() >= 0;
-        boolean urgent = countingDown && status.restartCountdown() <= 10;
-        int accent = urgent ? GuiStyle.RED : GuiStyle.GREEN;
-
-        // Frosted glass hero card: opaque theme-blended fill (translucent
-        // white blew out to grey slabs), hairline border (red when imminent).
-        int panelRgb = GuiStyle.PANEL_BG & 0xFFFFFF;
-        int heroFill = GuiStyle.blendOver(0x10FFFFFF, panelRgb);
-        int heroBorder = GuiStyle.blendOver(urgent ? GuiStyle.withAlpha(GuiStyle.RED, 140) : 0x22FFFFFF, panelRgb);
-        GuiStyle.roundedBox(g, x, yy, w, h, GuiStyle.theme == Theme.OLED ? 0 : 16,
-                fade(heroFill, a), fade(heroBorder, a), 1);
-
-        // Frosted progress ring around the vote icon.
-        int cx = x + 56, cy = yy + 52;
-        drawRing(g, cx, cy, displayedProgress, accent, a);
-        int iconSize = 18;
-        g.blit(ICON_VOTE, cx - iconSize / 2, cy - iconSize / 2 - 2, iconSize, iconSize,
-                0f, 0f, ICON_SRC, ICON_SRC, ICON_SRC, ICON_SRC);
-        String pct = Math.round(displayedProgress * 100f) + "%";
-        g.drawString(font, pct, cx - font.width(pct) / 2, cy + 20, fade(GuiStyle.SUBTEXT, a), false);
-
-        // Texts.
-        int tx = x + 104;
-        g.drawString(font, countingDown ? "SCHEDULED RESTART" : "RESTART VOTE",
-                tx, yy + 13, fade(accent, a), false);
-
-        String headline;
-        String detail;
+        int tx = x + 11;
+        int textW = w - 22;
+        int rowY = y + 58;
         if (status == null) {
-            headline = "Waiting for server…";
-            detail = "Checking server status";
-        } else if (countingDown) {
-            int cd = Math.max(0, status.restartCountdown());
-            if (cd != lastCountdownShown) {
-                lastCountdownShown = cd;
-                countdownPopAt = now;
-            }
-            headline = "Restarting in " + formatDuration(cd);
-            detail = status.reason();
-        } else if (status.voteSecondsRemaining() > 0) {
-            headline = status.votes() + " / " + status.requiredVotes() + " votes";
-            detail = status.reason() + " · " + formatDuration(status.voteSecondsRemaining()) + " left";
-        } else {
-            headline = "No active vote";
-            detail = status.reason();
+            headline(g, "Connecting...", "Asking the server for its status.", tx, y, textW);
+            return;
         }
-
-        int textAvail = Math.max(0, x + w - 12 - tx);
-        String headlineShown = truncate(headline, textAvail);
-
-        // Pop ghost when the countdown value ticks.
-        float popT = (now - countdownPopAt) / 350f;
-        if (countingDown && popT < 1f) {
-            int ghostA = Math.round((1f - popT) * 140 * a);
-            int go = Math.round((1f - popT) * 2f);
-            g.drawString(font, headlineShown, tx + go, yy + 26 - go,
-                    GuiStyle.withAlpha(GuiStyle.RED, ghostA), false);
-        }
-        if (urgent) {
-            g.drawString(font, headlineShown, tx, yy + 26, fade(GuiStyle.RED, a), false);
-        } else {
-            gradientText(g, headlineShown, tx, yy + 26, a, now);
-        }
-        g.drawString(font, truncate(detail, textAvail), tx, yy + 39, fade(GuiStyle.SUBTEXT, a), false);
-
-        // Countdown / window chip.
-        String chipText;
-        int chipFill, chipTextColor, chipBorder;
-        if (status != null && status.voteSecondsRemaining() > 0 && !countingDown) {
-            chipText = formatDuration(status.voteSecondsRemaining()) + " VOTE WINDOW OPEN";
-            chipFill = GuiStyle.GREEN_BADGE_BG;
-            chipBorder = GuiStyle.GREEN_BADGE_BORDER;
-            chipTextColor = GuiStyle.GREEN;
-        } else if (countingDown) {
-            chipText = formatDuration(Math.max(0, status.restartCountdown())) + " UNTIL RESTART";
-            chipFill = GuiStyle.RED_DARK;
-            chipBorder = GuiStyle.RED_BORDER;
-            chipTextColor = GuiStyle.RED;
-        } else {
-            chipText = "60s VOTE WINDOW";
-            chipFill = GuiStyle.GHOST_BG;
-            chipBorder = GuiStyle.GHOST_BORDER;
-            chipTextColor = GuiStyle.SUBTEXT;
-        }
-        int cw = font.width(chipText) + 16;
-        GuiStyle.roundedBox(g, tx, yy + 54, cw, 16, GuiStyle.theme == Theme.OLED ? 0 : 8,
-                fade(chipFill, a), fade(chipBorder, a), 1);
-        g.drawString(font, chipText, tx + 8, yy + 58, fade(chipTextColor, a), false);
-
-        // Voters once a vote starts; otherwise everyone online (idle state).
-        if (status != null && (!status.voterUuids().isEmpty() || !status.onlineUuids().isEmpty())) {
-            boolean showVoters = !status.voterUuids().isEmpty();
-            drawVoterHeads(g, tx, yy + 76, x + w - 10, a,
-                    showVoters ? status.voterUuids() : status.onlineUuids(),
-                    showVoters ? status.voterNames() : status.onlineNames());
-        }
-    }
-
-    /** Soft dotted progress ring around the vote icon, with a glowing leading dot. */
-    private void drawRing(GuiGraphics g, int cx, int cy, float progress, int accent, float a) {
-        int segments = 44;
-        int radius = 30;
-        float filled = GuiStyle.clamp(progress) * segments;
-        for (int i = 0; i < segments; i++) {
-            double ang = Math.toRadians(-90 + i * (360.0 / segments));
-            int px = cx + (int) Math.round(Math.cos(ang) * radius);
-            int py = cy + (int) Math.round(Math.sin(ang) * radius);
-            if (i < filled) {
-                float frac = i + 1 <= filled ? 1f : filled - i;
-                g.fill(px - 1, py - 1, px + 2, py + 2,
-                        GuiStyle.withAlpha(accent, Math.round(255 * frac * a)));
-                if (i == (int) Math.floor(filled) && filled > 0 && filled < segments) {
-                    g.fill(px - 3, py - 3, px + 4, py + 4, GuiStyle.withAlpha(accent, Math.round(50 * a)));
-                    g.fill(px - 1, py - 1, px + 2, py + 2, GuiStyle.withAlpha(accent, Math.round(255 * a)));
-                }
+        int needed = status.requiredVotes();
+        if (counting) {
+            figure(g, GuiStyle.clock(status.restartCountdown()), "until restart", status.reason(),
+                    urgent ? GuiStyle.DANGER : t.accent, tx, y, textW);
+            if (status.voterUuids().isEmpty()) {
+                g.drawString(font, GuiStyle.ellipsize(font, "Finish up and get somewhere safe.", textW),
+                        tx, rowY + 4, GuiStyle.SUBTEXT, false);
             } else {
-                g.fill(px - 1, py - 1, px + 2, py + 2, fade(0xFF3A3E47, a));
+                drawSlots(g, status.voterUuids().size(), tx, rowY, textW, mouseX, mouseY);
             }
-        }
-    }
-
-    /** Mini-heads (voters, or everyone online when idle) followed by their names. */
-    private void drawVoterHeads(GuiGraphics g, int x, int y, int rightEdge, float a,
-                                java.util.List<java.util.UUID> uuids, java.util.List<String> namesList) {
-        int size = 18;
-        int step = size + 2;
-        int maxHeads = Math.min(uuids.size(), 5);
-        for (int i = 0; i < maxHeads; i++) {
-            drawHead(g, uuids.get(i), x + i * step, y, size, a);
-        }
-        int namesX = x + maxHeads * step + 6;
-        String names = String.join(", ", namesList);
-        int avail = Math.max(0, rightEdge - namesX);
-        String shown = font.plainSubstrByWidth(names, Math.max(0, avail - font.width("..")));
-        if (shown.length() < names.length() && font.width(shown + "..") <= avail) {
-            shown += "..";
-        }
-        g.drawString(font, shown, namesX, y + 4, fade(GuiStyle.SUBTEXT, a), false);
-    }
-
-    private void drawHead(GuiGraphics g, java.util.UUID uuid, int x, int y, int size, float a) {
-        Minecraft mc = Minecraft.getInstance();
-        ResourceLocation skin = ResourceLocation.fromNamespaceAndPath("minecraft", "textures/entity/steve.png");
-        if (uuid != null && mc.getConnection() != null) {
-            PlayerInfo info = mc.getConnection().getPlayerInfo(uuid);
-            if (info != null && info.getSkinLocation() != null) {
-                skin = info.getSkinLocation();
-            }
-        }
-        RenderSystem.setShader(GameRenderer::getPositionTexShader);
-        RenderSystem.setShaderColor(1f, 1f, 1f, a);
-        PlayerFaceRenderer.draw(g, skin, x, y, size, true, false);
-        RenderSystem.setShaderColor(1f, 1f, 1f, 1f);
-    }
-
-    /** Headline with a slowly travelling white-to-accent gradient, per character. */
-    private void gradientText(GuiGraphics g, String text, int x, int y, float a, long now) {
-        float phase = (now % 4000L) / 4000f;
-        int cx = x;
-        for (int i = 0; i < text.length(); i++) {
-            String ch = text.substring(i, i + 1);
-            float t = (i * 0.12f + phase) % 1f;
-            float tri = 1f - Math.abs(2f * t - 1f); // triangle wave 0..1..0
-            int color = GuiStyle.lerpRgb(0xF8FAFC, GuiStyle.GREEN & 0xFFFFFF, tri * 0.55f);
-            g.drawString(font, ch, cx, y, GuiStyle.withAlpha(color, Math.round(255 * a)), false);
-            cx += font.width(ch);
-        }
-    }
-
-    private void drawStats(GuiGraphics g, int x, int y, int w, long now, int mouseX, int mouseY) {
-        float a = animIn(D_STATS, now);
-        int off = Math.round((1f - a) * 12f);
-        int cardW = (w - 8) / 2;
-        long uptime = status == null ? 0
-                : status.uptimeSeconds() + Math.max(0, (now - statusReceivedAt) / 1000L);
-
-        drawStatCard(g, x, y + off, cardW, 52, ICON_CLOCK, "UPTIME",
-                status == null ? "—" : formatTime(uptime), "", mouseX, mouseY, a);
-        drawStatCard(g, x + cardW + 8, y + off, cardW, 52, ICON_PLAYERS, "PLAYERS",
-                status == null ? "—" : Integer.toString(status.onlinePlayers()),
-                status == null ? "" : "need " + status.requiredVotes(), mouseX, mouseY, a);
-    }
-
-    private void drawStatCard(GuiGraphics g, int x, int y, int w, int h, ResourceLocation icon,
-                              String label, String value, String detail,
-                              int mouseX, int mouseY, float a) {
-        boolean hovered = mouseX >= x && mouseX <= x + w && mouseY >= y && mouseY <= y + h;
-        int lift = hovered ? -2 : 0;
-        int yy = y + lift;
-        int panelRgb = GuiStyle.PANEL_BG & 0xFFFFFF;
-        int fillSolid = GuiStyle.blendOver(0x0CFFFFFF, panelRgb);
-        int borderSolid = GuiStyle.blendOver(
-                hovered ? GuiStyle.withAlpha(GuiStyle.GREEN, 120) : GuiStyle.DIVIDER, panelRgb);
-        GuiStyle.roundedBox(g, x, yy, w, h, GuiStyle.theme == Theme.OLED ? 0 : 14,
-                fade(fillSolid, a), fade(borderSolid, a), 1);
-        drawIconChip(g, icon, x + 10, yy + 10, a);
-        int labelX = x + 40;
-        g.drawString(font, label, labelX, yy + 12, fade(GuiStyle.SUBTEXT, a), false);
-        if (!detail.isEmpty()) {
-            g.drawString(font, detail, x + w - 10 - font.width(detail), yy + 12,
-                    fade(GuiStyle.GREEN, a), false);
-        }
-        g.drawString(font, value, x + 40, yy + 32, fade(GuiStyle.TEXT, a), false);
-    }
-
-    private void drawEmptyRow(GuiGraphics g, int x, int y, int w, long now) {
-        float a = animIn(D_EMPTY, now);
-        int off = Math.round((1f - a) * 12f);
-        int yy = y + off;
-        int h = 30;
-        int panelRgb = GuiStyle.PANEL_BG & 0xFFFFFF;
-        GuiStyle.roundedBox(g, x, yy, w, h, GuiStyle.theme == Theme.OLED ? 0 : 12,
-                fade(GuiStyle.blendOver(0x0CFFFFFF, panelRgb), a),
-                fade(GuiStyle.blendOver(GuiStyle.DIVIDER, panelRgb), a), 1);
-        drawIconChip(g, ICON_SERVER, x + 8, yy + 4, a);
-        g.drawString(font, "Empty server", x + 38, yy + 10, fade(GuiStyle.SUBTEXT, a), false);
-
-        String text;
-        float progress = 0f;
-        if (status == null) {
-            text = "—";
-        } else if (status.emptySeconds() > 0 && status.emptyLimitSeconds() > 0) {
-            int remaining = Math.max(0, status.emptyLimitSeconds() - status.emptySeconds());
-            text = remaining > 0 ? formatTime(remaining) + " left" : "Restarting…";
-            progress = GuiStyle.clamp(status.emptySeconds() / (float) status.emptyLimitSeconds());
+        } else if (!status.enabled()) {
+            headline(g, "Voting paused", "An operator has to resume it before anyone can vote.", tx, y, textW);
+        } else if (voting) {
+            figure(g, status.votes() + "/" + needed, "votes to restart",
+                    GuiStyle.duration(status.voteSecondsRemaining()) + " left to vote", t.accent, tx, y, textW);
+            drawSlots(g, needed, tx, rowY, textW, mouseX, mouseY);
         } else {
-            text = "Timer idle";
+            int online = status.onlinePlayers();
+            headline(g, "No vote running", needed <= 1 ? "Your vote alone is enough to restart."
+                    : needed + " of " + online + " players need to vote for a restart.", tx, y, textW);
+            drawSlots(g, needed, tx, rowY, textW, mouseX, mouseY);
         }
-        g.drawString(font, text, x + w - 10 - font.width(text), yy + 10, fade(GuiStyle.TEXT, a), false);
-        if (progress > 0f) {
-            int barY = yy + h - 5;
-            GuiStyle.progressBar(g, x + 10, barY, w - 20, 3, progress, GuiStyle.GREEN);
+
+        if (counting || voting) {
+            int remaining = counting ? status.restartCountdown() : status.voteSecondsRemaining();
+            float smooth = remaining - GuiStyle.clamp((System.currentTimeMillis() - QuietRestartClient.lastStatusAt) / 1000f);
+            float ratio = GuiStyle.clamp(smooth / Math.max(1, status.phaseTotalSeconds()));
+            g.fill(x + 1, y + STAGE_H - 4, x + w - 1, y + STAGE_H - 1, t.button);
+            g.fill(x + 1, y + STAGE_H - 4, x + 1 + Math.round((w - 2) * ratio), y + STAGE_H - 1,
+                    urgent ? GuiStyle.DANGER : t.accent);
         }
     }
 
-    private void drawThemeRow(GuiGraphics g, int x, int y, int w, long now) {
-        float a = animIn(D_THEME, now);
-        int off = Math.round((1f - a) * 12f);
-        g.fill(x, y - 8 + off, x + w, y - 7 + off, fade(GuiStyle.DIVIDER, a));
-        g.drawString(font, "Theme", x, y + 6 + off, fade(GuiStyle.SUBTEXT, a), false);
+    /** Words-only state: a double-size line with an explanation under it. */
+    private void headline(GuiGraphics g, String title, String detail, int x, int y, int w) {
+        GuiStyle.scaledText(g, font, title, x, y + 13, 2, GuiStyle.TEXT);
+        g.drawString(font, GuiStyle.ellipsize(font, detail, w), x, y + 37, GuiStyle.SUBTEXT, false);
     }
 
-    private void drawIconChip(GuiGraphics g, ResourceLocation icon, int x, int y, float a) {
-        int s = 22;
-        int r = GuiStyle.theme == Theme.OLED ? 0 : s / 2;
-        int chipBg = GuiStyle.blendOver(GuiStyle.GREEN_TINT, GuiStyle.PANEL_BG_SOLID & 0xFFFFFF);
-        GuiStyle.roundedRect(g, x, y, s, s, r, chipBg);
-        int iconSize = 12;
-        g.blit(icon, x + (s - iconSize) / 2, y + (s - iconSize) / 2,
-                iconSize, iconSize, 0f, 0f, ICON_SRC, ICON_SRC, ICON_SRC, ICON_SRC);
+    /** Number-led state: a triple-size figure with two lines beside it. */
+    private void figure(GuiGraphics g, String number, String title, String detail, int color, int x, int y, int w) {
+        figureText.draw(g, font, number, x, y + 18, 3, color);
+        int tx = x + font.width(number) * 3 + 8;
+        int avail = x + w - tx;
+        g.drawString(font, GuiStyle.ellipsize(font, title, avail), tx, y + 19, GuiStyle.TEXT, false);
+        g.drawString(font, GuiStyle.ellipsize(font, detail, avail), tx, y + 31, GuiStyle.SUBTEXT, false);
     }
 
-    /** Truncate text to fit {@code avail} px, with a ".." suffix when cut. */
-    private String truncate(String s, int avail) {
-        if (font.width(s) <= avail) return s;
-        String cut = font.plainSubstrByWidth(s, Math.max(0, avail - font.width("..")));
-        return font.width(cut + "..") <= avail ? cut + ".." : cut;
+    /** One slot per vote; filled ones show the voter's face, and their name on hover. */
+    private void drawSlots(GuiGraphics g, int count, int x, int y, int w, int mouseX, int mouseY) {
+        List<UUID> voters = status.voterUuids();
+        int fit = (w + SLOT_GAP) / (SLOT + SLOT_GAP);
+        int shown = count <= fit ? count : fit - 2; // leave room for "+12"
+        long now = System.currentTimeMillis();
+        for (int i = 0; i < shown; i++) {
+            int sx = x + i * (SLOT + SLOT_GAP);
+            GuiStyle.box(g, sx, y, SLOT, SLOT, GuiStyle.theme.panel, GuiStyle.theme.panel, GuiStyle.theme.line);
+            if (i >= voters.size()) continue;
+            UUID id = voters.get(i);
+            String name = status.voterNames().get(i);
+            float in = GuiStyle.clamp((now - stampedAt.getOrDefault(id, 0L)) / (float) STAMP_MS);
+            float scale = 1.6f - 0.6f * in; // drops onto the slot like a stamp
+            g.pose().pushPose();
+            g.pose().translate(sx + SLOT / 2f, y + SLOT / 2f, 0f);
+            g.pose().scale(scale, scale, 1f);
+            GuiStyle.head(g, id, name, -SLOT / 2, -SLOT / 2, SLOT);
+            g.pose().popPose();
+            if (mouseX >= sx && mouseX < sx + SLOT && mouseY >= y && mouseY < y + SLOT) {
+                hoveredName = Component.literal(name);
+            }
+        }
+        if (shown < count) {
+            g.drawString(font, "+" + (count - shown), x + shown * (SLOT + SLOT_GAP) + 1, y + 5,
+                    GuiStyle.SUBTEXT, false);
+        }
     }
 
-    private static String formatDuration(int totalSeconds) {
-        int clamped = Math.max(0, totalSeconds);
-        int minutes = clamped / 60;
-        int seconds = clamped % 60;
-        return minutes > 0 ? String.format("%d:%02d", minutes, seconds) : seconds + "s";
+    private void drawOperatorLabel(GuiGraphics g, int x, int y) {
+        if (armed >= 0) {
+            g.drawString(font, "Click " + GuiStyle.duration(PRESETS[armed]) + " again to schedule the restart.",
+                    x, y, GuiStyle.DANGER, false);
+        } else {
+            g.drawString(font, "Restart in", x, y, GuiStyle.SUBTEXT, false);
+        }
     }
 
-    private static String formatTime(long seconds) {
-        long hours = seconds / 3600;
-        long minutes = (seconds % 3600) / 60;
-        long remainder = seconds % 60;
-        return hours > 0 ? String.format("%d:%02d:%02d", hours, minutes, remainder)
-                : String.format("%02d:%02d", minutes, remainder);
+    private void drawFooter(GuiGraphics g, int left, int right, int y, int mouseX, int mouseY) {
+        g.fill(left, y - 8, right, y - 7, GuiStyle.theme.line);
+        if (status == null) return;
+        long up = status.uptimeSeconds() + (System.currentTimeMillis() - QuietRestartClient.lastStatusAt) / 1000L;
+        String facts = "Up " + (up < 60 ? up + "s" : GuiStyle.duration(up - up % 60))
+                + "   " + status.onlinePlayers() + " online";
+        g.drawString(font, facts, left, y, GuiStyle.SUBTEXT, false);
+        int onlineX = left + font.width(facts) - font.width(status.onlinePlayers() + " online");
+        onlineHovered = !status.onlineNames().isEmpty() && mouseX >= onlineX && mouseX < left + font.width(facts)
+                && mouseY >= y - 2 && mouseY < y + 10;
+        String empty = status.emptyLimitSeconds() > 0
+                ? "Restarts after " + GuiStyle.duration(status.emptyLimitSeconds()) + " empty" : "";
+        int w = font.width(empty);
+        if (w <= right - left - font.width(facts) - 10) {
+            g.drawString(font, empty, right - w, y, GuiStyle.SUBTEXT, false);
+        }
     }
 }

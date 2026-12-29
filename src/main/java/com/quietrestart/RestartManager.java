@@ -2,6 +2,7 @@ package com.quietrestart;
 
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
+import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.quietrestart.network.ModNetwork;
 import com.quietrestart.network.S2CStatusPacket;
@@ -13,14 +14,16 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
 
 public final class RestartManager {
-    private static final int VOTE_WINDOW_SECONDS = 60;
-    private static final int VOTE_COUNTDOWN_SECONDS = 30;
-    private static final int EMPTY_LIMIT_SECONDS = 300;
+    public static final int MIN_SCHEDULE_SECONDS = 5;
+    public static final int MAX_SCHEDULE_SECONDS = 3600;
+    private static final int MAX_REASON = 100; // the status packet holds at most 128
+    private static final long REVOTE_COOLDOWN_MS = 10_000L;
     private static final int SYNC_HEARTBEAT_SECONDS = 15;
 
     private static boolean enabled = true;
@@ -34,6 +37,14 @@ public final class RestartManager {
     private static int voteSecondsRemaining = 0;
     private static int restartCountdown = -1;
     private static int emptySeconds = 0;
+    // Full length of the running vote window or countdown, so clients can draw a true progress bar.
+    private static int phaseTotalSeconds = 0;
+    private static boolean emptyCountdown = false;
+    private static boolean visitedSinceStart = false;
+    private static final Map<UUID, Long> withdrawnAtMs = new HashMap<>();
+
+    /** The server list text to put back, or null while it is showing. Never written to disk. */
+    private static String normalMotd = null;
 
     private static UUID lastVoterUuid = null;
     private static String lastVoterName = "";
@@ -46,12 +57,12 @@ public final class RestartManager {
         tickCounter = 0;
         secondsSinceSync = 0;
         dirty = false;
-        voters.clear();
-        voteSecondsRemaining = 0;
-        restartCountdown = -1;
+        enabled = true;
+        clearVoteState();
+        withdrawnAtMs.clear();
+        visitedSinceStart = false;
+        normalMotd = null;
         emptySeconds = 0;
-        lastVoterUuid = null;
-        lastVoterName = "";
         reason = "Scheduled Restart";
     }
 
@@ -73,6 +84,22 @@ public final class RestartManager {
                     castVote(player);
                     return 1;
                 }))
+                .then(Commands.literal("withdraw").executes(ctx -> {
+                    withdrawVote(ctx.getSource().getPlayerOrException());
+                    return 1;
+                }))
+                .then(Commands.literal("pause")
+                        .requires(src -> src.hasPermission(2))
+                        .executes(ctx -> {
+                            setVotingEnabled(ctx.getSource().getServer(), false);
+                            return 1;
+                        }))
+                .then(Commands.literal("resume")
+                        .requires(src -> src.hasPermission(2))
+                        .executes(ctx -> {
+                            setVotingEnabled(ctx.getSource().getServer(), true);
+                            return 1;
+                        }))
                 .then(Commands.literal("cancel")
                         .requires(src -> src.hasPermission(2))
                         .executes(ctx -> {
@@ -81,12 +108,56 @@ public final class RestartManager {
                         }))
                 .then(Commands.literal("schedule")
                         .requires(src -> src.hasPermission(2))
-                        .then(Commands.argument("seconds", IntegerArgumentType.integer(5, 3600))
+                        .then(Commands.argument("seconds", IntegerArgumentType.integer(MIN_SCHEDULE_SECONDS, MAX_SCHEDULE_SECONDS))
                                 .executes(ctx -> {
                                     int sec = IntegerArgumentType.getInteger(ctx, "seconds");
                                     scheduleRestart(ctx.getSource().getServer(), sec, "Operator scheduled");
                                     return 1;
-                                })));
+                                })
+                                .then(Commands.argument("reason", StringArgumentType.greedyString())
+                                        .executes(ctx -> {
+                                            scheduleRestart(ctx.getSource().getServer(),
+                                                    IntegerArgumentType.getInteger(ctx, "seconds"),
+                                                    StringArgumentType.getString(ctx, "reason"));
+                                            return 1;
+                                        }))))
+                .then(Commands.literal("status").executes(ctx -> {
+                    ctx.getSource().sendSuccess(() -> RestartMessages.status(describe(ctx.getSource().getServer())), false);
+                    return 1;
+                }))
+                .then(Commands.literal("update")
+                        .requires(src -> src.hasPermission(2))
+                        .executes(ctx -> {
+                            checkForUpdate(ctx.getSource());
+                            return 1;
+                        }))
+                .then(Commands.literal("about").executes(ctx -> {
+                    ctx.getSource().sendSuccess(RestartMessages::about, false);
+                    return 1;
+                }));
+    }
+
+    private static void checkForUpdate(CommandSourceStack src) {
+        src.sendSuccess(() -> RestartMessages.status("Checking GitHub..."), false);
+        Updater.check().thenAcceptAsync(r -> {
+            switch (r.outcome()) {
+                case INSTALLED -> src.sendSuccess(() -> RestartMessages.updateReady(r.version()), true);
+                case UP_TO_DATE -> src.sendSuccess(() -> RestartMessages.status(
+                        "Version " + r.version() + " is the newest."), false);
+                case FAILED -> src.sendFailure(Component.literal("Could not update: " + r.detail()));
+            }
+        }, src.getServer());
+    }
+
+    /** One line for /qr status, which also works from the server terminal. */
+    private static String describe(MinecraftServer server) {
+        if (restartCountdown >= 0) return "Restarting in " + restartCountdown + "s: " + reason;
+        if (!enabled) return "Voting is paused.";
+        int needed = requiredVotesFor(server.getPlayerCount());
+        if (voteSecondsRemaining > 0) {
+            return voters.size() + " of " + needed + " votes, " + voteSecondsRemaining + "s left.";
+        }
+        return "No vote running. A restart needs " + needed + (needed == 1 ? " vote." : " votes.");
     }
 
     public static void sendStatusTo(ServerPlayer player) {
@@ -109,18 +180,63 @@ public final class RestartManager {
         cancelRestart(player.getServer(), "Cancelled by " + player.getGameProfile().getName());
     }
 
-    public static void forceRestart(ServerPlayer player) {
+    public static void scheduleRestart(ServerPlayer player, int seconds) {
         if (player == null || player.getServer() == null) return;
         if (!player.hasPermissions(2)) {
-            player.sendSystemMessage(Component.literal("Only operators can force a restart.")
+            player.sendSystemMessage(Component.literal("Only operators can schedule a restart.")
                     .withStyle(ChatFormatting.RED));
             return;
         }
-        scheduleRestart(player.getServer(), 10, "Forced by " + player.getGameProfile().getName());
+        int clamped = Math.max(MIN_SCHEDULE_SECONDS, Math.min(MAX_SCHEDULE_SECONDS, seconds));
+        scheduleRestart(player.getServer(), clamped, "Scheduled by " + player.getGameProfile().getName());
+    }
+
+    public static void toggleVoting(ServerPlayer player) {
+        if (player == null || player.getServer() == null) return;
+        if (!player.hasPermissions(2)) {
+            player.sendSystemMessage(Component.literal("Only operators can pause voting.")
+                    .withStyle(ChatFormatting.RED));
+            return;
+        }
+        setVotingEnabled(player.getServer(), !enabled);
+    }
+
+    /** Pausing also stops empty-server restarts and drops any vote in progress. Lasts until the next start. */
+    public static void setVotingEnabled(MinecraftServer server, boolean value) {
+        if (server == null || enabled == value) return;
+        enabled = value;
+        if (!value && restartCountdown < 0) clearVoteState();
+        server.getPlayerList().broadcastSystemMessage(RestartMessages.votingToggled(value), false);
+        markDirtyAndSync(server);
+    }
+
+    public static void withdrawVote(ServerPlayer player) {
+        if (player == null || player.getServer() == null || restartCountdown >= 0) return;
+        if (!voters.containsKey(player.getUUID())) return;
+        withdrawnAtMs.put(player.getUUID(), System.currentTimeMillis());
+        removeVote(player.getUUID());
+        markDirtyAndSync(player.getServer());
+    }
+
+    /** Drops one vote. A vote with no in-game voters left is over. */
+    private static void removeVote(UUID uuid) {
+        voters.remove(uuid);
+        lastVoterUuid = null;
+        lastVoterName = "";
+        for (Map.Entry<UUID, String> e : voters.entrySet()) {
+            lastVoterUuid = e.getKey();
+            lastVoterName = e.getValue();
+        }
+        if (restartCountdown < 0 && !hasPlayerVote()) clearVoteState();
+    }
+
+    private static boolean hasPlayerVote() {
+        return voters.keySet().stream().anyMatch(id -> !WEB_VOTER_UUID.equals(id));
     }
 
     public static int requiredVotesFor(int onlinePlayers) {
-        return Math.max(1, (int) Math.ceil(Math.max(1, onlinePlayers) * 0.6));
+        return Math.max(1, (int) Math.ceil(Math.max(1, onlinePlayers)
+                * QuietRestartConfig.VOTE_PERCENT.get() / 100.0));
     }
 
     private static final UUID WEB_VOTER_UUID =
@@ -131,14 +247,31 @@ public final class RestartManager {
         castVoteInternal(server, player.getUUID(), player.getGameProfile().getName(), player);
     }
 
-    /** Vote cast from the web console (no in-game player attached). */
-    public static void castWebVote(MinecraftServer server) {
-        if (server == null) return;
+    /**
+     * Vote cast from the web console. That page has no login, so it may only
+     * join a vote a player started; it can never restart the server alone.
+     *
+     * @return an error to show, or null when the vote counted
+     */
+    public static String castWebVote(MinecraftServer server) {
+        if (server == null) return "The server is not running.";
+        if (!enabled) return "Voting is paused.";
+        if (restartCountdown >= 0) return "A restart is already scheduled.";
+        if (voters.containsKey(WEB_VOTER_UUID)) return "The web console has already voted.";
+        if (!hasPlayerVote()) return "A player in the game has to start the vote first.";
         castVoteInternal(server, WEB_VOTER_UUID, "Web Console", null);
+        return null;
     }
 
     private static void castVoteInternal(MinecraftServer server, UUID uuid, String name, ServerPlayer feedback) {
-        if (!enabled || server == null || uuid == null) return;
+        if (server == null || uuid == null) return;
+        if (!enabled) {
+            if (feedback != null) {
+                feedback.sendSystemMessage(Component.literal("Voting is paused by an operator.")
+                        .withStyle(ChatFormatting.GOLD));
+            }
+            return;
+        }
         if (restartCountdown >= 0) {
             if (feedback != null) {
                 feedback.sendSystemMessage(Component.literal("A restart is already scheduled.")
@@ -154,6 +287,16 @@ public final class RestartManager {
             return;
         }
 
+        // Withdrawing and re-voting announces in chat each time, so slow it down.
+        Long withdrawn = withdrawnAtMs.get(uuid);
+        if (withdrawn != null && System.currentTimeMillis() - withdrawn < REVOTE_COOLDOWN_MS) {
+            if (feedback != null) {
+                feedback.sendSystemMessage(Component.literal("Wait a few seconds before voting again.")
+                        .withStyle(ChatFormatting.GRAY));
+            }
+            return;
+        }
+
         int requiredVotes = requiredVotesFor(server.getPlayerCount());
         boolean firstVote = voters.isEmpty();
         voters.put(uuid, name);
@@ -161,7 +304,8 @@ public final class RestartManager {
         lastVoterName = name;
         reason = "Player vote";
         if (voteSecondsRemaining <= 0) {
-            voteSecondsRemaining = VOTE_WINDOW_SECONDS;
+            voteSecondsRemaining = QuietRestartConfig.VOTE_WINDOW_SECONDS.get();
+            phaseTotalSeconds = voteSecondsRemaining;
         }
 
         int currentVotes = voters.size();
@@ -172,21 +316,26 @@ public final class RestartManager {
                 false);
 
         if (currentVotes >= requiredVotes) {
-            restartCountdown = VOTE_COUNTDOWN_SECONDS;
-            reason = "Vote threshold reached";
-            server.getPlayerList().broadcastSystemMessage(
-                    RestartMessages.countdownWarning(restartCountdown, reason), false);
+            startVoteCountdown(server);
+        } else {
+            markDirtyAndSync(server);
         }
+    }
 
-        markDirtyAndSync(server);
+    private static void startVoteCountdown(MinecraftServer server) {
+        scheduleRestart(server, QuietRestartConfig.VOTE_COUNTDOWN_SECONDS.get(), "Vote passed");
     }
 
     public static void scheduleRestart(MinecraftServer server, int seconds, String restartReason) {
         if (server == null) return;
         restartCountdown = Math.max(1, seconds);
-        reason = (restartReason == null || restartReason.isBlank()) ? "Scheduled Restart" : restartReason;
+        phaseTotalSeconds = restartCountdown;
+        emptyCountdown = false;
+        reason = (restartReason == null || restartReason.isBlank()) ? "Scheduled Restart" : restartReason.strip();
+        if (reason.length() > MAX_REASON) reason = reason.substring(0, MAX_REASON);
         server.getPlayerList().broadcastSystemMessage(
                 RestartMessages.countdownWarning(restartCountdown, reason), false);
+        updateMotd(server);
         markDirtyAndSync(server);
     }
 
@@ -196,17 +345,32 @@ public final class RestartManager {
         emptySeconds = 0;
         reason = (cancelReason == null || cancelReason.isBlank()) ? "Cancelled" : cancelReason;
         server.getPlayerList().broadcastSystemMessage(RestartMessages.cancelled(reason), false);
+        updateMotd(server);
         markDirtyAndSync(server);
+    }
+
+    /** Shows the countdown in the multiplayer server list, above the first line of the usual text. */
+    private static void updateMotd(MinecraftServer server) {
+        if (restartCountdown < 0) {
+            if (normalMotd == null) return;
+            server.setMotd(normalMotd);
+            normalMotd = null;
+        } else {
+            if (normalMotd == null) normalMotd = server.getMotd() == null ? "" : server.getMotd();
+            String when = restartCountdown == 0 ? "now"
+                    : restartCountdown < 60 ? "in " + restartCountdown + "s"
+                    : String.format(java.util.Locale.ROOT, "in %d:%02d", restartCountdown / 60, restartCountdown % 60);
+            server.setMotd("\u00a7c\u00a7lRestarting " + when + "\u00a7r\n" + normalMotd.split("\n", 2)[0]);
+        }
+        server.invalidateStatus(); // otherwise the list lags by up to five seconds
     }
 
     public static void onPlayerLogout(MinecraftServer server, UUID uuid) {
         if (server == null || uuid == null) return;
-        if (uuid.equals(lastVoterUuid)) {
-            lastVoterUuid = null;
-            lastVoterName = "";
-        }
-        if (voters.remove(uuid) != null) {
-            markDirtyAndSync(server);
+        withdrawnAtMs.remove(uuid);
+        if (voters.containsKey(uuid)) {
+            removeVote(uuid);
+            dirty = true; // synced on the next tick, once the player list is up to date
         }
     }
 
@@ -219,31 +383,41 @@ public final class RestartManager {
         if (online == 0) {
             emptySeconds++;
             if (enabled && restartCountdown < 0 && voteSecondsRemaining <= 0
-                    && emptySeconds >= EMPTY_LIMIT_SECONDS) {
-                scheduleRestart(server, VOTE_COUNTDOWN_SECONDS, "Server empty");
+                    && QuietRestartConfig.EMPTY_RESTART.get()
+                    && (visitedSinceStart || !QuietRestartConfig.EMPTY_NEEDS_VISIT.get())
+                    && emptySeconds >= QuietRestartConfig.EMPTY_LIMIT_SECONDS.get()) {
+                scheduleRestart(server, QuietRestartConfig.VOTE_COUNTDOWN_SECONDS.get(), "Server empty");
+                emptyCountdown = true;
             }
         } else {
+            visitedSinceStart = true;
             emptySeconds = 0;
+            if (emptyCountdown) {
+                cancelRestart(server, "Someone joined");
+            }
         }
 
         boolean active = restartCountdown >= 0 || voteSecondsRemaining > 0;
         if (restartCountdown >= 0) {
-            if (restartCountdown == 60 || restartCountdown == 30 || restartCountdown == 15
-                    || restartCountdown <= 10) {
-                server.getPlayerList().broadcastSystemMessage(
-                        RestartMessages.countdownWarning(restartCountdown, reason), false);
-            }
+            restartCountdown = Math.max(0, restartCountdown - 1);
+            updateMotd(server);
             if (restartCountdown == 0) {
                 restartServer(server);
                 return;
             }
-            restartCountdown--;
+            if (restartCountdown == 300 || restartCountdown == 60 || restartCountdown == 30
+                    || restartCountdown == 10 || restartCountdown <= 3) {
+                server.getPlayerList().broadcastSystemMessage(
+                        RestartMessages.countdownWarning(restartCountdown, reason), false);
+            }
         } else if (voteSecondsRemaining > 0) {
             voteSecondsRemaining--;
-            if (voteSecondsRemaining == 0) {
+            if (voters.size() >= requiredVotesFor(online)) {
+                // Someone who hadn't voted left, which lowered the bar.
+                startVoteCountdown(server);
+            } else if (voteSecondsRemaining == 0) {
                 int expiredVotes = voters.size();
                 clearVoteState();
-                reason = "Player vote";
                 server.getPlayerList().broadcastSystemMessage(
                         RestartMessages.voteExpired(expiredVotes), false);
                 markDirtyAndSync(server);
@@ -289,6 +463,10 @@ public final class RestartManager {
                     pb.redirectOutput(ProcessBuilder.Redirect.DISCARD);
                     pb.redirectError(ProcessBuilder.Redirect.DISCARD);
                     pb.start();
+                    for (ServerPlayer p : new ArrayList<>(server.getPlayerList().getPlayers())) {
+                        p.connection.disconnect(Component.literal(
+                                "The server is restarting. Try joining again in about a minute."));
+                    }
                     System.out.println("[QuietRestart] Restarting server via relaunch script: " + scriptPath);
                     server.halt(false);
                     return;
@@ -402,7 +580,11 @@ public final class RestartManager {
 
     private static void clearVoteState() {
         voters.clear();
+        lastVoterUuid = null;
+        lastVoterName = "";
         voteSecondsRemaining = 0;
+        phaseTotalSeconds = 0;
+        emptyCountdown = false;
         restartCountdown = -1;
     }
 
@@ -425,6 +607,11 @@ public final class RestartManager {
         }
     }
 
+    /** 0 means empty-server restarts are off. */
+    private static int emptyLimitSeconds() {
+        return QuietRestartConfig.EMPTY_RESTART.get() ? QuietRestartConfig.EMPTY_LIMIT_SECONDS.get() : 0;
+    }
+
     private static S2CStatusPacket buildPacket(MinecraftServer server, ServerPlayer player) {
         long uptime = Math.max(0L, (System.currentTimeMillis() - startTimeMs) / 1000L);
         int online = server.getPlayerCount();
@@ -444,7 +631,9 @@ public final class RestartManager {
                 restartCountdown,
                 restartCountdown >= 0 ? 0 : voteSecondsRemaining,
                 emptySeconds,
-                EMPTY_LIMIT_SECONDS,
+                emptyLimitSeconds(),
+                restartCountdown >= 0 || voteSecondsRemaining > 0
+                        ? phaseTotalSeconds : QuietRestartConfig.VOTE_WINDOW_SECONDS.get(),
                 player.hasPermissions(2),
                 lastVoterUuid != null,
                 lastVoterUuid,
@@ -471,7 +660,8 @@ public final class RestartManager {
         sb.append(",\"restartCountdown\":").append(restartCountdown);
         sb.append(",\"voteSecondsRemaining\":").append(restartCountdown >= 0 ? 0 : voteSecondsRemaining);
         sb.append(",\"emptySeconds\":").append(emptySeconds);
-        sb.append(",\"emptyLimitSeconds\":").append(EMPTY_LIMIT_SECONDS);
+        sb.append(",\"emptyLimitSeconds\":").append(emptyLimitSeconds());
+        sb.append(",\"phaseTotalSeconds\":").append(phaseTotalSeconds);
         sb.append(",\"lastVoterName\":").append(jsonString(lastVoterName));
         sb.append(",\"reason\":").append(jsonString(reason));
         sb.append(",\"voters\":[");

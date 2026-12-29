@@ -9,7 +9,7 @@ import net.minecraftforge.network.PacketDistributor;
 import net.minecraftforge.network.simple.SimpleChannel;
 
 public final class ModNetwork {
-    private static final String PROTOCOL = "4";
+    public static final String PROTOCOL = "7";
     private static int packetId = 0;
 
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
@@ -43,6 +43,16 @@ public final class ModNetwork {
                 .decoder(C2SActionPacket::decode)
                 .consumerMainThread(C2SActionPacket::handle)
                 .add();
+
+        CHANNEL.messageBuilder(S2CNowPlayingPacket.class, nextId(), NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(S2CNowPlayingPacket::encode)
+                .decoder(S2CNowPlayingPacket::decode)
+                .consumerMainThread(S2CNowPlayingPacket::handle)
+                .add();
+    }
+
+    public static void sendNowPlaying(ServerPlayer player, S2CNowPlayingPacket packet) {
+        CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), packet);
     }
 
     public static void sendToAll(S2CStatusPacket packet) {

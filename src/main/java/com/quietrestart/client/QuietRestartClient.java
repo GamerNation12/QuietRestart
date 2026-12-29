@@ -1,24 +1,48 @@
 package com.quietrestart.client;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import com.quietrestart.QuietRestart;
+import com.quietrestart.Updater;
 import com.quietrestart.network.S2CStatusPacket;
+import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.components.toasts.SystemToast;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.network.chat.Component;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
+import net.minecraftforge.client.event.CustomizeGuiOverlayEvent;
 import net.minecraftforge.client.event.RegisterGuiOverlaysEvent;
+import net.minecraftforge.client.event.RegisterKeyMappingsEvent;
+import net.minecraftforge.client.event.sound.PlaySoundEvent;
 import net.minecraftforge.client.gui.overlay.VanillaGuiOverlay;
+import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
+import org.lwjgl.glfw.GLFW;
 
 @Mod.EventBusSubscriber(modid = QuietRestart.MOD_ID, bus = Mod.EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)
 public final class QuietRestartClient {
-    public static S2CStatusPacket lastStatus = null;
+    static final KeyMapping OPEN_KEY = new KeyMapping("key.quietrestart.open",
+            InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_K, "key.categories.quietrestart");
+
+    static S2CStatusPacket lastStatus = null;
+    static long lastStatusAt = 0L;
 
     private QuietRestartClient() {}
 
     @SubscribeEvent
     public static void onRegisterGuiOverlays(RegisterGuiOverlaysEvent event) {
         GuiStyle.ensureLoaded();
-        event.registerAbove(VanillaGuiOverlay.HOTBAR.id(), "restart_hud", RestartHudOverlay.HUD);
+        event.registerAbove(VanillaGuiOverlay.BOSS_EVENT_PROGRESS.id(), "restart_hud", RestartHudOverlay.HUD);
+    }
+
+    @SubscribeEvent
+    public static void onRegisterKeys(RegisterKeyMappingsEvent event) {
+        event.register(OPEN_KEY);
     }
 
     public static void openScreen() {
@@ -29,10 +53,72 @@ public final class QuietRestartClient {
     }
 
     public static void applyStatus(S2CStatusPacket status) {
+        playSounds(lastStatus, status);
         lastStatus = status;
-        Minecraft mc = Minecraft.getInstance();
-        if (mc.screen instanceof QuietRestartScreen screen) {
+        lastStatusAt = System.currentTimeMillis();
+        if (Minecraft.getInstance().screen instanceof QuietRestartScreen screen) {
             screen.onStatusUpdate(status);
+        }
+    }
+
+    /** A chime when a vote opens, a rising note when a restart is set, and ticks for the last 5 seconds. */
+    private static void playSounds(S2CStatusPacket before, S2CStatusPacket now) {
+        if (before == null || !GuiStyle.sounds) return;
+        int cd = now.restartCountdown();
+        if (cd >= 0 && before.restartCountdown() < 0) {
+            play(SoundEvents.NOTE_BLOCK_CHIME.value(), 1.4f);
+        } else if (cd > 0 && cd <= 5 && cd != before.restartCountdown()) {
+            play(SoundEvents.NOTE_BLOCK_HAT.value(), 1f);
+        } else if (cd < 0 && now.voteSecondsRemaining() > 0 && before.voteSecondsRemaining() == 0) {
+            play(SoundEvents.NOTE_BLOCK_CHIME.value(), 1f);
+        }
+    }
+
+    private static void play(SoundEvent sound, float pitch) {
+        Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(sound, pitch, 0.4f));
+    }
+
+    @Mod.EventBusSubscriber(modid = QuietRestart.MOD_ID, value = Dist.CLIENT)
+    static final class GameEvents {
+        private static boolean updateShown = false;
+
+        private GameEvents() {}
+
+        @SubscribeEvent
+        public static void onClientTick(TickEvent.ClientTickEvent event) {
+            if (event.phase != TickEvent.Phase.END) return;
+            Minecraft mc = Minecraft.getInstance();
+            if (!updateShown && Updater.readyVersion() != null && mc.getOverlay() == null) {
+                updateShown = true;
+                SystemToast.add(mc.getToasts(), SystemToast.SystemToastIds.PERIODIC_NOTIFICATION,
+                        Component.literal("QuietRestart " + Updater.readyVersion()),
+                        Component.literal("Restart Minecraft to update"));
+            }
+            while (OPEN_KEY.consumeClick()) {
+                if (Minecraft.getInstance().screen == null) openScreen();
+            }
+        }
+
+        @SubscribeEvent
+        public static void onBossBar(CustomizeGuiOverlayEvent.BossEventProgress event) {
+            RestartHudOverlay.onBossBar(event.getY(), event.getIncrement());
+        }
+
+        /** Keeps the game's own music from starting over the screen's. */
+        @SubscribeEvent
+        public static void onPlaySound(PlaySoundEvent event) {
+            if (event.getSound() != null && event.getSound().getSource() == SoundSource.MUSIC
+                    && !(event.getSound() instanceof ScreenMusic) && ScreenMusic.isPlaying()) {
+                event.setSound(null);
+            }
+        }
+
+        /** Nothing from the old server may linger on the next one. */
+        @SubscribeEvent
+        public static void onLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
+            lastStatus = null;
+            RestartHudOverlay.reset();
+            SongChat.reset();
         }
     }
 }

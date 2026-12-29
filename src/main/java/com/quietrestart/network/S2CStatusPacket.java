@@ -1,7 +1,6 @@
 package com.quietrestart.network;
 
 import com.quietrestart.client.QuietRestartClient;
-import com.quietrestart.client.RestartHudOverlay;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.fml.DistExecutor;
@@ -21,6 +20,7 @@ public record S2CStatusPacket(
         int voteSecondsRemaining,
         int emptySeconds,
         int emptyLimitSeconds,
+        int phaseTotalSeconds,
         boolean isOp,
         boolean hasLastVoter,
         UUID lastVoterUuid,
@@ -31,6 +31,10 @@ public record S2CStatusPacket(
         java.util.List<UUID> onlineUuids,
         java.util.List<String> onlineNames
 ) {
+    // Encode and decode must agree on these, or the rest of the packet is misread.
+    private static final int MAX_VOTERS = 128;
+    private static final int MAX_ONLINE = 256;
+
     public static void encode(S2CStatusPacket msg, FriendlyByteBuf buf) {
         buf.writeBoolean(msg.enabled);
         buf.writeVarLong(msg.uptimeSeconds);
@@ -42,6 +46,7 @@ public record S2CStatusPacket(
         buf.writeVarInt(msg.voteSecondsRemaining);
         buf.writeVarInt(msg.emptySeconds);
         buf.writeVarInt(msg.emptyLimitSeconds);
+        buf.writeVarInt(msg.phaseTotalSeconds);
         buf.writeBoolean(msg.isOp);
 
         boolean hasVoter = msg.hasLastVoter && msg.lastVoterUuid != null;
@@ -54,7 +59,7 @@ public record S2CStatusPacket(
 
         java.util.List<UUID> uuids = msg.voterUuids == null ? java.util.List.of() : msg.voterUuids;
         java.util.List<String> names = msg.voterNames == null ? java.util.List.of() : msg.voterNames;
-        int n = Math.min(uuids.size(), names.size());
+        int n = Math.min(MAX_VOTERS, Math.min(uuids.size(), names.size()));
         buf.writeVarInt(n);
         for (int i = 0; i < n; i++) {
             buf.writeUUID(uuids.get(i));
@@ -63,7 +68,7 @@ public record S2CStatusPacket(
 
         java.util.List<UUID> ouuids = msg.onlineUuids == null ? java.util.List.of() : msg.onlineUuids;
         java.util.List<String> onames = msg.onlineNames == null ? java.util.List.of() : msg.onlineNames;
-        int on = Math.min(ouuids.size(), onames.size());
+        int on = Math.min(MAX_ONLINE, Math.min(ouuids.size(), onames.size()));
         buf.writeVarInt(on);
         for (int i = 0; i < on; i++) {
             buf.writeUUID(ouuids.get(i));
@@ -82,6 +87,7 @@ public record S2CStatusPacket(
         int voteSecondsRemaining = buf.readVarInt();
         int emptySeconds = buf.readVarInt();
         int emptyLimitSeconds = buf.readVarInt();
+        int phaseTotalSeconds = buf.readVarInt();
         boolean isOp = buf.readBoolean();
 
         boolean hasLastVoter = buf.readBoolean();
@@ -89,7 +95,7 @@ public record S2CStatusPacket(
         String lastVoterName = hasLastVoter ? buf.readUtf(32) : "";
         String reason = buf.readUtf(128);
 
-        int voterCount = Math.max(0, Math.min(buf.readVarInt(), 128));
+        int voterCount = Math.max(0, Math.min(buf.readVarInt(), MAX_VOTERS));
         java.util.List<UUID> voterUuids = new java.util.ArrayList<>(voterCount);
         java.util.List<String> voterNames = new java.util.ArrayList<>(voterCount);
         for (int i = 0; i < voterCount; i++) {
@@ -97,7 +103,7 @@ public record S2CStatusPacket(
             voterNames.add(buf.readUtf(32));
         }
 
-        int onlineCount = Math.max(0, Math.min(buf.readVarInt(), 256));
+        int onlineCount = Math.max(0, Math.min(buf.readVarInt(), MAX_ONLINE));
         java.util.List<UUID> onlineUuids = new java.util.ArrayList<>(onlineCount);
         java.util.List<String> onlineNames = new java.util.ArrayList<>(onlineCount);
         for (int i = 0; i < onlineCount; i++) {
@@ -116,6 +122,7 @@ public record S2CStatusPacket(
                 voteSecondsRemaining,
                 emptySeconds,
                 emptyLimitSeconds,
+                phaseTotalSeconds,
                 isOp,
                 hasLastVoter,
                 lastVoterUuid,
@@ -133,22 +140,6 @@ public record S2CStatusPacket(
         ctx.enqueueWork(() ->
                 DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> {
                     QuietRestartClient.applyStatus(msg);
-                    boolean active = msg.restartCountdown >= 0 || msg.voteSecondsRemaining > 0;
-                    int seconds = msg.restartCountdown >= 0
-                            ? Math.max(0, msg.restartCountdown)
-                            : Math.max(0, msg.voteSecondsRemaining);
-                    RestartHudOverlay.applySync(
-                            active,
-                            msg.restartCountdown >= 0,
-                            seconds,
-                            msg.votes,
-                            msg.requiredVotes,
-                            msg.hasLastVoter ? msg.lastVoterUuid : null,
-                            msg.lastVoterName,
-                            msg.reason,
-                            msg.voterUuids,
-                            msg.voterNames
-                    );
                 })
         );
         ctx.setPacketHandled(true);

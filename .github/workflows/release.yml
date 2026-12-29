@@ -1,0 +1,48 @@
+# Publishes a release whenever mod_version in gradle.properties is one that hasn't been released yet.
+# Servers and players that have the mod then update themselves from it.
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency: release
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Look up the version
+        id: version
+        run: |
+          version=$(sed -n 's/^mod_version=//p' gradle.properties | tr -d '[:space:]')
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if gh release view "v$version" >/dev/null 2>&1; then
+            echo "v$version is already released. Raise mod_version to publish a new one."
+          else
+            echo "new=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-java@v4
+        if: steps.version.outputs.new
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Build
+        if: steps.version.outputs.new
+        run: java -cp gradle/wrapper/gradle-wrapper.jar org.gradle.wrapper.GradleWrapperMain clean build --console=plain
+
+      - name: Publish
+        if: steps.version.outputs.new
+        run: |
+          v="${{ steps.version.outputs.version }}"
+          gh release create "v$v" "build/libs/quietrestart-$v.jar" --target "$GITHUB_SHA" --title "QuietRestart $v" --generate-notes
