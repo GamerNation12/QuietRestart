@@ -1,0 +1,59 @@
+package com.quietrestart;
+
+import net.minecraft.ChatFormatting;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
+
+public final class RestartMessages {
+    private RestartMessages() {}
+
+    private static MutableComponent prefix() {
+        return Component.literal("[").withStyle(ChatFormatting.DARK_GRAY)
+                .append(Component.literal("QuietRestart").withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD))
+                .append(Component.literal("] ").withStyle(ChatFormatting.DARK_GRAY));
+    }
+
+    public static Component voteStarted(String playerName, int votes, int needed, int secondsLeft) {
+        return prefix()
+                .append(Component.literal(playerName).withStyle(ChatFormatting.WHITE, ChatFormatting.BOLD))
+                .append(Component.literal(" started a restart vote ").withStyle(ChatFormatting.GRAY))
+                .append(Component.literal("(" + votes + "/" + needed + ")").withStyle(ChatFormatting.YELLOW))
+                .append(Component.literal(" • " + formatDuration(secondsLeft)).withStyle(ChatFormatting.DARK_AQUA));
+    }
+
+    public static Component voteCast(String playerName, int votes, int needed, int secondsLeft) {
+        return prefix()
+                .append(Component.literal(playerName).withStyle(ChatFormatting.WHITE, ChatFormatting.BOLD))
+                .append(Component.literal(" voted to restart ").withStyle(ChatFormatting.GRAY))
+                .append(Component.literal("(" + votes + "/" + needed + ")").withStyle(ChatFormatting.YELLOW))
+                .append(Component.literal(" • " + formatDuration(secondsLeft)).withStyle(ChatFormatting.DARK_AQUA));
+    }
+
+    public static Component countdownWarning(int secondsLeft, String reason) {
+        ChatFormatting tone = secondsLeft <= 10 ? ChatFormatting.RED : ChatFormatting.GOLD;
+        return prefix()
+                .append(Component.literal("Server restarting in ").withStyle(ChatFormatting.GRAY))
+                .append(Component.literal(formatDuration(secondsLeft)).withStyle(tone, ChatFormatting.BOLD))
+                .append(Component.literal(" — " + reason).withStyle(ChatFormatting.DARK_GRAY));
+    }
+
+    public static Component voteExpired(int votes) {
+        return prefix()
+                .append(Component.literal("Restart vote expired with ").withStyle(ChatFormatting.GRAY))
+                .append(Component.literal(votes + (votes == 1 ? " vote" : " votes")).withStyle(ChatFormatting.YELLOW))
+                .append(Component.literal(". No restart scheduled.").withStyle(ChatFormatting.GRAY));
+    }
+
+    public static Component cancelled(String reason) {
+        return prefix()
+                .append(Component.literal("Restart cancelled: ").withStyle(ChatFormatting.GREEN))
+                .append(Component.literal(reason).withStyle(ChatFormatting.GRAY));
+    }
+
+    private static String formatDuration(int totalSeconds) {
+        int clamped = Math.max(0, totalSeconds);
+        int minutes = clamped / 60;
+        int seconds = clamped % 60;
+        return minutes > 0 ? String.format("%d:%02d", minutes, seconds) : seconds + "s";
+    }
+}

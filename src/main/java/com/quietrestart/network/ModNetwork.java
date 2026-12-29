@@ -1,0 +1,59 @@
+package com.quietrestart.network;
+
+import com.quietrestart.QuietRestart;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraftforge.network.NetworkDirection;
+import net.minecraftforge.network.NetworkRegistry;
+import net.minecraftforge.network.PacketDistributor;
+import net.minecraftforge.network.simple.SimpleChannel;
+
+public final class ModNetwork {
+    private static final String PROTOCOL = "4";
+    private static int packetId = 0;
+
+    public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
+            ResourceLocation.fromNamespaceAndPath(QuietRestart.MOD_ID, "main"),
+            () -> PROTOCOL,
+            PROTOCOL::equals,
+            PROTOCOL::equals
+    );
+
+    private ModNetwork() {}
+
+    private static int nextId() {
+        return packetId++;
+    }
+
+    public static void register() {
+        CHANNEL.messageBuilder(S2CStatusPacket.class, nextId(), NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(S2CStatusPacket::encode)
+                .decoder(S2CStatusPacket::decode)
+                .consumerMainThread(S2CStatusPacket::handle)
+                .add();
+
+        CHANNEL.messageBuilder(S2COpenScreenPacket.class, nextId(), NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(S2COpenScreenPacket::encode)
+                .decoder(S2COpenScreenPacket::decode)
+                .consumerMainThread(S2COpenScreenPacket::handle)
+                .add();
+
+        CHANNEL.messageBuilder(C2SActionPacket.class, nextId(), NetworkDirection.PLAY_TO_SERVER)
+                .encoder(C2SActionPacket::encode)
+                .decoder(C2SActionPacket::decode)
+                .consumerMainThread(C2SActionPacket::handle)
+                .add();
+    }
+
+    public static void sendToAll(S2CStatusPacket packet) {
+        CHANNEL.send(PacketDistributor.ALL.noArg(), packet);
+    }
+
+    public static void sendToPlayer(ServerPlayer player, S2CStatusPacket packet) {
+        CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), packet);
+    }
+
+    public static void sendOpenScreenToPlayer(ServerPlayer player) {
+        CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), new S2COpenScreenPacket());
+    }
+}
