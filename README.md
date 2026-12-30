@@ -4,7 +4,7 @@
 
 # QuietRestart
 
-**Let your players vote to restart the server, and share what they're listening to.**
+**Let your players vote to restart the server, chat from a web page, and share what they're listening to.**
 
 [![Release](https://img.shields.io/github/v/release/GamerNation12/QuietRestart?color=1ed760&label=release)](https://github.com/GamerNation12/QuietRestart/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/GamerNation12/QuietRestart/total?color=60cdff)](https://github.com/GamerNation12/QuietRestart/releases)
@@ -13,48 +13,66 @@
 
 ### [Download the latest version](https://github.com/GamerNation12/QuietRestart/releases/latest)
 
-<img src="preview/quietrestart-hud.png" width="860" alt="A restart vote running at the top of the screen">
+<a href="https://github.com/GamerNation12/QuietRestart/blob/main/preview/quietrestart-video.mp4"><img src="preview/quietrestart-video.png" width="860" alt="Watch the video: two players vote for a restart, use the web page, share a song and change the settings"></a>
 
 </div>
 
 ## What it does
 
-- **Restart votes.** Press <kbd>K</kbd>, vote, and the server restarts once enough players agree.
-- **Restarts when empty.** After everyone leaves, the server can restart by itself.
-- **Countdown everywhere.** Players see it on screen, and the server list says "Restarting in 42s".
-- **Operator tools.** Schedule a restart, cancel one, or pause voting.
-- **Music in chat.** `/fm` posts your current song, with its cover, using [DJ Scratch](https://dj-scratch.is-a-fullstack.dev).
-- **Updates itself.** New versions download from this page and start with the next restart.
+| Feature | What you get |
+|---|---|
+| 🗳️ **Restart votes** | Press <kbd>K</kbd> and vote. The server restarts once enough players agree. |
+| 🔁 **Comes back by itself** | The server closes and starts again on its own, on Windows and on Linux game hosts. |
+| ⏱️ **Countdown everywhere** | Players see it on screen, on the web page and in the server list. |
+| 🌙 **Restarts when empty** | After everyone leaves, the server can restart while nobody is playing. |
+| 💬 **Better chat** | Every message shows the player's head and name. |
+| 🎵 **Your song in chat** | `/fm` posts what you're listening to, with its cover. |
+| 🌐 **Web page** | Chat, vote, run commands and change settings from any browser. |
+| ⚙️ **Settings in the game** | Operators change the server's rules with `/qr settings`. |
+| ⬆️ **Updates itself** | New versions download from this page, on the server and for every player. |
 
-## See it in action
+## A closer look
 
-<div align="center">
+### Chat with heads and names
 
-**The whole mod in 45 seconds**
+Joins, deaths and votes get them too. Messages from the web page have a small **web** label.
 
-<img src="preview/quietrestart-tour.gif" width="820" alt="A player votes for a restart, tries the themes, changes the settings and starts a countdown">
+<div align="center"><img src="preview/quietrestart-chat.png" width="820" alt="Three chat messages with player heads, one of them sent from the web page"></div>
 
-**Your song in chat with `/fm`**
+### Your song with `/fm`
 
-<img src="preview/quietrestart-fm.png" width="820" alt="A song with its cover in chat">
+Link your Last.fm or [DJ Scratch](https://dj-scratch.is-a-fullstack.dev) name once with `/fm link <name>`. Then `/fm` shows your song to everyone.
 
-**Four themes**
+<div align="center"><img src="preview/quietrestart-fm.png" width="820" alt="A song with its cover, artist and links in chat"></div>
 
-<img src="preview/quietrestart-themes.png" width="820" alt="Spotify, Fluent, Aurora and OLED themes">
+### A web page for your server
 
-**Settings for operators with `/qr settings`**
+Type `/qr login` in the game to log in. There is no password to remember.
 
-<img src="preview/quietrestart-settings.png" width="820" alt="The Server and Web pages of the settings">
+<div align="center"><img src="preview/quietrestart-web.png" width="820" alt="The web page with a running vote, the game's chat and the answer to a command"></div>
 
-<sub>The first picture and the song were taken with BSL Shaders and 3D Skin Layers, which are not part of this mod.</sub>
+### Settings for you and your server
 
-</div>
+Everyone picks their own theme, music and sounds. Operators also get the server's settings.
+
+<div align="center"><img src="preview/quietrestart-settings.png" width="820" alt="The My game and Server tabs of the settings"></div>
+
+### Four themes
+
+Spotify, Fluent, Aurora and OLED.
+
+<div align="center"><img src="preview/quietrestart-themes.png" width="820" alt="The restart screen in the Spotify, Fluent, Aurora and OLED themes"></div>
+
+<sub>The video and pictures use BSL Shaders and 3D Skin Layers, which are not part of this mod.</sub>
 
 ## Install
 
 1. Install [Forge](https://files.minecraftforge.net/net/minecraftforge/forge/index_1.20.1.html) for Minecraft 1.20.1.
 2. Download the jar from the [latest release](https://github.com/GamerNation12/QuietRestart/releases/latest).
 3. Put it in the `mods` folder on the server **and** on every player's PC.
+4. Start the game and press <kbd>K</kbd>.
+
+You only do this once. After that, the mod updates itself.
 
 ## Commands
 
@@ -95,6 +113,9 @@ On a Linux host, a restart keeps the panel online, so the uptime it shows does n
 | `emptyServer.afterSeconds` | 300 | How long it must be empty first |
 | `emptyServer.onlyAfterPlayersJoined` | true | Skip this if nobody has joined since the last start |
 | `updates.automatic` | true | Download new versions by itself |
+| `updates.restartServer` | true | Restart the server after an update, with a warning first |
+| `offlineMode.realSkins` | true | With `online-mode=false`, show each player the skin of the account with their name |
+| `hosting.restartThroughHost` | false | Linux only. Close completely and let the host start the server again |
 | `webConsole.enabled` | true | Run the web console |
 | `webConsole.port` | 0 | Its port. 0 means `QUIETRESTART_WEB_PORT`, or 8080 |
 | `webConsole.chat` | true | Show the game's chat on the page |
