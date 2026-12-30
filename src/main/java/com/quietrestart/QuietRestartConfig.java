@@ -20,6 +20,7 @@ public final class QuietRestartConfig {
     public static final ForgeConfigSpec.BooleanValue WEB_ENABLED;
     public static final ForgeConfigSpec.IntValue WEB_PORT;
     public static final ForgeConfigSpec.BooleanValue WEB_CHAT;
+    public static final ForgeConfigSpec.BooleanValue WEB_COMMANDS;
     public static final ForgeConfigSpec.ConfigValue<String> WEB_ADDRESS;
 
     /** Everything operators can change while the server runs. */
@@ -70,12 +71,14 @@ public final class QuietRestartConfig {
                 .defineInRange("port", 0, 0, 65535);
         WEB_CHAT = b.comment("Show the game's public chat to everyone who opens the web console. Writing there needs a login with /qr login.")
                 .define("chat", true);
+        WEB_COMMANDS = b.comment("Let logged-in players run commands on the web console, with the permissions they have in the game.")
+                .define("commands", true);
         WEB_ADDRESS = b.comment("Where players open the web console, like https://mc.example.com. Set it with /qr address. Empty when not set.")
                 .define("address", "");
         b.pop();
         SPEC = b.build();
         ALL = List.of(VOTE_PERCENT, VOTE_WINDOW_SECONDS, VOTE_COUNTDOWN_SECONDS, EMPTY_RESTART, EMPTY_LIMIT_SECONDS,
-                EMPTY_NEEDS_VISIT, AUTO_UPDATE, UPDATE_RESTART, OFFLINE_SKINS, HOST_RESTART, WEB_ENABLED, WEB_PORT, WEB_CHAT, WEB_ADDRESS);
+                EMPTY_NEEDS_VISIT, AUTO_UPDATE, UPDATE_RESTART, OFFLINE_SKINS, HOST_RESTART, WEB_ENABLED, WEB_PORT, WEB_CHAT, WEB_COMMANDS, WEB_ADDRESS);
     }
 
     private QuietRestartConfig() {}

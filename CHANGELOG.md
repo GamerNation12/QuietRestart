@@ -2,6 +2,19 @@
 
 The section for each version becomes the description of its GitHub release.
 
+## 1.5.15
+
+### ✨ New
+- **Player heads in Minecraft's chat:** messages, joins, deaths and votes show the player's head, and new messages slide in smoothly. Messages from the web page show the head of whoever wrote them, even if they aren't in the game. You can turn it off in `/qr settings` > **My game**.
+- **Commands on the web page:** log in and type `/` in the chat box. Commands run as you, with the same permissions you have in the game, and only you see the answer. Operators can turn this off with **Web commands**.
+- **Settings on the web page:** operators can change the server's QuietRestart settings in the new **Settings** tab.
+- **Page stays useful while the server is off:** an open page shows that the server is restarting, about how long it will take, and reconnects by itself. With an `https` address it also opens while the server is off.
+
+### 🔧 Improved
+- **New look for the web page:** a cleaner layout with a countdown ring, animations, message times and a phone version.
+- **Cleaner chat lines:** names are coloured, and web messages have a small **web** label instead of **[Web]**. The grey "Server message" and "Unsigned message" bars beside the chat are gone.
+- **Names in the vote bar:** you see the name of everyone who voted next to their head, in the game and on the web page.
+
 ## 1.5.14
 
 ### ✨ New

@@ -2,116 +2,178 @@
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>QuietRestart</title>
-<meta name="theme-color" content="#1ed760">
+<meta name="theme-color" content="#0b0c0e">
 {{preview}}<link rel="icon" href="/logo.png">
 <style nonce="{{nonce}}">
-  :root{color-scheme:dark;--bg:#0b0c0e;--panel:#121316;--stage:#1c1e22;--line:#34373e;--button:#2a2d33;
-    --text:#f4f6f8;--sub:#a6afbb;--accent:#1ed760;--on-accent:#07130b;--danger:#ff7a7a;--danger-fill:#4a1b20;--danger-line:#8a353c}
+  :root{color-scheme:dark;--bg:#0b0c0e;--panel:#121316;--raised:#1a1c20;--line:#2a2d33;--strong:#3b3f47;
+    --text:#f4f6f8;--sub:#a6afbb;--accent:#1ed760;--on-accent:#07130b;--danger:#ff7a7a;--danger-fill:#3a171b;--danger-line:#8a353c;
+    --ease:cubic-bezier(.2,.8,.2,1)}
   *{box-sizing:border-box}
   [hidden]{display:none!important}
-  body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px 16px;background:var(--bg);color:var(--text);
-    font:16px/1.45 system-ui,'Segoe UI',sans-serif}
-  main{width:min(1040px,100%);background:var(--panel);border:2px solid var(--line);border-radius:4px;padding:24px}
-  header{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-bottom:16px}
-  header img{width:32px;height:32px}
-  h1{font-size:18px;margin:0}
-  h2{font-size:14px;font-weight:600;color:var(--sub);margin:20px 0 8px}
-  #by{color:var(--sub);font-size:14px;text-underline-offset:3px}
-  #link{margin-left:auto;color:var(--sub);font-size:14px}
-  #me{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600}
-  .cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px}
-  .stage{position:relative;background:var(--stage);border:2px solid var(--line);border-radius:4px;padding:22px 22px 28px;min-height:196px;overflow:hidden}
-  .stage.urgent{border-color:var(--danger-line)}
-  .lead{display:flex;align-items:center;gap:18px;min-height:76px}
-  #figure{font-size:64px;line-height:1;font-weight:700;color:var(--accent);font-variant-numeric:tabular-nums}
-  .urgent #figure{color:var(--danger)}
-  #title{font-size:18px;font-weight:600}
-  .words #title{font-size:28px;line-height:1.2}
-  #detail{color:var(--sub);overflow-wrap:anywhere}
-  .heads{display:flex;flex-wrap:wrap;gap:8px;margin:0;padding:0;list-style:none}
-  #slots{margin-top:18px}
-  .head{position:relative;flex:none;width:32px;height:32px;display:grid;place-items:center;border-radius:3px;overflow:hidden;
-    background:var(--button);color:var(--sub);font-size:14px;font-weight:700}
-  .head canvas{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated}
-  #slots li{width:40px;height:40px;display:grid;place-items:center;border:2px solid var(--line);border-radius:4px;background:var(--panel);color:var(--sub);font-size:14px}
-  #slots li.in{border-color:var(--accent)}
-  #players li{display:flex;align-items:center;gap:8px;padding:4px 12px 4px 4px;border:2px solid var(--line);border-radius:4px;background:var(--stage);font-size:14px}
-  #players li.none{padding:6px 12px;color:var(--sub)}
-  #time{position:absolute;left:0;bottom:0;height:6px;width:0;background:var(--accent);transition:width 1s linear}
-  .urgent #time{background:var(--danger)}
-  button,input{font:inherit;color:var(--text);border-radius:4px;min-height:44px;padding:0 14px;border:2px solid var(--line);background:var(--button)}
-  input{background:var(--bg);min-width:0}
+  body{margin:0;min-height:100vh;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,'Segoe UI',sans-serif}
+  #pixels{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
+  .page{position:relative;max-width:1180px;margin:0 auto;padding:0 20px 24px;min-height:100vh;display:flex;flex-direction:column}
+  button,input,select{font:inherit;color:var(--text);border-radius:6px;min-height:42px;padding:0 14px;border:1px solid var(--strong);background:var(--raised);
+    transition:border-color .15s,background-color .15s,color .15s,transform .15s var(--ease)}
   button{cursor:pointer;font-weight:600}
   button:hover:not(:disabled){border-color:var(--accent)}
-  button:disabled{background:none;color:#7d848e;cursor:default}
-  :focus-visible{outline:2px solid var(--text);outline-offset:2px}
+  button:active:not(:disabled){transform:scale(.97)}
+  button:disabled{color:#7d848e;cursor:default}
+  input{background:var(--bg);min-width:0}
+  input:focus{border-color:var(--accent);outline:none}
+  :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
   .main:not(:disabled){background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
-  .main:hover:not(:disabled){border-color:var(--text)}
-  #vote{width:100%;margin-top:14px}
-  #logout{min-height:32px;padding:0 10px;font-size:14px}
+  .main:hover:not(:disabled){background:#3be477;border-color:#3be477}
+  .small{min-height:34px;padding:0 12px;font-size:14px}
+
+  header{display:flex;align-items:center;gap:12px;padding:16px 0}
+  header img{width:36px;height:36px}
+  h1{font-size:18px;line-height:1.25;margin:0;overflow-wrap:anywhere}
+  header a{color:var(--sub);font-size:13px;text-decoration:none}
+  header a:hover{color:var(--text);text-decoration:underline}
+  #state{margin-left:auto;display:flex;align-items:center;gap:8px;color:var(--sub);font-size:14px;white-space:nowrap}
+  #state i{width:8px;height:8px;border-radius:50%;background:#f2b33d}
+  #state.on i{background:var(--accent);animation:pulse 2.4s infinite}
+  #state.off i{background:var(--danger)}
+  @keyframes pulse{0%{box-shadow:0 0 0 0 #1ed76080}60%,100%{box-shadow:0 0 0 7px #1ed76000}}
+  #me{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600}
+
+  .cols{flex:1;display:grid;grid-template-columns:360px minmax(0,1fr);gap:16px;align-items:start}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:20px;animation:rise .45s var(--ease) both}
+  .side{display:grid;gap:16px}
+  .side .card:nth-child(2){animation-delay:.06s}.side .card:nth-child(3){animation-delay:.12s}.talk{animation-delay:.09s}
+  @keyframes rise{from{opacity:0;transform:translateY(12px)}}
+  h2{font-size:14px;font-weight:600;margin:0 0 12px;display:flex;justify-content:space-between}
+  h2 span{color:var(--sub);font-weight:400}
+
+  .status{text-align:center;transition:border-color .3s}
+  .status.urgent{border-color:var(--danger-line)}
+  .ring{position:relative;width:176px;height:176px;margin:4px auto 14px}
+  .ring svg{width:100%;height:100%;transform:rotate(-90deg)}
+  .ring circle{fill:none;stroke:var(--line);stroke-width:8}
+  #arc{stroke:var(--accent);stroke-linecap:round;stroke-dasharray:100;stroke-dashoffset:100;transition:stroke-dashoffset 1s linear,stroke .3s}
+  .urgent #arc{stroke:var(--danger)}
+  .down #arc{stroke:#f2b33d}
+  .down.wait .ring svg{animation:spin 1.6s linear infinite}
+  @keyframes spin{to{transform:rotate(270deg)}}
+  #figure{position:absolute;inset:0;display:grid;place-items:center;font-size:44px;font-weight:700;font-variant-numeric:tabular-nums}
+  #figure.long{font-size:30px}
+  #figure span{display:block}
+  .urgent #figure{color:var(--danger)}
+  .pop{animation:pop .3s var(--ease)}
+  @keyframes pop{from{opacity:.3;transform:translateY(-8px) scale(.94)}}
+  #title{font-size:19px;font-weight:600}
+  #detail{color:var(--sub);overflow-wrap:anywhere;text-wrap:balance}
+  .heads{display:flex;flex-wrap:wrap;gap:8px;margin:0;padding:0;list-style:none}
+  #slots{justify-content:center;margin-top:14px}
+  #slots:empty{display:none}
+  #slots li{width:38px;height:38px;display:grid;place-items:center;border:1px dashed var(--strong);border-radius:6px;color:var(--sub);font-size:13px}
+  #slots li.in{display:flex;align-items:center;gap:8px;width:auto;padding:0 10px 0 3px;color:var(--text);font-size:14px;border:1px solid var(--accent);animation:pop .4s var(--ease)}
+  .head{position:relative;flex:none;width:30px;height:30px;display:grid;place-items:center;border-radius:4px;overflow:hidden;
+    background:var(--line);color:var(--sub);font-size:13px;font-weight:700}
+  .head canvas{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated;animation:show .3s}
+  @keyframes show{from{opacity:0}}
+  #vote{width:100%;margin-top:16px}
+  .row{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+  .row button{padding:0}
+  #cancel{width:100%;margin-top:8px}
   button.armed{background:var(--danger-fill);border-color:var(--danger)}
-  .msg{min-height:22px;margin:8px 0 0;color:var(--danger);font-size:14px}
-  .row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
-  .talk{display:flex;flex-direction:column;min-width:0}
-  .talk>h2{margin-top:0}
-  #log{flex:1 1 0;min-height:300px;overflow-y:auto;margin:0;padding:12px;list-style:none;background:var(--stage);border:2px solid var(--line);border-radius:4px}
-  #log li{display:flex;gap:10px;padding:5px 0;overflow-wrap:anywhere}
-  #log li>div:last-child{min-width:0}
-  #log b{font-size:14px}
-  #log small{color:var(--sub);margin-left:6px}
+  #players{flex-direction:column;gap:2px;max-height:300px;overflow-y:auto}
+  #players li{display:flex;align-items:center;gap:10px;padding:5px 0;animation:rise .3s var(--ease)}
+  #players li.none{color:var(--sub)}
+
+  .talk{display:flex;flex-direction:column;padding:0;height:calc(100vh - 94px);min-height:520px;position:sticky;top:16px;overflow:hidden}
+  .tabs{position:relative;display:flex;gap:4px;padding:0 12px;border-bottom:1px solid var(--line)}
+  .tabs button{background:none;border:0;border-radius:0;min-height:50px;padding:0 12px;color:var(--sub)}
+  .tabs button[aria-selected=true]{color:var(--text)}
+  .tabs button:active{transform:none}
+  #mark{position:absolute;bottom:-1px;left:0;height:2px;width:0;background:var(--accent);transition:left .3s var(--ease),width .3s var(--ease)}
+  .view{flex:1;min-height:0;display:flex;flex-direction:column;position:relative;animation:show .25s}
+  #log{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;margin:0;padding:12px 8px;list-style:none}
+  #log li{display:flex;gap:12px;padding:6px 12px;border-radius:6px;overflow-wrap:anywhere}
+  #log li.new{animation:arrive .35s var(--ease)}
+  @keyframes arrive{from{opacity:0;transform:translateY(10px)}}
+  #log li:hover{background:var(--raised)}
+  #log .head{width:36px;height:36px}
+  #log li>div{min-width:0;flex:1}
   #log p{margin:0;white-space:pre-wrap}
-  #log li.event{color:var(--sub);font-size:14px;align-items:center}
-  #log li.event .head{width:20px;height:20px;font-size:11px;margin:0 6px}
-  form{display:flex;gap:8px;margin-top:10px}
+  #log time{color:#8a929d;font-size:12px;margin-left:8px;font-variant-numeric:tabular-nums}
+  .tag{margin-left:8px;padding:1px 6px;border-radius:4px;background:var(--line);color:var(--sub);font-size:12px}
+  #log li.event{color:var(--sub);font-size:14px;align-items:center;padding-block:4px}
+  #log li.event .head{width:20px;height:20px;font-size:11px;margin:0 8px}
+  #log li.output{margin:0 12px 0 60px;padding:2px 12px;border-left:2px solid var(--strong);border-radius:0;font:13px/1.55 ui-monospace,Consolas,monospace;color:var(--sub)}
+  #log li.output.typed{color:var(--accent);margin-top:6px}
+  #log li.empty{color:var(--sub);justify-content:center;padding:48px 12px}
+  #jump{position:absolute;left:50%;bottom:84px;transform:translateX(-50%);min-height:34px;border-radius:17px;font-size:14px;box-shadow:0 6px 20px #0009}
+  .foot{border-top:1px solid var(--line);padding:14px 16px}
+  form{display:flex;gap:8px}
   form input{flex:1}
-  #login{flex:1;display:flex;flex-direction:column;justify-content:center;padding:22px;background:var(--stage);border:2px solid var(--line);border-radius:4px}
-  #login.under{flex:none;margin-top:10px;padding:14px 16px}
-  #login.under strong{font-size:16px}
-  #login.under .msg{min-height:0;margin:0}
-  #login.under .msg:not(:empty){margin-top:8px}
-  #login strong{font-size:20px}
-  #login p{margin:8px 0;color:var(--sub)}
-  #login p.msg{color:var(--danger)}
-  code{color:var(--accent);font:600 15px ui-monospace,Consolas,monospace}
+  .foot p{margin:0 0 10px;color:var(--sub)}
+  .foot b{color:var(--text)}
+  code{color:var(--accent);font:600 14px ui-monospace,Consolas,monospace}
   #code{text-transform:uppercase;letter-spacing:.12em;font-weight:600}
-  #code::placeholder{color:#7d848e}
-  footer{display:flex;flex-wrap:wrap;gap:4px 22px;margin-top:20px;color:var(--sub);font-size:14px;font-variant-numeric:tabular-nums}
-  @media(max-width:800px){.cols{grid-template-columns:minmax(0,1fr)}#log{flex:none;height:340px}}
-  @media(max-width:480px){main{padding:16px}#figure{font-size:48px}}
-  @media(prefers-reduced-motion:reduce){#time{transition:none}}
-</style></head><body><main>
-  <header><img src="/logo.png" alt=""><h1>QuietRestart</h1><a id="by" href="https://github.com/GamerNation12" target="_blank" rel="noopener">by GamerNation12</a>
-    <span id="link" role="status">Connecting...</span><span id="me" hidden></span><button id="logout" hidden>Log out</button></header>
-  <div class="cols">
-    <div>
-      <section class="stage words" id="stage" aria-label="Restart status">
-        <div class="lead"><div id="figure" hidden></div><div><div id="title">Connecting...</div><div id="detail"></div></div></div>
+  #code::placeholder,#say::placeholder{color:#8a929d}
+  #say.command{font-family:ui-monospace,Consolas,monospace;color:var(--accent)}
+
+  #settings{flex:1;overflow-y:auto;padding:8px 20px}
+  .setting{display:flex;align-items:center;gap:20px;padding:14px 0;border-bottom:1px solid var(--line)}
+  .setting:last-child{border:0}
+  .setting>div{flex:1;min-width:0}
+  .setting label{font-weight:600}
+  .setting p{margin:0;color:var(--sub);font-size:14px}
+  .setting.changed label{color:var(--accent)}
+  .setting select{min-height:36px;min-width:92px}
+  .switch{appearance:none;flex:none;position:relative;width:44px;height:26px;min-height:0;padding:0;margin:0;border-radius:13px;background:var(--line);cursor:pointer}
+  .switch::after{content:'';position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:var(--sub);transition:transform .25s var(--ease),background-color .2s}
+  .switch:checked{background:var(--accent);border-color:var(--accent)}
+  .switch:checked::after{transform:translateX(18px);background:var(--on-accent)}
+  .switch:focus-visible{outline:2px solid var(--text)}
+  .save{display:flex;align-items:center;gap:8px}
+  .save p{flex:1;margin:0;font-size:14px}
+
+  #toasts{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);display:grid;gap:8px;justify-items:center;width:min(440px,calc(100% - 32px));pointer-events:none;z-index:2}
+  .toast{padding:11px 16px;border-radius:8px;background:#23262b;border:1px solid var(--strong);border-left:3px solid var(--accent);box-shadow:0 8px 28px #000a;animation:arrive .3s var(--ease)}
+  .toast.bad{border-left-color:var(--danger)}
+  .toast.bye{opacity:0;transition:opacity .3s}
+  @media(max-width:860px){.cols{grid-template-columns:minmax(0,1fr)}.talk{position:relative;top:0;height:560px}}
+  @media(max-width:520px){.page{padding:0 12px 16px}header{flex-wrap:wrap}#state{order:2}#me{order:3;width:100%}#me .small{margin-left:auto}.card{padding:16px}.talk{padding:0}
+    #log li.output{margin-left:20px}#settings{padding:4px 16px}}
+  @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}#pixels{display:none}}
+</style></head><body><canvas id="pixels" aria-hidden="true"></canvas>
+<div class="page">
+  <header><img src="/logo.png" alt=""><div><h1 id="server">QuietRestart</h1><a href="https://github.com/GamerNation12" target="_blank" rel="noopener">QuietRestart by GamerNation12</a></div>
+    <span id="state" role="status"><i></i><span id="stateText">Connecting</span></span>
+    <span id="me" hidden><span id="meHead"></span><span id="meName"></span><button id="logout" class="small">Log out</button></span></header>
+  <main class="cols">
+    <div class="side">
+      <section class="card status down wait" id="stage" aria-label="Restart status">
+        <div class="ring"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="45"/><circle id="arc" cx="50" cy="50" r="45" pathLength="100"/></svg><div id="figure"></div></div>
+        <div id="title">Connecting</div><div id="detail"></div>
         <ul class="heads" id="slots" aria-label="Votes"></ul>
-        <div id="time"></div>
+        <button id="vote" class="main" hidden></button>
       </section>
-      <button id="vote" class="main" hidden></button>
-      <p id="msg" class="msg" role="status"></p>
-      <section id="ops" hidden><h2>Restart in</h2>
-        <div class="row"><button data-s="10">10s</button><button data-s="60">1m</button><button data-s="300">5m</button><button data-s="900">15m</button>
-          <button id="cancel">Cancel</button></div></section>
-      <h2 id="count">Players</h2>
-      <ul class="heads" id="players"></ul>
-      <footer><span id="up"></span><span id="empty"></span></footer>
+      <section class="card" id="ops" hidden><h2>Restart the server in</h2>
+        <div class="row"><button data-s="10">10s</button><button data-s="60">1m</button><button data-s="300">5m</button><button data-s="900">15m</button></div>
+        <button id="cancel">Cancel restart</button></section>
+      <section class="card" id="people"><h2>Players <span id="count"></span></h2><ul class="heads" id="players"></ul></section>
     </div>
-    <div class="talk">
-      <h2 id="talkTitle">Chat</h2>
-      <ul id="log" tabindex="0" aria-label="Chat messages" hidden></ul>
-      <section id="login" hidden>
-        <strong id="why"></strong>
-        <p>In Minecraft, type <code>/qr login</code>. Then type the code it gives you here.</p>
-        <form id="loginForm"><input id="code" aria-label="Login code" placeholder="ABCD-2345" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="12"><button class="main">Log in</button></form>
-        <p id="loginMsg" class="msg" role="status"></p>
-      </section>
-      <form id="sayForm" hidden><input id="say" aria-label="Message" placeholder="Message everyone" autocomplete="off" maxlength="256"><button class="main">Send</button></form>
-      <p id="sayMsg" class="msg" role="status" hidden></p>
-    </div>
-  </div>
-</main>
+    <section class="card talk">
+      <div class="tabs" role="tablist"><button role="tab" id="tabChat" aria-selected="true" aria-controls="chatView">Chat</button><button role="tab" id="tabSettings" aria-selected="false" aria-controls="settingsView" hidden>Settings</button><i id="mark"></i></div>
+      <div class="view" id="chatView" role="tabpanel" aria-labelledby="tabChat">
+        <ul id="log" tabindex="0" aria-label="Chat messages"><li class="empty">No messages yet</li></ul>
+        <button id="jump" class="main" hidden>New messages</button>
+        <div class="foot" id="login"><p><b id="why">Log in to chat and vote.</b> In Minecraft, type <code>/qr login</code>, then enter the code here.</p>
+          <form id="loginForm"><input id="code" aria-label="Login code" placeholder="ABCD-2345" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="12"><button class="main">Log in</button></form></div>
+        <form class="foot" id="sayForm" hidden><input id="say" aria-label="Message or command" autocomplete="off" maxlength="256"><button class="main">Send</button></form>
+      </div>
+      <div class="view" id="settingsView" role="tabpanel" aria-labelledby="tabSettings" hidden>
+        <div id="settings"></div>
+        <div class="foot save"><p id="saveNote"></p><button id="undo" class="small">Undo</button><button id="save" class="main small">Save changes</button></div>
+      </div>
+    </section>
+  </main>
+</div>
+<div id="toasts" role="status"></div>
 <script nonce="{{nonce}}">
   const $=id=>document.getElementById(id);
   const presets=[...document.querySelectorAll('[data-s]')];
@@ -123,6 +185,13 @@
     return h<24?h+'h'+(m?' '+m+'m':''):((h/24)|0)+'d'+(h%24?' '+h%24+'h':'');
   }
   function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;}
+  function set(id,text){if($(id).textContent!==text)$(id).textContent=text;}
+  function toast(text,bad){
+    const t=el('div','toast'+(bad?' bad':''),text);$('toasts').append(t);
+    while($('toasts').children.length>3)$('toasts').firstChild.remove();
+    setTimeout(()=>{t.classList.add('bye');setTimeout(()=>t.remove(),320);},bad?5000:3500);
+  }
+  const store={get(k){try{return localStorage.getItem(k);}catch(e){return null;}},set(k,v){try{localStorage.setItem(k,v);}catch(e){}}};
 
   // One download per player. A missing skin is tried again after a minute.
   const skins={};
@@ -149,123 +218,245 @@
   // Only redraws when something changed, so the heads don't flicker.
   function fill(box,key,make){const k=JSON.stringify(key);if(box.dataset.key===k)return;box.dataset.key=k;box.replaceChildren(...make());}
 
-  let me=null,chatOn=true,status=null,last=0,armed=null,armTimer;
+  let me=null,chatOn=true,commandsOn=true,status=null,online=false,last=0,armed=null,armTimer;
+  let downSince=0,restarting=false,tab='chat',unread=0;
   function disarm(){if(armed)armed.classList.remove('armed');armed=null;clearTimeout(armTimer);}
-  function show(figure,title,detail){
-    $('figure').hidden=!figure;$('figure').textContent=figure||'';
-    $('stage').classList.toggle('words',!figure);
-    $('title').textContent=title;$('detail').textContent=detail;
+
+  function show(figure,title,detail,part,look){
+    const f=$('figure');
+    if(f.dataset.text!==figure){f.dataset.text=figure;f.classList.toggle('long',figure.length>5);f.replaceChildren(el('span','pop',figure));}
+    set('title',title);set('detail',detail);
+    $('arc').style.strokeDashoffset=100-Math.max(0,Math.min(100,part));
+    $('stage').className='card status '+(look||'');
   }
   function slots(total,voters){
     fill($('slots'),[total,voters],()=>{
-      const shown=Math.min(total,Math.max(voters.length,24));
+      const shown=Math.min(total,Math.max(voters.length,16));
       const out=Array.from({length:shown},(_,i)=>{
-        const li=el('li',voters[i]?'in':'');if(voters[i])li.append(head(voters[i].id,voters[i].name));return li;
+        const li=el('li',voters[i]?'in':'');if(voters[i])li.append(head(voters[i].id,voters[i].name),voters[i].name);return li;
       });
       if(total>shown)out.push(el('li','','+'+(total-shown)));
       return out;
     });
   }
+  function renderDown(){
+    const gone=Math.round((Date.now()-downSince)/1000),usual=+store.get('restartTook')||0;
+    slots(0,[]);
+    if(restarting)show(dur(gone),'Restarting',usual>gone?'Usually back in about '+dur(usual-gone)+'.':'It should be back soon.',usual?Math.min(96,100*gone/usual):30,usual?'down':'down wait');
+    else show('','Server is offline','This page reconnects by itself as soon as it is back.',25,'down wait');
+  }
   function render(){
-    const s=status;if(!s)return;
+    const s=status;
+    $('vote').hidden=!me||!online;$('ops').hidden=!me||!me.operator||!online;$('people').hidden=!s||!online;
+    $('state').className=online?'on':downSince?'off':'';
+    set('stateText',online?'Online':downSince?(restarting?'Restarting':'Offline'):'Connecting');
+    if(!online){if(downSince)renderDown();title();return;}
     const counting=s.restartCountdown>=0,voting=!counting&&s.voteSecondsRemaining>0;
     const voters=s.voterHeads||[],players=s.players||[];
-    $('stage').classList.toggle('urgent',counting&&s.restartCountdown<=10);
-    if(counting){show(clock(s.restartCountdown),'until restart',s.reason);slots(voters.length,voters);}
-    else if(!s.enabled){show('','Voting paused','An operator has to resume it before anyone can vote.');slots(0,[]);}
-    else if(voting){show(s.votes+'/'+s.requiredVotes,'votes to restart',dur(s.voteSecondsRemaining)+' left to vote');slots(s.requiredVotes,voters);}
-    else{show('','No vote running',s.onlinePlayers?s.requiredVotes+' of '+s.onlinePlayers+(s.onlinePlayers===1?' player needs':' players need')+' to vote for a restart.':'Nobody is online.');slots(s.onlinePlayers?s.requiredVotes:0,[]);}
-    const left=counting?s.restartCountdown:voting?s.voteSecondsRemaining:0;
-    $('time').style.width=(s.phaseTotalSeconds?Math.min(100,100*left/s.phaseTotalSeconds):0)+'%';
+    const left=counting?s.restartCountdown:voting?s.voteSecondsRemaining:0,part=s.phaseTotalSeconds?100*left/s.phaseTotalSeconds:0;
+    const up=dur(s.uptimeSeconds<60?s.uptimeSeconds:s.uptimeSeconds-s.uptimeSeconds%60);
+    const empty=!s.emptyLimitSeconds?'':s.emptySeconds>0?' Empty for '+dur(s.emptySeconds)+', restarts at '+dur(s.emptyLimitSeconds)+'.':'';
+    if(counting){show(clock(left),'Restarting soon',s.reason,part,left<=10?'urgent':'');slots(voters.length,voters);}
+    else if(voting){show(s.votes+'/'+s.requiredVotes,'Vote to restart',dur(left)+' left to vote',part);slots(s.requiredVotes,voters);}
+    else if(!s.enabled){show(up,'Voting is paused','An operator has to resume it.',100);slots(0,[]);}
+    else{show(up,'Up and running',s.onlinePlayers?'A restart needs '+s.requiredVotes+(s.requiredVotes===1?' vote.':' votes.'):'Nobody is playing right now.'+empty,100);slots(0,[]);}
     const voted=me&&voters.some(v=>v.id===me.id);
-    $('vote').hidden=!me;
     $('vote').disabled=!me||!me.inGame||counting||!s.enabled;
-    $('vote').textContent=counting?'Restart already scheduled':!s.enabled?'Voting paused':me&&!me.inGame?'Join the game to vote':voted?'Take back my vote':'Vote to restart';
-    $('ops').hidden=!me||!me.operator;
+    set('vote',counting?'Restart scheduled':!s.enabled?'Voting is paused':me&&!me.inGame?'Join the game to vote':voted?'Take back my vote':'Vote to restart');
     presets.forEach(b=>b.disabled=counting);if(counting)disarm();
-    $('cancel').disabled=!counting&&!voting;
-    $('count').textContent=players.length+(players.length===1?' player online':' players online');
+    $('cancel').disabled=!counting&&!voting;set('cancel',voting?'Cancel vote':'Cancel restart');
+    set('server',s.server||'QuietRestart');
+    set('count',players.length+' of '+s.maxPlayers);
     fill($('players'),players,()=>players.length?players.map(p=>{const li=el('li');li.append(head(p.id,p.name),p.name);return li;}):[el('li','none','Nobody is online')]);
-    $('up').textContent='Up '+dur(s.uptimeSeconds<60?s.uptimeSeconds:s.uptimeSeconds-s.uptimeSeconds%60);
-    $('empty').textContent=!s.emptyLimitSeconds?'':s.emptySeconds>0?'Empty for '+dur(s.emptySeconds):'Restarts after '+dur(s.emptyLimitSeconds)+' empty';
+    title(counting?clock(left)+' until restart':'');
+  }
+  function title(note){
+    const t=(unread?'('+unread+') ':'')+(note||(status&&status.server)||'QuietRestart');
+    if(document.title!==t)document.title=t;
   }
   function renderUser(){
-    fill($('me'),me&&[me.id,me.name],()=>me?[head(me.id,me.name),me.name]:[]);
-    $('me').hidden=$('logout').hidden=!me;
-    $('login').hidden=!!me;$('log').hidden=!chatOn;
-    $('sayForm').hidden=$('sayMsg').hidden=!me||!chatOn;
-    $('login').classList.toggle('under',chatOn);
-    $('talkTitle').textContent=chatOn?'Chat':me?'Chat is turned off on this page':'Log in';
-    $('why').textContent=chatOn?'Log in to chat and vote':'Log in to vote';
+    fill($('meHead'),me&&[me.id,me.name],()=>me?[head(me.id,me.name)]:[]);
+    set('meName',me?me.name:'');$('me').hidden=!me;$('me').title=me?'Logged in as '+me.name:'';
+    const write=me&&(chatOn||commandsOn);
+    $('login').hidden=!!me||!online;$('sayForm').hidden=!write;
+    set('why',chatOn?'Log in to chat and vote.':'Log in to vote.');
+    $('say').placeholder=chatOn?commandsOn?'Message everyone, or type / for a command':'Message everyone':'Type / for a command';
+    $('say').disabled=!online;$('sayForm').querySelector('button').disabled=!online;
+    const empty=$('log').querySelector('.empty');if(empty)empty.textContent=chatOn?'No messages yet':'Chat is turned off on this page';
+    const ops=!!me&&me.operator;
+    if($('tabSettings').hidden===ops){$('tabSettings').hidden=!ops;if(!ops&&tab==='settings')open('chat');mark();}
   }
+
+  // Chat
+  const atEnd=()=>{const l=$('log');return l.scrollHeight-l.scrollTop-l.clientHeight<60;};
+  function toEnd(smooth){$('log').scrollTo({top:$('log').scrollHeight,behavior:smooth&&!matchMedia('(prefers-reduced-motion:reduce)').matches?'smooth':'auto'});$('jump').hidden=true;}
+  const time=id=>new Date(id).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
   function addMessages(list){
-    const log=$('log'),atEnd=log.scrollHeight-log.scrollTop-log.clientHeight<40;
-    let added=false;
+    const log=$('log'),first=last===0,follow=first||atEnd();
+    let added=0;
     for(const m of list){
       if(m.id<=last)continue; // two answers can overlap
-      last=m.id;added=true;
-      const li=el('li',m.name?'':'event');
-      const h=head(m.player,m.name||m.text);
-      if(m.name){
-        const d=el('div'),b=el('b','',m.name);d.append(b);
-        if(m.web)d.append(el('small','','from the web'));
-        d.append(el('p','',m.text));li.append(h,d);
-      }else li.append(h,el('div','',m.text));
+      last=m.id;added++;
+      const li=el('li',(m.output?'output':m.name?'':'event')+(first?'':' new'));
+      if(m.output){li.textContent=m.text;if(m.text.startsWith('> '))li.classList.add('typed');}
+      else if(m.name){
+        const d=el('div'),t=el('time','',time(m.id));d.append(el('b','',m.name));
+        if(m.web)d.append(el('span','tag','web'));
+        d.append(t,el('p','',m.text));li.append(head(m.player,m.name),d);
+        if(document.hidden&&!first)unread++;
+      }else{li.append(head(m.player,m.text));const d=el('div','',m.text);d.append(el('time','',time(m.id)));li.append(d);}
       log.append(li);
     }
-    while(log.children.length>200)log.firstChild.remove();
-    if(added&&atEnd)log.scrollTop=log.scrollHeight;
+    if(!added)return;
+    const empty=log.querySelector('.empty');if(empty)empty.remove();
+    while(log.children.length>300)log.firstChild.remove();
+    if(follow)toEnd(!first);else $('jump').hidden=false;
   }
-  async function get(path){const r=await fetch(path,{cache:'no-store'});if(!r.ok)throw 0;return r.json();}
+  function clearChat(){$('log').replaceChildren(el('li','empty','No messages yet'));last=0;$('jump').hidden=true;}
+  $('log').onscroll=()=>{if(atEnd())$('jump').hidden=true;};
+  $('jump').onclick=()=>toEnd(true);
+
+  // Connection
+  async function get(path){
+    const r=await fetch(path,{cache:'no-store',signal:AbortSignal.timeout?AbortSignal.timeout(6000):undefined});
+    if(!r.ok)throw r.status;return r.json();
+  }
+  let busy=false;
   async function refresh(){
+    if(busy)return;busy=true;
     try{
       const [s,c]=await Promise.all([get('/api/status'),get('/api/chat?after='+last)]);
       if(s.uptimeSeconds==null)throw 0;
-      status=s;me=c.me||null;chatOn=c.chat;
+      const who=me&&me.id;
+      status=s;me=c.me||null;chatOn=c.chat;commandsOn=!!c.commands;
+      if(downSince){
+        const took=Math.round((Date.now()-downSince)/1000);
+        if(restarting&&took>3){store.set('restartTook',took);toast('The server is back. That took '+dur(took)+'.');}
+        else if(took>10)toast('The server is back.');
+        downSince=0;restarting=false;
+      }
+      online=true;
+      // Command output belongs to whoever was logged in.
+      if(who!==(me&&me.id)&&who!==null){clearChat();c.messages=null;}
       renderUser();render();
       if(c.messages)addMessages(c.messages);
-      $('link').textContent='Live';
-    }catch(e){$('link').textContent='Cannot reach the server. Retrying...';}
+    }catch(e){
+      if(!downSince){downSince=Date.now();restarting=!!status&&status.restartCountdown>=0&&status.restartCountdown<=12;}
+      online=false;renderUser();render();
+    }
+    busy=false;
   }
-  (async function loop(){await refresh();setTimeout(loop,document.hidden?5000:1000);})();
-  document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh();});
+  (async function loop(){await refresh();setTimeout(loop,document.hidden?4000:1000);})();
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden){unread=0;refresh();}});
 
-  /** Returns whether it worked, and shows what went wrong in the given place. */
-  async function post(path,body,where){
-    $(where).textContent='';
+  /** Returns whether it worked, and says what went wrong if not. */
+  async function post(path,body){
     try{
       const r=await fetch(path,{method:'POST',headers:{'X-QuietRestart':'1'},body:body||''});
       const j=await r.json().catch(()=>({}));
-      if(!r.ok)$(where).textContent=j.error||'The server answered with an error ('+r.status+').';
+      if(!r.ok)toast(j.error||'The server answered with an error ('+r.status+').',true);
       await refresh();
       return r.ok;
-    }catch(e){$(where).textContent='Could not reach the server.';return false;}
+    }catch(e){toast('Could not reach the server.',true);return false;}
   }
   $('loginForm').onsubmit=async e=>{
     e.preventDefault();
-    if(!$('code').value.trim()){$('loginMsg').textContent='Type the code from the game first.';return;}
-    if(await post('/api/login',$('code').value,'loginMsg')){$('code').value='';$('say').focus();}
+    if(!$('code').value.trim()){toast('Type the code from the game first.',true);$('code').focus();return;}
+    if(await post('/api/login',$('code').value)){$('code').value='';await refresh();if(me)toast('Logged in as '+me.name+'.');$('say').focus();}
+  };
+  const typed=[];let back=0;
+  $('say').oninput=()=>$('say').classList.toggle('command',$('say').value.startsWith('/'));
+  $('say').onkeydown=e=>{ // arrow up brings back what was sent, like in the game
+    if(e.key!=='ArrowUp'&&e.key!=='ArrowDown'||!typed.length)return;
+    e.preventDefault();back=Math.max(0,Math.min(typed.length,back+(e.key==='ArrowUp'?1:-1)));
+    $('say').value=back?typed[typed.length-back]:'';$('say').oninput();
   };
   $('sayForm').onsubmit=async e=>{
     e.preventDefault();
     const text=$('say').value;if(!text.trim())return;
-    $('say').value='';
-    if(!await post('/api/say',text,'sayMsg')&&!$('say').value)$('say').value=text;
-    else $('log').scrollTop=$('log').scrollHeight;
+    typed.push(text);if(typed.length>50)typed.shift();back=0;
+    $('say').value='';$('say').oninput();
+    if(!await post('/api/say',text)&&!$('say').value){$('say').value=text;$('say').oninput();}
+    else toEnd(true);
   };
-  $('logout').onclick=()=>post('/api/logout','','msg');
-  $('vote').onclick=()=>post('/api/vote','','msg');
-  $('cancel').onclick=()=>post('/api/cancel','','msg');
-  presets.forEach(b=>b.onclick=()=>{
-    if(armed===b){disarm();post('/api/force',b.dataset.s,'msg');return;}
+  $('logout').onclick=()=>post('/api/logout');
+  $('vote').onclick=()=>post('/api/vote');
+  $('cancel').onclick=()=>post('/api/cancel');
+  presets.forEach(b=>{const label=b.textContent;b.onclick=()=>{
+    if(armed===b){disarm();post('/api/force',b.dataset.s);return;}
     disarm();armed=b;b.classList.add('armed');
-    $('msg').textContent='Click '+b.textContent+' again to schedule the restart.';
-    armTimer=setTimeout(()=>{disarm();$('msg').textContent='';},4000);
-  });
+    toast('Click '+label+' again to restart the server.');
+    armTimer=setTimeout(disarm,4000);
+  };});
+
+  // Settings
+  let settings=[],edits={};
+  function mark(){const t=tab==='chat'?$('tabChat'):$('tabSettings');$('mark').style.left=t.offsetLeft+'px';$('mark').style.width=t.offsetWidth+'px';}
+  function open(name){
+    tab=name;
+    for(const [n,t,v] of [['chat','tabChat','chatView'],['settings','tabSettings','settingsView']]){
+      $(t).setAttribute('aria-selected',n===name);$(v).hidden=n!==name;
+    }
+    mark();
+    if(name==='settings')load();else toEnd();
+  }
+  async function load(){
+    try{settings=await get('/api/settings');edits={};renderSettings();}
+    catch(e){toast('Could not load the settings.',true);}
+  }
+  function renderSettings(){
+    $('settings').replaceChildren(...settings.map(s=>{
+      const row=el('div','setting'),text=el('div'),label=el('label','',s.label);
+      const input=el(s.choices?'select':'input');input.id='set-'+s.name;label.htmlFor=input.id;
+      if(s.choices){for(const c of s.choices){const o=el('option','',c.text);o.value=c.value;input.append(o);}input.value=s.value;}
+      else{input.type='checkbox';input.className='switch';input.setAttribute('role','switch');input.checked=s.value!==0;}
+      input.onchange=()=>{
+        const v=s.choices?+input.value:input.checked?1:0;
+        if(v===s.value)delete edits[s.name];else edits[s.name]=v;
+        row.classList.toggle('changed',s.name in edits);renderSave();
+      };
+      text.append(label,el('p','',s.about));row.append(text,input);return row;
+    }));
+    renderSave();
+  }
+  function renderSave(){
+    const n=Object.keys(edits).length;
+    $('save').disabled=$('undo').disabled=!n;
+    set('saveNote',n?n+(n===1?' change':' changes')+' not saved yet':'Port and turning this page off: /qr settings in the game.');
+  }
+  $('undo').onclick=()=>{edits={};renderSettings();};
+  $('save').onclick=async()=>{$('save').disabled=true;if(await post('/api/settings',JSON.stringify(edits))){toast('Settings saved.');await load();}else renderSave();};
+  $('tabChat').onclick=()=>open('chat');$('tabSettings').onclick=()=>open('settings');
+  document.querySelector('.tabs').onkeydown=e=>{
+    if((e.key==='ArrowRight'||e.key==='ArrowLeft')&&!$('tabSettings').hidden){open(tab==='chat'?'settings':'chat');$(tab==='chat'?'tabChat':'tabSettings').focus();}
+  };
+  addEventListener('resize',mark);mark();
+  addEventListener('beforeunload',e=>{if(Object.keys(edits).length)e.preventDefault();});
+
   // The link from the game brings the code along. It isn't used until the player presses Log in.
   function takeCode(){
     if(!/^#[A-Z0-9-]{8,9}$/.test(location.hash))return;
     $('code').value=location.hash.slice(1);history.replaceState(null,'','/');
   }
-  takeCode();window.addEventListener('hashchange',takeCode);
+  takeCode();addEventListener('hashchange',takeCode);
+
+  // The drifting pixels from the mod's own screens.
+  (function(){
+    const c=$('pixels'),g=c.getContext('2d'),still=matchMedia('(prefers-reduced-motion:reduce)');
+    const dots=Array.from({length:36},()=>({x:Math.random(),y:Math.random(),s:Math.random()<.3?5:3,v:.004+Math.random()*.01,a:.06+Math.random()*.16}));
+    let before=0;
+    function draw(now){
+      requestAnimationFrame(draw);
+      if(still.matches||now-before<33)return;
+      const dt=Math.min(.1,(now-before)/1000);before=now;
+      if(c.width!==innerWidth||c.height!==innerHeight){c.width=innerWidth;c.height=innerHeight;}
+      g.clearRect(0,0,c.width,c.height);g.fillStyle='#1ed760';
+      for(const d of dots){
+        d.y-=d.v*dt*2;if(d.y<-.02){d.y=1.02;d.x=Math.random();}
+        g.globalAlpha=d.a;g.fillRect(Math.round(d.x*c.width),Math.round(d.y*c.height),d.s,d.s);
+      }
+    }
+    requestAnimationFrame(draw);
+  })();
+  if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});
 </script></body></html>

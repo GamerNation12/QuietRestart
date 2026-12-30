@@ -1,5 +1,7 @@
 package com.quietrestart;
 
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
 import net.minecraftforge.common.ForgeConfigSpec;
 
 import java.util.EnumMap;
@@ -38,6 +40,8 @@ public enum ServerSetting {
             "A page with the server's restart status and chat, for any browser."),
     WEB_CHAT(QuietRestartConfig.WEB_CHAT, SWITCH, "Web chat",
             "Everyone who opens the page can read the game's chat. Players who logged in with /qr login can write there."),
+    WEB_COMMANDS(QuietRestartConfig.WEB_COMMANDS, SWITCH, "Web commands",
+            "Players who logged in on the page can run commands there, with the permissions they have in the game."),
     WEB_PORT(QuietRestartConfig.WEB_PORT, PORT, "Port",
             "1 to 65535. On a host, only ports that its panel lists for your server can be opened.");
 
@@ -67,6 +71,38 @@ public enum ServerSetting {
         return value;
     }
 
+    /** What the web page needs to show and edit these. The port and the page's own switch stay in the game,
+     * so nobody locks themselves out of the page. */
+    static JsonArray forWeb() {
+        JsonArray out = new JsonArray();
+        for (ServerSetting s : values()) {
+            if (!s.offered(true) || !s.onPage()) continue;
+            JsonObject o = new JsonObject();
+            o.addProperty("name", s.name());
+            o.addProperty("label", s.label);
+            o.addProperty("about", s.description);
+            o.addProperty("value", s.current());
+            if (s.isWeb()) o.addProperty("web", true);
+            if (s.kind != SWITCH) {
+                JsonArray choices = new JsonArray();
+                java.util.stream.IntStream.concat(java.util.Arrays.stream(s.steps), java.util.stream.IntStream.of(s.current()))
+                        .distinct().sorted().forEach(v -> {
+                            JsonObject c = new JsonObject();
+                            c.addProperty("value", v);
+                            c.addProperty("text", s.format(v));
+                            choices.add(c);
+                        });
+                o.add("choices", choices);
+            }
+            out.add(o);
+        }
+        return out;
+    }
+
+    boolean onPage() {
+        return this != WEB_ENABLED && this != WEB_PORT;
+    }
+
     public String format(int value) {
         return switch (kind) {
             case SWITCH -> value != 0 ? "On" : "Off";
@@ -84,7 +120,7 @@ public enum ServerSetting {
 
     /** Web console settings have their own page, and only exist where the console can run. */
     public boolean isWeb() {
-        return this == WEB_ENABLED || this == WEB_CHAT || this == WEB_PORT;
+        return this == WEB_ENABLED || this == WEB_CHAT || this == WEB_COMMANDS || this == WEB_PORT;
     }
 
     private boolean offered(boolean web) {

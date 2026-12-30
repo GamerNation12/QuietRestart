@@ -1,6 +1,7 @@
 package com.quietrestart;
 
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import net.minecraft.server.MinecraftServer;
@@ -10,6 +11,8 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -60,6 +63,8 @@ public final class WebConsole {
         stop();
         http.createContext("/", WebConsole::handleRoot);
         http.createContext("/logo.png", WebConsole::handleLogo);
+        http.createContext("/sw.js", WebConsole::handleWorker);
+        http.createContext("/api/settings", WebConsole::handleSettings);
         http.createContext("/skin", WebConsole::handleSkin);
         http.createContext("/api/status", WebConsole::handleStatus);
         http.createContext("/api/chat", WebConsole::handleChat);
@@ -71,7 +76,8 @@ public final class WebConsole {
             send(ex, 200, JSON, OK);
         });
         http.createContext("/api/say", ex -> {
-            if (isOwnPost(ex)) act(ex, false, (user, text) -> WebChat.say(mcServer, user, text));
+            if (isOwnPost(ex)) act(ex, false, (user, text) -> text.stripLeading().startsWith("/")
+                    ? WebCommands.run(mcServer, user, text) : WebChat.say(mcServer, user, text));
         });
         http.createContext("/api/vote", ex -> {
             if (isOwnPost(ex)) act(ex, false, (user, text) -> RestartManager.voteFromWeb(user.inGame()));
@@ -158,7 +164,7 @@ public final class WebConsole {
         byte[] random = new byte[18];
         new java.security.SecureRandom().nextBytes(random);
         String nonce = java.util.Base64.getEncoder().encodeToString(random);
-        ex.getResponseHeaders().set("Content-Security-Policy", "default-src 'none'; img-src 'self'; connect-src 'self'; "
+        ex.getResponseHeaders().set("Content-Security-Policy", "default-src 'none'; img-src 'self'; connect-src 'self'; worker-src 'self'; "
                 + "script-src 'nonce-" + nonce + "'; style-src 'nonce-" + nonce + "'; base-uri 'none'; "
                 + "form-action 'none'; frame-ancestors 'none'");
         ex.getResponseHeaders().set("Referrer-Policy", "no-referrer");
@@ -168,9 +174,8 @@ public final class WebConsole {
     /** What Discord and others show when someone posts the link. */
     private static String preview(HttpExchange ex) {
         String found = runOnServer(() -> {
-            String motd = mcServer.getMotd() == null ? "" : mcServer.getMotd().replaceAll("\u00a7.", "").split("\n", 2)[0].strip();
             int online = mcServer.getPlayerCount();
-            return (motd.isEmpty() ? "Minecraft server" : motd) + "\n" + (online == 0 ? "Nobody" : Integer.toString(online))
+            return serverName(mcServer) + "\n" + (online == 0 ? "Nobody" : Integer.toString(online))
                     + (online == 1 ? " player" : online == 0 ? "" : " players") + " online of " + mcServer.getMaxPlayers()
                     + ". " + (WebChat.isOn() ? "Chat with the server, vote" : "Vote") + " for a restart and see when the next one is.";
         });
@@ -192,9 +197,52 @@ public final class WebConsole {
         return out.toString();
     }
 
+    /** The first line of the text in the multiplayer list, without its colours. */
+    static String serverName(MinecraftServer server) {
+        String motd = RestartManager.usualMotd(server).replaceAll("\u00a7.", "").split("\n", 2)[0].strip();
+        return motd.isEmpty() ? "Minecraft server" : motd;
+    }
+
     private static void tag(StringBuilder out, String name, String value) {
         out.append("<meta property=\"").append(name).append("\" content=\"")
                 .append(value.replace("&", "&amp;").replace("\"", "&quot;").replace("<", "&lt;")).append("\">\n");
+    }
+
+    /** Keeps a copy of the page in the browser, so it opens while the server is off. Browsers only allow this on https. */
+    private static void handleWorker(HttpExchange ex) throws IOException {
+        if (!isGet(ex)) return;
+        try (InputStream in = WebConsole.class.getResourceAsStream("/web-worker.js")) {
+            if (in == null) throw new IOException("web-worker.js is missing from the jar");
+            send(ex, 200, "text/javascript; charset=utf-8", new String(in.readAllBytes(), StandardCharsets.UTF_8));
+        }
+    }
+
+    /** GET lists the settings, POST changes the ones in a {"NAME": number} object. Operators only. */
+    private static void handleSettings(HttpExchange ex) throws IOException {
+        if ("GET".equals(ex.getRequestMethod())) {
+            String key = key(ex);
+            String json = runOnServer(() -> {
+                WebLogins.User user = WebLogins.user(mcServer, key);
+                return user == null || !user.operator() ? "" : ServerSetting.forWeb().toString();
+            });
+            if (json == null) sendError(ex, 503, "The server did not respond in time.");
+            else if (json.isEmpty()) sendError(ex, 403, "Only operators can do that.");
+            else send(ex, 200, JSON, json);
+            return;
+        }
+        if (!isOwnPost(ex)) return;
+        act(ex, true, (user, text) -> {
+            Map<String, Integer> changes = new HashMap<>();
+            try {
+                JsonParser.parseString(text).getAsJsonObject().entrySet()
+                        .forEach(e -> changes.put(e.getKey(), e.getValue().getAsInt()));
+            } catch (RuntimeException e) {
+                return "Those settings could not be read.";
+            }
+            for (ServerSetting s : ServerSetting.values()) if (!s.onPage()) changes.remove(s.name());
+            RestartManager.applySettings(mcServer, WebCommands.quietSource(mcServer, user), changes);
+            return null;
+        });
     }
 
     private static void handleLogo(HttpExchange ex) throws IOException {
@@ -232,7 +280,8 @@ public final class WebConsole {
             WebLogins.User user = WebLogins.user(mcServer, key);
             JsonObject out = new JsonObject();
             out.addProperty("chat", WebChat.isOn());
-            if (WebChat.isOn()) out.add("messages", WebChat.since(after));
+            out.addProperty("commands", WebCommands.isOn());
+            out.add("messages", WebChat.since(after, user == null ? null : user.id()));
             if (user == null) return out.toString();
             JsonObject me = new JsonObject();
             me.addProperty("id", user.id().toString());

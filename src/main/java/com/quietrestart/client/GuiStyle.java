@@ -31,6 +31,7 @@ final class GuiStyle {
     static Theme theme = Theme.SPOTIFY;
     static boolean sounds = true;
     static boolean music = true;
+    static boolean chatHeads = true;
     /** The last version this player restarted for. */
     static String restartedFor = "";
     private static boolean loaded = false;
@@ -49,6 +50,7 @@ final class GuiStyle {
             }
             restartedFor = props.getProperty("restartedFor", "");
             music = !"false".equals(props.getProperty("music"));
+            chatHeads = !"false".equals(props.getProperty("chatHeads"));
             sounds = !"false".equals(props.getProperty("sounds"));
             theme = Theme.valueOf(props.getProperty("theme", "SPOTIFY").trim().toUpperCase(Locale.ROOT));
         } catch (Exception ignored) {
@@ -71,6 +73,11 @@ final class GuiStyle {
         save();
     }
 
+    static void setChatHeads(boolean on) {
+        chatHeads = on;
+        save();
+    }
+
     static void setSounds(boolean on) {
         sounds = on;
         save();
@@ -84,6 +91,7 @@ final class GuiStyle {
             props.setProperty("theme", theme.name());
             props.setProperty("restartedFor", restartedFor);
             props.setProperty("music", Boolean.toString(music));
+            props.setProperty("chatHeads", Boolean.toString(chatHeads));
             props.setProperty("sounds", Boolean.toString(sounds));
             try (var out = Files.newOutputStream(p)) {
                 props.store(out, "QuietRestart client settings");
@@ -131,6 +139,11 @@ final class GuiStyle {
             PlayerFaceRenderer.draw(g, info.getSkinLocation(), x, y, size, true, false);
             return;
         }
+        initial(g, name, x, y, size);
+    }
+
+    static void initial(GuiGraphics g, String name, int x, int y, int size) {
+        Minecraft mc = Minecraft.getInstance();
         g.fill(x, y, x + size, y + size, theme.accent);
         String initial = name == null || name.isEmpty() ? "?" : name.substring(0, 1).toUpperCase(Locale.ROOT);
         g.drawString(mc.font, initial, x + (size - mc.font.width(initial) + 1) / 2, y + (size - 7) / 2,

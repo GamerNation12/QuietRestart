@@ -93,22 +93,24 @@ public final class RestartHudOverlay {
         g.fill(x + 1, y + height - 3, x + 1 + Math.round((WIDTH - 2) * ratio), y + height - 1, accent);
     };
 
-    /** A head for everyone who voted, then an empty slot for each vote still needed. */
+    /** Head and name of everyone who voted, then an empty slot for each vote still needed. */
     private static void drawVoters(GuiGraphics g, Font font, S2CStatusPacket s, int x, int y, int w) {
         int voted = s.voterUuids().size();
         int slots = Math.max(voted, s.requiredVotes());
-        int fit = (w + HEAD_GAP) / (HEAD + HEAD_GAP);
-        int drawn = slots <= fit ? slots : fit - 2; // leaves room for "+12"
-        for (int i = 0; i < drawn; i++) {
-            int sx = x + i * (HEAD + HEAD_GAP);
-            if (i < voted) {
-                GuiStyle.head(g, s.voterUuids().get(i), s.voterNames().get(i), sx, y, HEAD);
+        int end = x + w, drawn = 0;
+        for (; drawn < slots; drawn++) {
+            String name = drawn < voted ? s.voterNames().get(drawn) : "";
+            int width = HEAD + (name.isEmpty() ? HEAD_GAP : 3 + font.width(name) + 7);
+            int room = drawn == slots - 1 ? 0 : 20; // for "+12"
+            if (x + width > end + 7 - room) break;
+            if (drawn < voted) {
+                GuiStyle.head(g, s.voterUuids().get(drawn), name, x, y, HEAD);
+                g.drawString(font, name, x + HEAD + 3, y + 2, GuiStyle.TEXT, false);
             } else {
-                GuiStyle.frame(g, sx, y, HEAD, HEAD, GuiStyle.theme.line);
+                GuiStyle.frame(g, x, y, HEAD, HEAD, GuiStyle.theme.line);
             }
+            x += width;
         }
-        if (slots > drawn) {
-            g.drawString(font, "+" + (slots - drawn), x + drawn * (HEAD + HEAD_GAP) + 1, y + 2, GuiStyle.SUBTEXT, false);
-        }
+        if (slots > drawn) g.drawString(font, "+" + (slots - drawn), x + 1, y + 2, GuiStyle.SUBTEXT, false);
     }
 }

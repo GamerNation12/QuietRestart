@@ -1,7 +1,5 @@
 package com.quietrestart.client;
 
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.quietrestart.QuietRestart;
 import com.quietrestart.network.S2CNowPlayingPacket;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.GuiMessage;
@@ -10,23 +8,12 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.ChatComponent;
-import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.entity.player.ChatVisiblity;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.CustomizeGuiOverlayEvent;
-import net.minecraftforge.client.event.RenderGuiOverlayEvent;
-import net.minecraftforge.client.gui.overlay.VanillaGuiOverlay;
-import net.minecraftforge.eventbus.api.EventPriority;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.fml.util.ObfuscationReflectionHelper;
 
-import java.lang.reflect.Field;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.List;
@@ -34,9 +21,8 @@ import java.util.List;
 /**
  * The /fm chat message. Chat can only hold text, so the message leaves room on
  * its left and the cover is painted there, one slice per chat line. That way it
- * scrolls, clips and fades exactly like the text beside it.
+ * scrolls, clips and fades exactly like the text beside it. {@link ChatPainter} finds the lines.
  */
-@Mod.EventBusSubscriber(modid = QuietRestart.MOD_ID, value = Dist.CLIENT)
 public final class SongChat {
     private static final int LINES = 4;
     private static final int SPACE = 4; // width of " " in the default font
@@ -44,17 +30,10 @@ public final class SongChat {
     private static final int MAX_MESSAGES = 100; // vanilla keeps this many too
     private static final int BARS = 4;
 
-    private static final Field TRIMMED_MESSAGES =
-            ObfuscationReflectionHelper.findField(ChatComponent.class, "f_93761_");
-    private static final Field SCROLL =
-            ObfuscationReflectionHelper.findField(ChatComponent.class, "f_93763_");
-
     /** Matched to chat lines by the identity of {@code tag}. */
     private record Song(GuiMessageTag tag, String cover, boolean live, int barsX) {}
 
     private static final Deque<Song> SONGS = new ArrayDeque<>();
-    private static int chatOffsetX = 0;
-    private static int chatOffsetY = 0;
 
     private SongChat() {}
 
@@ -63,7 +42,7 @@ public final class SongChat {
         Font font = mc.font;
         ChatComponent chat = mc.gui.getChat();
         int width = (int) Math.floor(chat.getWidth() / chat.getScale());
-        int indentSpaces = (LINES * lineHeight(mc) + 4 + SPACE - 1) / SPACE;
+        int indentSpaces = (LINES * ChatPainter.lineHeight(mc) + 4 + SPACE - 1) / SPACE;
         boolean room = width - indentSpaces * SPACE >= MIN_TEXT;
         String indent = room ? " ".repeat(indentSpaces) : "";
         int avail = Math.max(20, width - indent.length() * SPACE - 4);
@@ -110,63 +89,14 @@ public final class SongChat {
                 .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, Component.literal(hover))));
     }
 
-    private static int lineHeight(Minecraft mc) {
-        return (int) (9.0 * (mc.options.chatLineSpacing().get() + 1.0));
-    }
-
-    /** Other mods may move the chat; follow it. */
-    @SubscribeEvent(priority = EventPriority.LOWEST)
-    public static void onChatPosition(CustomizeGuiOverlayEvent.Chat event) {
-        chatOffsetX = event.getPosX();
-        chatOffsetY = event.getPosY() - (event.getWindow().getGuiScaledHeight() - 40);
-    }
-
-    /** Mirrors the layout in ChatComponent.render. */
-    @SubscribeEvent
-    public static void afterChat(RenderGuiOverlayEvent.Post event) {
-        if (SONGS.isEmpty() || !event.getOverlay().id().equals(VanillaGuiOverlay.CHAT_PANEL.id())) return;
-        Minecraft mc = Minecraft.getInstance();
-        if (mc.options.chatVisibility().get() == ChatVisiblity.HIDDEN) return;
-
-        ChatComponent chat = mc.gui.getChat();
-        List<GuiMessage.Line> lines;
-        int scroll;
-        try {
-            @SuppressWarnings("unchecked")
-            List<GuiMessage.Line> all = (List<GuiMessage.Line>) TRIMMED_MESSAGES.get(chat);
-            lines = all;
-            scroll = SCROLL.getInt(chat);
-        } catch (IllegalAccessException e) {
-            return;
-        }
-
-        GuiGraphics g = event.getGuiGraphics();
-        boolean open = mc.screen instanceof ChatScreen;
-        float scale = (float) chat.getScale();
-        int lineH = lineHeight(mc);
-        int bottom = (int) Math.floor((g.guiHeight() - 40) / scale);
-        double opacity = mc.options.chatOpacity().get() * 0.9 + 0.1;
-
-        g.pose().pushPose();
-        g.pose().translate(chatOffsetX, chatOffsetY, 0f);
-        g.pose().scale(scale, scale, 1f);
-        g.pose().translate(4f, 0f, 50f);
-        RenderSystem.enableBlend();
-        int visible = Math.min(chat.getLinesPerPage(), lines.size() - scroll);
-        for (int i = 0; i < visible; i++) {
-            GuiMessage.Line line = lines.get(i + scroll);
-            Song song = find(line.tag());
-            if (song == null) continue;
-            float alpha = (float) (opacity * (open ? 1.0 : fade(mc.gui.getGuiTicks() - line.addedTime())));
-            if (alpha <= 0.02f) continue;
-            // Newest line is index 0, so rows count up towards the message's first line.
-            int row = 0;
-            while (i + scroll + row + 1 < lines.size() && lines.get(i + scroll + row + 1).tag() == song.tag) row++;
-            if (row >= LINES) continue;
-            drawSlice(g, song, row, bottom - (i + 1) * lineH, lineH, alpha);
-        }
-        g.setColor(1f, 1f, 1f, 1f);
-        g.pose().popPose();
+    /** Paints one chat line's part of a cover, if it has one. */
+    static void draw(GuiGraphics g, List<GuiMessage.Line> lines, int index, int y, int lineH, float alpha) {
+        Song song = SONGS.isEmpty() ? null : find(lines.get(index).tag());
+        if (song == null) return;
+        // The newest line comes first, so rows count up towards the message's first line.
+        int row = 0;
+        while (index + row + 1 < lines.size() && lines.get(index + row + 1).tag() == song.tag) row++;
+        if (row < LINES) drawSlice(g, song, row, y, lineH, alpha);
     }
 
     private static Song find(GuiMessageTag tag) {
@@ -175,11 +105,6 @@ public final class SongChat {
             if (s.tag == tag) return s;
         }
         return null;
-    }
-
-    private static double fade(int age) {
-        double d = Math.max(0.0, Math.min(1.0, (1.0 - age / 200.0) * 10.0));
-        return d * d;
     }
 
     private static void drawSlice(GuiGraphics g, Song song, int row, int y, int lineH, float alpha) {

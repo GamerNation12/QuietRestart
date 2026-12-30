@@ -98,6 +98,7 @@ On a Linux host, a restart keeps the panel online, so the uptime it shows does n
 | `webConsole.enabled` | true | Run the web console |
 | `webConsole.port` | 0 | Its port. 0 means `QUIETRESTART_WEB_PORT`, or 8080 |
 | `webConsole.chat` | true | Show the game's chat on the page |
+| `webConsole.commands` | true | Let logged-in players run commands on the page |
 | `webConsole.address` | empty | The page's own address. Set it with `/qr address` |
 
 The server starts itself again after a restart. If your host already does that, start Java with `-Dquietrestart.autoRestart=false`.
@@ -109,7 +110,7 @@ The server starts itself again after a restart. If your host already does that, 
 
 The server also has a web page on port 8080, with the restart status, the game's chat and everyone who is online. Anyone who can open the page can read the chat, but private messages never show. Operators can turn it or its chat off and change the port in the game: type `/qr settings` and pick **Web**.
 
-Type `/qr login` in the game to get a code for the page. It works once, for 3 minutes. After that you can write in the chat and vote there, and operators can schedule and cancel restarts. `/qr logout` logs you out in every browser.
+Type `/qr login` in the game to get a code for the page. It works once, for 3 minutes. After that you can write in the chat and vote there, and operators can schedule and cancel restarts and change the settings. Type `/` in the chat box to run a command with the permissions you have in the game. `/qr logout` logs you out in every browser.
 
 If you have a domain that points to the page, type `/qr address mc.example.com`. Players then get a link to click, and link previews use it too. The page itself has no encryption, so put it behind something like Cloudflare if you want `https`.
 

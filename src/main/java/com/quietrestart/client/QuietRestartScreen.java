@@ -320,32 +320,37 @@ public class QuietRestartScreen extends Screen {
         g.drawString(font, GuiStyle.ellipsize(font, detail, avail), tx, y + 31, GuiStyle.SUBTEXT, false);
     }
 
-    /** One slot per vote; filled ones show the voter's face, and their name on hover. */
+    /** One slot per vote; filled ones show the voter's face and name. */
     private void drawSlots(GuiGraphics g, int count, int x, int y, int w, int mouseX, int mouseY) {
         List<UUID> voters = status.voterUuids();
-        int fit = (w + SLOT_GAP) / (SLOT + SLOT_GAP);
-        int shown = count <= fit ? count : fit - 2; // leave room for "+12"
+        int end = x + w, shown = 0;
         long now = System.currentTimeMillis();
-        for (int i = 0; i < shown; i++) {
-            int sx = x + i * (SLOT + SLOT_GAP);
-            GuiStyle.box(g, sx, y, SLOT, SLOT, GuiStyle.theme.panel, GuiStyle.theme.panel, GuiStyle.theme.line);
-            if (i >= voters.size()) continue;
-            UUID id = voters.get(i);
-            String name = status.voterNames().get(i);
-            float in = GuiStyle.clamp((now - stampedAt.getOrDefault(id, 0L)) / (float) STAMP_MS);
-            float scale = 1.6f - 0.6f * in; // drops onto the slot like a stamp
-            g.pose().pushPose();
-            g.pose().translate(sx + SLOT / 2f, y + SLOT / 2f, 0f);
-            g.pose().scale(scale, scale, 1f);
-            GuiStyle.head(g, id, name, -SLOT / 2, -SLOT / 2, SLOT);
-            g.pose().popPose();
-            if (mouseX >= sx && mouseX < sx + SLOT && mouseY >= y && mouseY < y + SLOT) {
-                hoveredName = Component.literal(name);
+        for (; shown < count; shown++) {
+            boolean voted = shown < voters.size();
+            String name = voted ? status.voterNames().get(shown) : "";
+            int width = SLOT + (voted ? 4 + font.width(name) + 6 : 0) + SLOT_GAP;
+            int room = shown == count - 1 ? 0 : 22; // for "+12"
+            if (x + width - SLOT_GAP > end - room) break;
+            GuiStyle.box(g, x, y, SLOT, SLOT, GuiStyle.theme.panel, GuiStyle.theme.panel, GuiStyle.theme.line);
+            if (voted) {
+                UUID id = voters.get(shown);
+                float in = GuiStyle.clamp((now - stampedAt.getOrDefault(id, 0L)) / (float) STAMP_MS);
+                float scale = 1.6f - 0.6f * in; // drops onto the slot like a stamp
+                g.pose().pushPose();
+                g.pose().translate(x + SLOT / 2f, y + SLOT / 2f, 0f);
+                g.pose().scale(scale, scale, 1f);
+                GuiStyle.head(g, id, name, -SLOT / 2, -SLOT / 2, SLOT);
+                g.pose().popPose();
+                g.drawString(font, name, x + SLOT + 4, y + 4, GuiStyle.TEXT, false);
             }
+            x += width;
         }
         if (shown < count) {
-            g.drawString(font, "+" + (count - shown), x + shown * (SLOT + SLOT_GAP) + 1, y + 5,
-                    GuiStyle.SUBTEXT, false);
+            g.drawString(font, "+" + (count - shown), x + 1, y + 5, GuiStyle.SUBTEXT, false);
+            List<String> names = status.voterNames();
+            if (shown < names.size() && mouseX >= x && mouseX < x + 20 && mouseY >= y && mouseY < y + SLOT) {
+                hoveredName = Component.literal(String.join(", ", names.subList(shown, names.size())));
+            }
         }
     }
 

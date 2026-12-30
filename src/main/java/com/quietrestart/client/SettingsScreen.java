@@ -25,7 +25,7 @@ import java.util.Map;
  */
 public final class SettingsScreen extends Screen {
     private static final int WIDTH = 250, PAD = 12, TABS = 22, TOP = 48, ROW = 16, CONTROL = 84;
-    private static final int GAME_HEIGHT = 158; // without tabs
+    private static final int GAME_HEIGHT = 180; // without tabs
     private static final int HEIGHT = TOP + ROW * (int) Arrays.stream(ServerSetting.values()).filter(s -> !s.isWeb()).count() + 28;
     private static final int WEB_ROW = 22;
     private static final long NO_REPLY_MS = 4_000L;
@@ -40,7 +40,7 @@ public final class SettingsScreen extends Screen {
     private FlatButton saveButton; // only on the operator tabs
     private EditBox portBox; // only on the web tab
     private String portText = "";
-    private FlatButton updateButton, automaticButton, soundButton, musicButton; // only on the other one
+    private FlatButton updateButton, automaticButton, soundButton, musicButton, headsButton; // only on the other one
     private Tab tab;
     private boolean hasTabs;
     private boolean checking = false, failed = false;
@@ -73,7 +73,7 @@ public final class SettingsScreen extends Screen {
         gameY = py + (hasTabs ? TABS : 0);
         int left = px + PAD, right = px + WIDTH - PAD, half = (right - left - 4) / 2;
         refreshers.clear();
-        saveButton = updateButton = automaticButton = soundButton = musicButton = null;
+        saveButton = updateButton = automaticButton = soundButton = musicButton = headsButton = null;
         portBox = null;
 
         if (hasTabs) {
@@ -127,13 +127,19 @@ public final class SettingsScreen extends Screen {
         return saved.containsKey(ServerSetting.WEB_CHAT);
     }
 
+    /** Or 1.5.15 no web commands. */
+    private boolean hasCommands() {
+        return saved.containsKey(ServerSetting.WEB_COMMANDS);
+    }
+
     private int portY() {
-        return py + TOP + WEB_ROW * (hasChat() ? 2 : 1);
+        return py + TOP + WEB_ROW * (1 + (hasChat() ? 1 : 0) + (hasCommands() ? 1 : 0));
     }
 
     private void initWeb(int right) {
         addControl(ServerSetting.WEB_ENABLED, right - CONTROL, py + TOP);
         if (hasChat()) addControl(ServerSetting.WEB_CHAT, right - CONTROL, py + TOP + WEB_ROW);
+        if (hasCommands()) addControl(ServerSetting.WEB_COMMANDS, right - CONTROL, py + TOP + WEB_ROW * 2);
         portBox = new EditBox(font, right - CONTROL + 1, portY(), CONTROL - 2, 15, Component.literal("Port"));
         portBox.setMaxLength(5);
         portBox.setValue(portText);
@@ -178,9 +184,14 @@ public final class SettingsScreen extends Screen {
             GuiStyle.setMusic(!GuiStyle.music);
             refresh();
         }));
+        headsButton = addRenderableWidget(new FlatButton(left, gameY + 132, inner, 18, "",
+                FlatButton.Style.PLAIN, b -> {
+            GuiStyle.setChatHeads(!GuiStyle.chatHeads);
+            refresh();
+        }));
         Theme[] themes = Theme.values();
         for (int i = 0; i < themes.length; i++) {
-            addRenderableWidget(new ThemeSwatch(right - (themes.length - i) * 15 + 2, gameY + 135, 13, themes[i]));
+            addRenderableWidget(new ThemeSwatch(right - (themes.length - i) * 15 + 2, gameY + 157, 13, themes[i]));
         }
     }
 
@@ -302,6 +313,7 @@ public final class SettingsScreen extends Screen {
         automaticButton.set("Update automatically: " + onOff(QuietRestartConfig.AUTO_UPDATE.get()),
                 FlatButton.Style.PLAIN, true);
         soundButton.set("Sounds: " + onOff(GuiStyle.sounds), FlatButton.Style.PLAIN, true);
+        headsButton.set("Player heads in chat: " + onOff(GuiStyle.chatHeads), FlatButton.Style.PLAIN, true);
         musicButton.set("Music: " + onOff(GuiStyle.music), FlatButton.Style.PLAIN, true);
     }
 
@@ -339,7 +351,7 @@ public final class SettingsScreen extends Screen {
         String line = checking ? "" : ready != null ? "Version " + ready + " is downloaded." : updateNote;
         int color = ready != null ? t.accent : failed ? GuiStyle.DANGER : GuiStyle.SUBTEXT;
         g.drawString(font, GuiStyle.ellipsize(font, line, right - left), left, gameY + 45, color, false);
-        g.drawString(font, "Theme", left, gameY + 138, GuiStyle.SUBTEXT, false);
+        g.drawString(font, "Theme", left, gameY + 160, GuiStyle.SUBTEXT, false);
     }
 
     private ServerSetting drawWeb(GuiGraphics g, int left, int right, int mouseX, int mouseY) {
@@ -352,12 +364,14 @@ public final class SettingsScreen extends Screen {
         int y = py + TOP;
         drawWebLabel(g, ServerSetting.WEB_ENABLED, left, y, false);
         if (hasChat()) drawWebLabel(g, ServerSetting.WEB_CHAT, left, y + WEB_ROW, false);
+        if (hasCommands()) drawWebLabel(g, ServerSetting.WEB_COMMANDS, left, y + WEB_ROW * 2, false);
         drawWebLabel(g, ServerSetting.WEB_PORT, left, portY(), !portValid());
         drawLines(g, "Open http://your-server:" + saved.get(ServerSetting.WEB_PORT) + " in a browser."
-                + (hasChat() ? " Type /qr login to get a code that logs you in there. Operators can restart the server from the page." : "")
+                + (hasChat() ? " Type /qr login to log in there." : "")
                 + "\n\nIf it doesn't open, add the port in your host's panel and restart from there.", left, right, portY() + WEB_ROW + 6);
         if (mouseX < left || mouseX >= right - CONTROL) return null;
         if (mouseY >= y && mouseY < y + WEB_ROW) return ServerSetting.WEB_ENABLED;
+        if (hasCommands() && mouseY >= y + WEB_ROW * 2 && mouseY < y + WEB_ROW * 3) return ServerSetting.WEB_COMMANDS;
         if (mouseY >= portY() && mouseY < portY() + WEB_ROW) return ServerSetting.WEB_PORT;
         return hasChat() && mouseY >= y + WEB_ROW && mouseY < y + WEB_ROW * 2 ? ServerSetting.WEB_CHAT : null;
     }

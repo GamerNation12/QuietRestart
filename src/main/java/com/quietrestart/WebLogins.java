@@ -50,7 +50,11 @@ final class WebLogins {
     }
 
     /** What someone may do right now. */
-    record User(UUID id, String name, boolean operator, ServerPlayer inGame) {}
+    record User(UUID id, String name, int level, ServerPlayer inGame) {
+        boolean operator() {
+            return level >= 2;
+        }
+    }
 
     private static final Map<String, Code> codes = new HashMap<>();
     private static final Map<String, Integer> tries = new HashMap<>();
@@ -138,7 +142,7 @@ final class WebLogins {
         if (players.isUsingWhitelist() && !players.isWhiteListed(profile)) return null;
         ServerPlayer inGame = players.getPlayer(login.id);
         if (inGame == null) WebSkins.remember(login.id, login.skin);
-        return new User(login.id, login.name, server.getProfilePermissions(profile) >= 2, inGame);
+        return new User(login.id, login.name, server.getProfilePermissions(profile), inGame);
     }
 
     private static String hash(String key) {

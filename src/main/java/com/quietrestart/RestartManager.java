@@ -250,6 +250,14 @@ public final class RestartManager {
             ModNetwork.sendSettings(player, new S2CSettingsPacket(false, Map.of()));
             return;
         }
+        int badPort = applySettings(server, player.createCommandSourceStack(), changes);
+        Map<String, Integer> now = ServerSetting.all(WebConsole.available(server));
+        if (badPort != 0) now.put(S2CSettingsPacket.BAD_PORT, badPort);
+        ModNetwork.sendSettings(player, new S2CSettingsPacket(true, now));
+    }
+
+    /** Returns a port the web console could not use, or 0. The source is who changed them, for the log. */
+    static int applySettings(MinecraftServer server, CommandSourceStack source, Map<String, Integer> changes) {
         boolean web = WebConsole.available(server);
         boolean oldEnabled = ConfigEdits.get(QuietRestartConfig.WEB_ENABLED);
         int oldPort = ConfigEdits.get(QuietRestartConfig.WEB_PORT), badPort = 0;
@@ -266,17 +274,14 @@ public final class RestartManager {
                     .map(e -> e.getKey().label + ": " + e.getKey().format(e.getValue()))
                     .collect(java.util.stream.Collectors.joining(", "));
             // Like a command, this also reaches the other operators and the console.
-            player.createCommandSourceStack().sendSuccess(
-                    () -> Component.literal("[QuietRestart] Settings changed. " + list), true);
+            source.sendSuccess(() -> Component.literal("[QuietRestart] Settings changed. " + list), true);
             if (restartCountdown < 0 && hasPlayerVote()
                     && voters.size() >= requiredVotesFor(server.getPlayerCount())) {
                 startVoteCountdown(server); // fewer votes are needed now
             }
             markDirtyAndSync(server);
         }
-        Map<String, Integer> now = ServerSetting.all(web);
-        if (badPort != 0) now.put(S2CSettingsPacket.BAD_PORT, badPort);
-        ModNetwork.sendSettings(player, new S2CSettingsPacket(true, now));
+        return badPort;
     }
 
     /** Pausing also stops empty-server restarts and drops any vote in progress. Lasts until the next start. */
@@ -419,6 +424,11 @@ public final class RestartManager {
         server.getPlayerList().broadcastSystemMessage(RestartMessages.cancelled(reason), false);
         updateMotd(server);
         markDirtyAndSync(server);
+    }
+
+    static String usualMotd(MinecraftServer server) {
+        String motd = normalMotd != null ? normalMotd : server == null ? null : server.getMotd();
+        return motd == null ? "" : motd;
     }
 
     /** Shows the countdown in the multiplayer server list, above the first line of the usual text. */
@@ -640,6 +650,8 @@ public final class RestartManager {
         StringBuilder sb = new StringBuilder(384);
         sb.append('{');
         sb.append("\"enabled\":").append(enabled);
+        sb.append(",\"server\":").append(jsonString(WebConsole.serverName(server)));
+        sb.append(",\"maxPlayers\":").append(server == null ? 0 : server.getMaxPlayers());
         sb.append(",\"uptimeSeconds\":").append(uptime);
         sb.append(",\"onlinePlayers\":").append(online);
         sb.append(",\"votes\":").append(voters.size());

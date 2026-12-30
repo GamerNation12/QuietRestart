@@ -198,6 +198,8 @@ public final class QuietRestartClient {
             lastStatus = null;
             RestartHudOverlay.reset();
             SongChat.reset();
+            ChatHeads.reset();
+            ChatPainter.reset();
         }
     }
 }
