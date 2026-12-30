@@ -85,7 +85,7 @@ public enum ServerSetting {
 
     private int current() {
         if (this == WEB_PORT) return WebConsole.port(); // may come from outside the config
-        Object v = config.get();
+        Object v = ConfigEdits.get(config);
         return v instanceof Boolean b ? (b ? 1 : 0) : ((Number) v).intValue();
     }
 
@@ -94,7 +94,7 @@ public enum ServerSetting {
         Object v = kind == SWITCH ? (Object) (value != 0) : (Object) value;
         ForgeConfigSpec.ValueSpec spec = QuietRestartConfig.SPEC.getSpec().get(config.getPath());
         if (value == current() || kind == Kind.PORT && value < 1 || !spec.test(v)) return false;
-        ((ForgeConfigSpec.ConfigValue<Object>) config).set(v);
+        ConfigEdits.set((ForgeConfigSpec.ConfigValue<Object>) config, v);
         return true;
     }
 
