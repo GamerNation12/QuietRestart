@@ -164,7 +164,7 @@ public final class WebConsole {
         byte[] random = new byte[18];
         new java.security.SecureRandom().nextBytes(random);
         String nonce = java.util.Base64.getEncoder().encodeToString(random);
-        ex.getResponseHeaders().set("Content-Security-Policy", "default-src 'none'; img-src 'self'; connect-src 'self'; worker-src 'self'; "
+        ex.getResponseHeaders().set("Content-Security-Policy", "default-src 'none'; img-src 'self' https://cdn.discordapp.com; connect-src 'self'; worker-src 'self'; "
                 + "script-src 'nonce-" + nonce + "'; style-src 'nonce-" + nonce + "'; base-uri 'none'; "
                 + "form-action 'none'; frame-ancestors 'none'");
         ex.getResponseHeaders().set("Referrer-Policy", "no-referrer");

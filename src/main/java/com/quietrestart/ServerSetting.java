@@ -51,7 +51,9 @@ public enum ServerSetting {
     DISCORD_EVENTS(QuietRestartConfig.DISCORD_EVENTS, SWITCH, "Joins and deaths",
             "Posts when players join, leave, die and earn advancements."),
     DISCORD_STATUS(QuietRestartConfig.DISCORD_STATUS, SWITCH, "Server status",
-            "Posts restart votes, restarts, and when the server goes online or offline.");
+            "Posts restart votes, restarts, and when the server goes online or offline."),
+    DISCORD_COMMANDS(QuietRestartConfig.DISCORD_COMMANDS, SWITCH, "Bot commands",
+            "/players and /status for everyone. /restart and /cancel for people who can manage your Discord server.");
 
     public enum Kind { SWITCH, PERCENT, TIME, PORT }
 
@@ -133,7 +135,8 @@ public enum ServerSetting {
 
     /** Only the player who manages the Discord bot gets to see these. */
     public boolean isDiscord() {
-        return this == DISCORD_CHAT || this == DISCORD_IN_GAME || this == DISCORD_EVENTS || this == DISCORD_STATUS;
+        return this == DISCORD_CHAT || this == DISCORD_IN_GAME || this == DISCORD_EVENTS || this == DISCORD_STATUS
+                || this == DISCORD_COMMANDS;
     }
 
     private boolean offered(boolean web, boolean discord) {

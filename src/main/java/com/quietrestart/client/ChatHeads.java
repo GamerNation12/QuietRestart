@@ -14,6 +14,7 @@ import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.multiplayer.resolver.ServerAddress;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
 import net.minecraft.network.chat.TextColor;
@@ -42,7 +43,11 @@ final class ChatHeads {
 
     /** Marks people from Discord, so nobody there can wear a player's head by taking their name. */
     private static final String DISCORD = "@";
-    private static final int BLURPLE = 0x8C9EFF;
+    private static final int NAME_COLOR = 0x8C9EFF, BLURPLE = 0xFF5865F2;
+    /** The spaces under the Discord badge. */
+    private static final TextColor BADGE = TextColor.fromRgb(0xFE01FB);
+    private static final int BADGE_WIDTH = 13;
+    private static final String[] LOGO = {".XX...XX.", "XXXXXXXXX", "XX.XXX.XX", "XX.XXX.XX", "XXXXXXXXX", ".XX...XX."};
 
     private static final Map<String, ResourceLocation> skins = new HashMap<>();
     private static final Map<String, String> pictures = new HashMap<>();
@@ -68,7 +73,7 @@ final class ChatHeads {
             if (pictures.size() >= MAX_SKINS) pictures.clear();
             pictures.put(DISCORD + name, args.length > 2 ? text(args[2]) : "");
             if (GuiStyle.chatHeads) CoverArt.request(pictures.get(DISCORD + name));
-            event.setMessage(line(DISCORD + name, Component.literal(name).withStyle(s -> s.withColor(BLURPLE)), args[1], "discord"));
+            event.setMessage(line(DISCORD + name, Component.literal(name).withStyle(s -> s.withColor(NAME_COLOR)), args[1], DISCORD));
             return;
         }
         if (key.equals(LoginCard.WEB_KEY) && args.length == 2) {
@@ -126,6 +131,11 @@ final class ChatHeads {
         if (GuiStyle.chatHeads) out.append(mark(name));
         // Team colours stay as they are.
         out.append(shown.copy().withStyle(s -> s.getColor() == null ? s.withColor(accent) : s));
+        if (DISCORD.equals(tag)) {
+            out.append(" ").append(Component.literal("    ").withStyle(Style.EMPTY.withColor(BADGE).withHoverEvent(
+                    new HoverEvent(HoverEvent.Action.SHOW_TEXT, Component.literal("Sent from Discord")))));
+            return out.append(Component.literal("\u00bb ").withStyle(ChatFormatting.DARK_GRAY)).append(said instanceof Component c ? c : Component.literal(String.valueOf(said)));
+        }
         if (tag != null) out.append(Component.literal(" " + tag).withStyle(ChatFormatting.DARK_GRAY));
         out.append(Component.literal(" \u00bb ").withStyle(ChatFormatting.DARK_GRAY));
         return out.append(said instanceof Component c ? c : Component.literal(String.valueOf(said)));
@@ -177,21 +187,40 @@ final class ChatHeads {
         pictures.clear();
     }
 
-    /** Paints the head of a chat line, if it has one. */
+    /** Discord's face on a small rounded tile. */
+    private static void drawBadge(GuiGraphics g, int x, int y) {
+        g.fill(x + 1, y, x + BADGE_WIDTH - 1, y + 9, BLURPLE);
+        g.fill(x, y + 1, x + 1, y + 8, BLURPLE);
+        g.fill(x + BADGE_WIDTH - 1, y + 1, x + BADGE_WIDTH, y + 8, BLURPLE);
+        for (int row = 0; row < LOGO.length; row++) {
+            for (int from = LOGO[row].indexOf('X'); from >= 0; ) {
+                int to = LOGO[row].indexOf('.', from);
+                if (to < 0) to = LOGO[row].length();
+                g.fill(x + 2 + from, y + 2 + row, x + 2 + to, y + 3 + row, 0xFFFFFFFF);
+                from = LOGO[row].indexOf('X', to);
+            }
+        }
+    }
+
+    /** Paints the head and the badge of a chat line, if it has them. */
     static void draw(GuiGraphics g, GuiMessage.Line line, int textY) {
         Font font = Minecraft.getInstance().font;
         float[] x = {0f};
         String[] name = {null};
+        float[] at = {0f, -1f}; // the head, the badge
         line.content().accept((index, style, codePoint) -> {
             if (codePoint == ' ' && MARK.equals(style.getColor()) && style.getInsertion() != null) {
+                if (name[0] == null) at[0] = x[0];
                 name[0] = style.getInsertion();
-                return false;
+            } else if (codePoint == ' ' && BADGE.equals(style.getColor()) && at[1] < 0f) {
+                at[1] = x[0];
             }
             x[0] += font.getSplitter().stringWidth(FormattedCharSequence.codepoint(codePoint, style));
             return true;
         });
+        if (at[1] >= 0f) drawBadge(g, Math.round(at[1]), textY - 1);
         if (name[0] == null) return;
-        int left = Math.round(x[0]);
+        int left = Math.round(at[0]);
         if (name[0].startsWith(DISCORD)) {
             ResourceLocation picture = CoverArt.get(pictures.getOrDefault(name[0], ""));
             if (picture != null) g.blit(picture, left, textY, SIZE, SIZE, 0f, 0f, 1, 1, 1, 1);

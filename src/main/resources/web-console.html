@@ -71,6 +71,7 @@
   #slots li.in{display:flex;align-items:center;gap:8px;width:auto;padding:0 10px 0 3px;color:var(--text);font-size:14px;border:1px solid var(--accent);animation:pop .4s var(--ease)}
   .head{position:relative;flex:none;width:30px;height:30px;display:grid;place-items:center;border-radius:4px;overflow:hidden;
     background:var(--line);color:var(--sub);font-size:13px;font-weight:700}
+  .head img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;animation:show .3s}
   .head canvas{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated;animation:show .3s}
   @keyframes show{from{opacity:0}}
   #vote{width:100%;margin-top:16px}
@@ -99,6 +100,7 @@
   #log p{margin:0;white-space:pre-wrap}
   #log time{color:#8a929d;font-size:12px;margin-left:8px;font-variant-numeric:tabular-nums}
   .tag{margin-left:8px;padding:1px 6px;border-radius:4px;background:var(--line);color:var(--sub);font-size:12px}
+  .tag.discord{background:#5865F2;color:#fff;font-weight:600}
   #log li.event{color:var(--sub);font-size:14px;align-items:center;padding-block:4px}
   #log li.event .head{width:20px;height:20px;font-size:11px;margin:0 8px}
   #log li.output{margin:0 12px 0 60px;padding:2px 12px;border-left:2px solid var(--strong);border-radius:0;font:13px/1.55 ui-monospace,Consolas,monospace;color:var(--sub)}
@@ -203,9 +205,12 @@
       const i=new Image();i.onload=()=>done(i);i.onerror=()=>{entry.failed=true;done(null);};i.src='/skin/'+id;
     });
   }
-  function head(id,name){
+  function head(id,name,picture){
     const h=el('span','head',(name||'?')[0].toUpperCase());
     h.title=name||'';h.setAttribute('role','img');h.setAttribute('aria-label',name||'Player');
+    if(picture){ // from Discord; the letter stays if it doesn't load
+      const i=new Image();i.alt='';i.referrerPolicy='no-referrer';i.onload=()=>h.append(i);i.src=picture;
+    }
     if(id)skin(id).then(i=>{
       if(!i)return;
       const c=el('canvas');c.width=c.height=8;const g=c.getContext('2d'),u=i.width/64;
@@ -301,8 +306,8 @@
       if(m.output){li.textContent=m.text;if(m.text.startsWith('> '))li.classList.add('typed');}
       else if(m.name){
         const d=el('div'),t=el('time','',time(m.id));d.append(el('b','',m.name));
-        if(m.tag)d.append(el('span','tag',m.tag));
-        d.append(t,el('p','',m.text));li.append(head(m.player,m.name),d);
+        if(m.tag)d.append(el('span','tag '+m.tag,m.tag==='discord'?'Discord':m.tag));
+        d.append(t,el('p','',m.text));li.append(head(m.player,m.name,m.picture),d);
         if(document.hidden&&!first)unread++;
       }else{li.append(head(m.player,m.text));const d=el('div','',m.text);d.append(el('time','',time(m.id)));li.append(d);}
       log.append(li);

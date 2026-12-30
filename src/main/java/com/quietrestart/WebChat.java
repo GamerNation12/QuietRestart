@@ -43,8 +43,8 @@ public final class WebChat {
     private static final int BURST = 4;
     private static final long REFILL_MS = 1500L;
 
-    /** {@code tag} says where a message came from if not the game. {@code only} is set for command output, which just that player sees. */
-    private record Line(long id, UUID player, String name, String text, String tag, UUID only) {}
+    /** {@code tag} says where a message came from if not the game. {@code picture} is only for people from Discord. {@code only} is set for command output, which just that player sees. */
+    private record Line(long id, UUID player, String name, String text, String tag, String picture, UUID only) {}
 
     private static final Deque<Line> lines = new ArrayDeque<>(), output = new ArrayDeque<>();
     private static final Map<UUID, Long> busyUntil = new HashMap<>();
@@ -57,14 +57,18 @@ public final class WebChat {
         return ConfigEdits.get(QuietRestartConfig.WEB_CHAT);
     }
 
-    private static synchronized void add(UUID player, String name, String text, String tag) {
-        lines.add(new Line(nextId(), player, name, text, tag, null));
+    private static void add(UUID player, String name, String text, String tag) {
+        add(player, name, text, tag, "");
+    }
+
+    private static synchronized void add(UUID player, String name, String text, String tag, String picture) {
+        lines.add(new Line(nextId(), player, name, text, tag, picture, null));
         if (lines.size() > KEEP) lines.remove();
     }
 
     /** Something only this player sees on the page, like what a command answered. */
     static synchronized void tell(UUID player, String text) {
-        output.add(new Line(nextId(), null, null, text, null, player));
+        output.add(new Line(nextId(), null, null, text, null, "", player));
         if (output.size() > KEEP) output.remove();
     }
 
@@ -88,6 +92,7 @@ public final class WebChat {
             if (l.name != null) o.addProperty("name", l.name);
             o.addProperty("text", l.text);
             if (l.tag != null) o.addProperty("tag", l.tag);
+            if (!l.picture.isEmpty()) o.addProperty("picture", l.picture);
             if (l.only != null) o.addProperty("output", true);
             out.add(o);
         }
@@ -131,7 +136,7 @@ public final class WebChat {
                     .withClickEvent(new ClickEvent(ClickEvent.Action.OPEN_URL, f.url()))
                     .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, Component.literal("Opens in your browser")))));
         }
-        add(null, m.name(), message.getString(), "discord");
+        add(null, m.name(), message.getString(), "discord", m.avatar());
         server.getPlayerList().broadcastSystemMessage(Component.translatableWithFallback(DISCORD_KEY, "[Discord] <%s> %s",
                 m.name(), message, m.avatar()), false);
     }

@@ -34,7 +34,7 @@ public final class DiscordSetup {
     private static CompletableFuture<String> step(MinecraftServer mc, ServerPlayer player, C2SDiscordPacket packet) {
         String value = packet.value().strip();
         return switch (packet.action()) {
-            case SHOW -> DiscordBridge.refresh().thenApply(done -> "");
+            case SHOW -> DiscordBridge.refresh().thenCompose(done -> DiscordBridge.checkAllowed());
             case TOKEN -> {
                 String token = DiscordSettings.cleanToken(value);
                 if (token.isEmpty()) yield CompletableFuture.completedFuture("That isn't a bot token. Copy it from your bot's Bot page.");
@@ -42,7 +42,7 @@ public final class DiscordSetup {
                     if (!wrong.isEmpty() || !DiscordCommand.mayManage(player)) return CompletableFuture.completedFuture(wrong);
                     DiscordCommand.claim(player); // first, because it saves the file as it is
                     DiscordBridge.saveToken(token);
-                    return DiscordBridge.refresh().thenApply(done -> "");
+                    return DiscordBridge.refresh().thenCompose(done -> DiscordBridge.checkAllowed());
                 }, mc);
             }
             case CHANNEL -> {

@@ -60,6 +60,8 @@ Connect the chat to a channel with your own bot:
 2. In the game, type `/qr settings` and open **Discord** > **Bot and channel**. Paste the token and press **Save**.
 3. Press **Invite the bot** to add it to your Discord server, then click the channel you want in the list.
 
+Your bot also gets commands: `/players` and `/status` for everyone, and `/restart` and `/cancel` for people with **Manage Server** in your Discord server.
+
 The token is like a password. It's only kept in `config/quietrestart-discord.properties` on the server and never sent back to anyone, so don't share that file or type the token in chat. If your server is in offline mode, the connection to it isn't encrypted, so you may prefer to put the token in that file yourself, after `token=`.
 
 The operator who does this is the only one who sees the Discord settings. To change that, edit `manager=` in the same file. Discord gets the players' heads from [mc-heads.net](https://mc-heads.net), and players' games get Discord pictures from Discord.

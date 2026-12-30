@@ -265,6 +265,7 @@ public final class RestartManager {
         int oldPort = ConfigEdits.get(QuietRestartConfig.WEB_PORT), badPort = 0;
         Map<ServerSetting, Integer> changed = ServerSetting.apply(changes, web,
                 source.getEntity() instanceof ServerPlayer p && DiscordCommand.mayManage(p));
+        if (changed.containsKey(ServerSetting.DISCORD_COMMANDS)) DiscordBridge.syncCommands();
         changed.keySet().removeIf(ServerSetting::isDiscord); // saved, but not the other operators' business
         if (changed.keySet().stream().anyMatch(ServerSetting::isWeb) && !WebConsole.refresh(server)) {
             badPort = WebConsole.port();
@@ -315,6 +316,11 @@ public final class RestartManager {
             lastVoterName = e.getValue();
         }
         if (restartCountdown < 0 && !hasPlayerVote()) clearVoteState();
+    }
+
+    /** Whether there is a restart or a vote to cancel. */
+    static boolean isBusy() {
+        return restartCountdown >= 0 || hasPlayerVote();
     }
 
     private static boolean hasPlayerVote() {

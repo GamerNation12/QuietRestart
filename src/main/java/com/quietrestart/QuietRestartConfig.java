@@ -26,6 +26,7 @@ public final class QuietRestartConfig {
     public static final ForgeConfigSpec.BooleanValue DISCORD_IN_GAME;
     public static final ForgeConfigSpec.BooleanValue DISCORD_EVENTS;
     public static final ForgeConfigSpec.BooleanValue DISCORD_STATUS;
+    public static final ForgeConfigSpec.BooleanValue DISCORD_COMMANDS;
 
     /** Everything operators can change while the server runs. */
     static final List<ForgeConfigSpec.ConfigValue<?>> ALL;
@@ -89,11 +90,14 @@ public final class QuietRestartConfig {
                 .define("postPlayerEvents", true);
         DISCORD_STATUS = b.comment("Post restart votes, restarts, and when the server goes online or offline.")
                 .define("postServerStatus", true);
+        DISCORD_COMMANDS = b.comment("Give the bot commands: /players and /status for everyone,",
+                        "/restart and /cancel for people who may manage the Discord server.")
+                .define("commands", true);
         b.pop();
         SPEC = b.build();
         ALL = List.of(VOTE_PERCENT, VOTE_WINDOW_SECONDS, VOTE_COUNTDOWN_SECONDS, EMPTY_RESTART, EMPTY_LIMIT_SECONDS,
                 EMPTY_NEEDS_VISIT, AUTO_UPDATE, UPDATE_RESTART, OFFLINE_SKINS, HOST_RESTART, WEB_ENABLED, WEB_PORT, WEB_CHAT, WEB_COMMANDS, WEB_ADDRESS,
-                DISCORD_CHAT, DISCORD_IN_GAME, DISCORD_EVENTS, DISCORD_STATUS);
+                DISCORD_CHAT, DISCORD_IN_GAME, DISCORD_EVENTS, DISCORD_STATUS, DISCORD_COMMANDS);
     }
 
     private QuietRestartConfig() {}

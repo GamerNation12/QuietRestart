@@ -42,6 +42,8 @@ final class DiscordBridge {
     private static final long PERMISSIONS = 1L << 10 | 1L << 11 | 1L << 14 | 1L << 29;
     private static final String WEBHOOK_NAME = "QuietRestart";
     private static final String CODE_LETTERS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+    private static final String NO_WEBHOOKS = "Heads need Manage Webhooks. Press Invite the bot, allow it, then Refresh.";
+    private static final String NO_COMMANDS = "The bot may not add its commands. Press Invite the bot again, then Refresh.";
     static final int CODE_MINUTES = 10;
     private static final int MAX_WAITING = 200, MAX_RETRY_SECONDS = 300, MAX_SERVERS = 20, MAX_CHANNELS = 200;
     private static final int GREEN = 0x57F287, GRAY = 0x80848E, RED = 0xED4245, GOLD = 0xF0B232;
@@ -57,8 +59,10 @@ final class DiscordBridge {
     private static volatile MinecraftServer server;
     private static volatile DiscordSettings settings = DiscordSettings.NONE;
     private static volatile Socket socket;
-    private static volatile String botId = "", botName = "", channelName = "", problem = "";
+    private static volatile String botId = "", botName = "", channelName = "", problem = "", guild = "";
     private static volatile String webhook; // null: not looked up yet, "": the bot isn't allowed to use one
+    private static volatile long webhookAgainAt = 0L;
+    private static volatile boolean commandsRefused = false;
     private static volatile boolean saidOnline = false, restarting = false;
     private static volatile CompletableFuture<Void> settled = CompletableFuture.completedFuture(null);
     private static volatile String code = "";
@@ -182,7 +186,7 @@ final class DiscordBridge {
     }
 
     static String inviteUrl() {
-        return "https://discord.com/oauth2/authorize?client_id=" + botId + "&scope=bot&permissions=" + PERMISSIONS;
+        return "https://discord.com/oauth2/authorize?client_id=" + botId + "&scope=bot+applications.commands&permissions=" + PERMISSIONS;
     }
 
     /** Typing this in a channel connects it. It proves that an operator of this server wants that. */
@@ -268,21 +272,53 @@ final class DiscordBridge {
                 return "The bot can't see that channel. Allow View Channel for it there.";
             }
             if (res.statusCode() != 200) return "Discord could not open that channel. Try again in a moment.";
-            String name = text(JsonParser.parseString(res.body()).getAsJsonObject(), "name");
+            JsonObject found = JsonParser.parseString(res.body()).getAsJsonObject();
+            String name = text(found, "name");
             JsonObject hello = embed("Connected to Minecraft. Everything you write here shows in the game.", null, GREEN);
             if (call("POST", "/channels/" + channel + "/messages", hello, true).statusCode() >= 300) {
                 return "The bot can't write in #" + name + ". Allow Send Messages and Embed Links for it there.";
             }
             use(new DiscordSettings(settings.token(), channel, settings.manager()));
             channelName = name;
+            moveTo(text(found, "guild_id"));
             saidOnline = true;
             if (isReady()) problem = "";
-            return "";
+            return webhook().isEmpty() ? NO_WEBHOOKS : "";
+        });
+    }
+
+    /** The commands follow the channel to another Discord server. */
+    private static void moveTo(String next) {
+        String old = guild;
+        guild = next;
+        if (!old.isEmpty() && !old.equals(next)) post(() -> DiscordBotCommands.sync(botId, old, false));
+        syncCommands();
+    }
+
+    static void syncCommands() {
+        String where = guild;
+        if (where.isEmpty() || !isReady()) return;
+        post(() -> {
+            boolean refused = !DiscordBotCommands.sync(botId, where, DiscordBotCommands.isOn());
+            if (refused && !commandsRefused) System.out.println("[QuietRestart] Discord: " + NO_COMMANDS);
+            commandsRefused = refused;
+        });
+    }
+
+    /** Whether the bot has what it needs, asked again because someone may just have allowed it. */
+    static CompletableFuture<String> checkAllowed() {
+        if (!isLinked() || !isReady() || !problem.isEmpty()) return CompletableFuture.completedFuture("");
+        return ask(() -> {
+            webhookAgainAt = 0L;
+            if (webhook().isEmpty()) return NO_WEBHOOKS;
+            if (commandsRefused) commandsRefused = !DiscordBotCommands.sync(botId, guild, DiscordBotCommands.isOn());
+            return commandsRefused ? NO_COMMANDS : "";
         });
     }
 
     static boolean unlink() {
         if (settings.channel().isEmpty()) return false;
+        moveTo("");
         use(new DiscordSettings(settings.token(), "", settings.manager()));
         return true;
     }
@@ -310,7 +346,9 @@ final class DiscordBridge {
                 if (status == 404) webhook = null; // someone deleted it
             }
             // Discord refuses a few names, and some bots may not use webhooks.
-            toChannel(message("**" + DiscordText.escape(name) + "**: " + DiscordText.toDiscord(text)));
+            JsonObject card = embed(name, headOf(player, name), GREEN);
+            card.getAsJsonArray("embeds").get(0).getAsJsonObject().addProperty("description", DiscordText.toDiscord(text));
+            toChannel(card);
         });
     }
 
@@ -343,7 +381,7 @@ final class DiscordBridge {
         });
     }
 
-    private static JsonObject embed(String text, String icon, int color) {
+    static JsonObject embed(String text, String icon, int color) {
         JsonObject author = new JsonObject(), embed = new JsonObject(), body = message("");
         author.addProperty("name", DiscordText.cut(text, 250));
         if (icon != null) author.addProperty("icon_url", icon);
@@ -356,12 +394,12 @@ final class DiscordBridge {
     }
 
     /** Discord downloads this picture itself, so it has to be on a public address. */
-    private static String headOf(UUID player, String name) {
+    static String headOf(UUID player, String name) {
         String skin = player == null ? null : WebSkins.urlOf(player);
         return "https://mc-heads.net/avatar/" + (skin == null ? name : skin.substring(skin.lastIndexOf('/') + 1)) + "/128.png";
     }
 
-    private static JsonObject message(String content) {
+    static JsonObject message(String content) {
         JsonObject mentions = new JsonObject(), body = new JsonObject();
         mentions.add("parse", new JsonArray()); // nobody can ping @everyone from the game
         body.add("allowed_mentions", mentions);
@@ -403,7 +441,7 @@ final class DiscordBridge {
     /** "id/token" of this bot's webhook in the channel, made the first time. */
     private static String webhook() throws Exception {
         String known = webhook;
-        if (known != null) return known;
+        if (known != null && (!known.isEmpty() || System.currentTimeMillis() < webhookAgainAt)) return known;
         String path = "/channels/" + settings.channel() + "/webhooks";
         HttpResponse<String> res = call("GET", path, null, true);
         if (res.statusCode() == 200) {
@@ -422,14 +460,15 @@ final class DiscordBridge {
             }
         }
         if (res.statusCode() == 403) {
-            System.out.println("[QuietRestart] The Discord bot needs the Manage Webhooks permission to show players' heads.");
+            if (known == null) System.out.println("[QuietRestart] Discord: " + NO_WEBHOOKS);
+            webhookAgainAt = System.currentTimeMillis() + 60_000L; // someone may allow it later
             return webhook = "";
         }
         return "";
     }
 
     /** Waits when Discord asks to slow down. Never call this on the server thread. */
-    private static HttpResponse<String> call(String method, String path, JsonObject body, boolean asBot) throws Exception {
+    static HttpResponse<String> call(String method, String path, JsonObject body, boolean asBot) throws Exception {
         return call(method, path, body, asBot ? settings.token() : null);
     }
 
@@ -563,6 +602,7 @@ final class DiscordBridge {
                     JsonObject d = o.getAsJsonObject("d");
                     if (text(o, "t").equals("READY")) ready(d);
                     else if (text(o, "t").equals("MESSAGE_CREATE")) message(d);
+                    else if (text(o, "t").equals("INTERACTION_CREATE") && server != null) DiscordBotCommands.handle(server, guild, d);
                 }
                 default -> {}
             }
@@ -662,7 +702,9 @@ final class DiscordBridge {
         private void readChannelName() throws Exception {
             HttpResponse<String> res = call("GET", "/channels/" + settings.channel(), null, true);
             if (res.statusCode() == 200) {
-                channelName = text(JsonParser.parseString(res.body()).getAsJsonObject(), "name");
+                JsonObject found = JsonParser.parseString(res.body()).getAsJsonObject();
+                channelName = text(found, "name");
+                moveTo(text(found, "guild_id"));
             } else {
                 fail("The bot can't see its channel any more. Choose another one.");
             }

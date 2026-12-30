@@ -46,8 +46,7 @@ final class DiscordText {
     static Message toGame(JsonObject d) {
         JsonObject author = d.getAsJsonObject("author");
         JsonObject member = d.has("member") && d.get("member").isJsonObject() ? d.getAsJsonObject("member") : null;
-        String name = first(plain(DiscordBridge.text(member, "nick")), plain(DiscordBridge.text(author, "global_name")),
-                plain(DiscordBridge.text(author, "username")), "Someone");
+        String name = nameOf(member, author);
 
         String text = DiscordBridge.text(d, "content");
         for (JsonElement e : array(d, "mentions")) {
@@ -71,11 +70,21 @@ final class DiscordText {
         String id = DiscordBridge.text(author, "id"), hash = DiscordBridge.text(author, "avatar");
         String avatar = id.matches("\\d+") && hash.matches("\\w+")
                 ? "https://cdn.discordapp.com/avatars/" + id + "/" + hash + ".png?size=64" : "";
-        return new Message(cut(name, MAX_NAME), text, avatar, files);
+        return new Message(name, text, avatar, files);
+    }
+
+    /** The name others see on that Discord server. */
+    static String nameOf(JsonObject member) {
+        return nameOf(member, member.getAsJsonObject("user"));
+    }
+
+    private static String nameOf(JsonObject member, JsonObject user) {
+        return cut(first(plain(DiscordBridge.text(member, "nick")), plain(DiscordBridge.text(user, "global_name")),
+                plain(DiscordBridge.text(user, "username")), "Someone"), MAX_NAME);
     }
 
     /** One line, without the game's colour codes. */
-    private static String plain(String s) {
+    static String plain(String s) {
         return SharedConstants.filterText(s.replaceAll("\\s+", " ")).replace("\u00a7", "").strip();
     }
 

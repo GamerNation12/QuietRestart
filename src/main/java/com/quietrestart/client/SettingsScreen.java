@@ -27,7 +27,7 @@ public final class SettingsScreen extends Screen {
     private static final int WIDTH = 250, PAD = 12, TABS = 22, TOP = 48, ROW = 16, CONTROL = 84;
     private static final int GAME_HEIGHT = 180; // without tabs
     private static final int HEIGHT = TOP + ROW * (int) Arrays.stream(ServerSetting.values()).filter(SettingsScreen::onServerTab).count() + 28;
-    private static final int WEB_ROW = 22;
+    private static final int WEB_ROW = 22, DISCORD_ROW = 18;
     private static final long NO_REPLY_MS = 4_000L;
 
     private enum Tab { GAME, SERVER, WEB, DISCORD }
@@ -118,9 +118,9 @@ public final class SettingsScreen extends Screen {
             for (ServerSetting s : ServerSetting.values()) {
                 if (!s.isDiscord()) continue;
                 addControl(s, right - CONTROL, y);
-                y += WEB_ROW;
+                y += DISCORD_ROW;
             }
-            addRenderableWidget(new FlatButton(left, y + 44, right - left, 18,
+            addRenderableWidget(new FlatButton(left, y + 34, right - left, 18,
                     "Bot and channel", FlatButton.Style.PLAIN,
                     b -> minecraft.setScreen(new DiscordScreen(this))));
         } else {
@@ -415,15 +415,15 @@ public final class SettingsScreen extends Screen {
         for (ServerSetting s : ServerSetting.values()) {
             if (!s.isDiscord()) continue;
             drawWebLabel(g, s, left, y, false);
-            if (mouseX >= left && mouseX < right - CONTROL && mouseY >= y && mouseY < y + WEB_ROW) hovered = s;
-            y += WEB_ROW;
+            if (mouseX >= left && mouseX < right - CONTROL && mouseY >= y && mouseY < y + DISCORD_ROW) hovered = s;
+            y += DISCORD_ROW;
         }
         drawLines(g, switch (discord) {
             case S2CSettingsPacket.DISCORD_LINKED -> "Your bot is connected to a channel. Only you can see this tab.";
             case S2CSettingsPacket.DISCORD_NO_CHANNEL -> "Your bot is online, but it has no channel yet. Press the button to choose one.";
             case S2CSettingsPacket.DISCORD_PROBLEM -> "Your bot can't connect right now. Press the button to see why.";
             default -> "No bot is connected yet. Press the button to add its token.";
-        }, left, right, y + 10);
+        }, left, right, y + 6);
         return hovered;
     }
 

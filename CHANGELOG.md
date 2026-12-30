@@ -2,6 +2,18 @@
 
 The section for each version becomes the description of its GitHub release.
 
+## 1.5.18
+
+### ✨ New
+- **Commands for your Discord bot:** `/players` and `/status` for everyone, and `/restart` and `/cancel` for people who can manage your Discord server. Turn them off in `/qr settings` > **Discord**.
+
+### 🔧 Improved
+- **Discord badge in the chat:** messages from Discord have a small Discord logo next to the name.
+- **Discord pictures on the web page:** people writing from Discord show with their profile picture there too, like in the game.
+
+### 🐛 Fixed
+- **Player names and heads on Discord:** they start showing by themselves once your bot may manage webhooks. Until then, messages show the head on a card, and the bot's page tells you what's missing.
+
 ## 1.5.17
 
 ### ✨ New
