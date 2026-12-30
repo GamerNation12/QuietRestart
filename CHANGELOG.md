@@ -2,6 +2,11 @@
 
 The section for each version becomes the description of its GitHub release.
 
+## 1.5.3
+
+### 🔧 Improved
+- After an update, the old version is deleted when Minecraft or the server closes, instead of on the next start.
+
 ## 1.5.2
 
 ### ✨ New

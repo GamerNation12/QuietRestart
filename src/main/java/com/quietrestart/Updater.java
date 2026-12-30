@@ -40,9 +40,8 @@ import java.util.zip.ZipFile;
 /**
  * Installs new versions from this mod's GitHub releases.
  *
- * A running jar can't be replaced on Windows, so the new one is placed next to it. Forge loads the
- * newest version it finds, and that version removes the older jars once it has started properly.
- * If it can't start, the old jar is therefore still there.
+ * The new jar is placed next to the running one, which is deleted as the game closes. Where that
+ * fails, Forge loads the newest version it finds and that version removes the older jars.
  */
 public final class Updater {
     private static final Logger LOGGER = LogUtils.getLogger();
@@ -97,6 +96,11 @@ public final class Updater {
         Result r = update(LATEST, DOWNLOADS, FMLPaths.MODSDIR.get(), currentVersion());
         switch (r.outcome) {
             case INSTALLED -> {
+                if (readyVersion == null) {
+                    // The running jar goes as the game closes. If Windows still holds it, the next start does it.
+                    Runtime.getRuntime().addShutdownHook(new Thread(
+                            () -> removeOlder(FMLPaths.MODSDIR.get(), readyVersion), "QuietRestart cleanup"));
+                }
                 readyVersion = r.version;
                 LOGGER.info("QuietRestart {} is installed and starts with the next restart", r.version);
             }
