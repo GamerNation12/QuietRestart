@@ -1,7 +1,9 @@
 package com.quietrestart;
 
 import net.minecraft.ChatFormatting;
+import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.network.chat.MutableComponent;
 
 public final class RestartMessages {
@@ -59,6 +61,20 @@ public final class RestartMessages {
 
     public static Component updateReady(String version) {
         return status("Version " + version + " is installed and starts with the next restart.");
+    }
+
+    public static Component webLogin(String code, int port, String address) {
+        return prefix()
+                .append(Component.literal("Your code for the web page is ").withStyle(ChatFormatting.GRAY))
+                .append(Component.literal(code).withStyle(s -> s.withColor(ChatFormatting.GREEN).withBold(true)
+                        .withClickEvent(new ClickEvent(ClickEvent.Action.COPY_TO_CLIPBOARD, code))
+                        .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, Component.literal("Click to copy")))))
+                .append(Component.literal(". ").withStyle(ChatFormatting.GRAY))
+                .append(address.isEmpty()
+                        ? Component.literal("Open this server's address with :" + port + " in a browser and type it there").withStyle(ChatFormatting.GRAY)
+                        : FmCommand.url("Open the page", address + "/#" + code))
+                .append(Component.literal(" within " + WebLogins.CODE_MINUTES + " minutes. ").withStyle(ChatFormatting.GRAY))
+                .append(Component.literal("Don't give it to anyone: it logs them in as you.").withStyle(ChatFormatting.RED));
     }
 
     public static Component hostDidNotRestart() {

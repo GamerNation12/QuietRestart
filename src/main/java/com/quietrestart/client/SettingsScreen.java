@@ -5,7 +5,6 @@ import com.quietrestart.ServerSetting;
 import com.quietrestart.Updater;
 import com.quietrestart.network.C2SActionPacket;
 import com.quietrestart.network.C2SSettingsPacket;
-import com.quietrestart.network.C2SWebTokenPacket;
 import com.quietrestart.network.ModNetwork;
 import com.quietrestart.network.S2CSettingsPacket;
 import net.minecraft.client.gui.GuiGraphics;
@@ -28,7 +27,7 @@ public final class SettingsScreen extends Screen {
     private static final int WIDTH = 250, PAD = 12, TABS = 22, TOP = 48, ROW = 16, CONTROL = 84;
     private static final int GAME_HEIGHT = 158; // without tabs
     private static final int HEIGHT = TOP + ROW * (int) Arrays.stream(ServerSetting.values()).filter(s -> !s.isWeb()).count() + 28;
-    private static final int WEB_ROW = 22, FIELD = 124;
+    private static final int WEB_ROW = 22;
     private static final long NO_REPLY_MS = 4_000L;
 
     private enum Tab { GAME, SERVER, WEB }
@@ -39,11 +38,8 @@ public final class SettingsScreen extends Screen {
     private final Map<ServerSetting, Integer> edited = new EnumMap<>(ServerSetting.class);
     private final List<Runnable> refreshers = new ArrayList<>();
     private FlatButton saveButton; // only on the operator tabs
-    private EditBox portBox, tokenBox; // only on the web tab
-    private FlatButton removeButton;
-    private String portText = "", tokenText = "";
-    private boolean removeToken = false;
-    private int tokenState = 0;
+    private EditBox portBox; // only on the web tab
+    private String portText = "";
     private FlatButton updateButton, automaticButton, soundButton, musicButton; // only on the other one
     private Tab tab;
     private boolean hasTabs;
@@ -77,8 +73,8 @@ public final class SettingsScreen extends Screen {
         gameY = py + (hasTabs ? TABS : 0);
         int left = px + PAD, right = px + WIDTH - PAD, half = (right - left - 4) / 2;
         refreshers.clear();
-        saveButton = updateButton = automaticButton = soundButton = musicButton = removeButton = null;
-        portBox = tokenBox = null;
+        saveButton = updateButton = automaticButton = soundButton = musicButton = null;
+        portBox = null;
 
         if (hasTabs) {
             int third = (right - left - 8) / 3;
@@ -126,38 +122,27 @@ public final class SettingsScreen extends Screen {
         return saved.containsKey(ServerSetting.WEB_ENABLED) && saved.containsKey(ServerSetting.WEB_PORT);
     }
 
+    /** Servers before 1.5.14 have no web chat. */
+    private boolean hasChat() {
+        return saved.containsKey(ServerSetting.WEB_CHAT);
+    }
+
+    private int portY() {
+        return py + TOP + WEB_ROW * (hasChat() ? 2 : 1);
+    }
+
     private void initWeb(int right) {
-        int y = py + TOP;
-        addControl(ServerSetting.WEB_ENABLED, right - CONTROL, y);
-        portBox = addField(right - CONTROL, y + WEB_ROW, CONTROL, 5, "Port", portText);
+        addControl(ServerSetting.WEB_ENABLED, right - CONTROL, py + TOP);
+        if (hasChat()) addControl(ServerSetting.WEB_CHAT, right - CONTROL, py + TOP + WEB_ROW);
+        portBox = new EditBox(font, right - CONTROL + 1, portY(), CONTROL - 2, 15, Component.literal("Port"));
+        portBox.setMaxLength(5);
+        portBox.setValue(portText);
+        addRenderableWidget(portBox);
         portBox.setFilter(text -> text.chars().allMatch(c -> c >= '0' && c <= '9'));
         portBox.setResponder(text -> {
             portText = text;
             edit(ServerSetting.WEB_PORT, portValid() ? Integer.parseInt(text) : saved.get(ServerSetting.WEB_PORT));
         });
-        tokenBox = addField(right - FIELD, y + WEB_ROW * 2, FIELD, C2SWebTokenPacket.MAX, "Admin token", tokenText);
-        tokenBox.setResponder(text -> {
-            tokenText = text;
-            if (!text.isEmpty()) removeToken = false;
-            note = "";
-            refresh();
-        });
-        if (tokenState == 1) {
-            removeButton = addRenderableWidget(new FlatButton(right - FIELD, y + WEB_ROW * 3, FIELD, 15, "",
-                    FlatButton.Style.PLAIN, b -> {
-                removeToken = !removeToken;
-                if (removeToken) tokenBox.setValue("");
-                note = "";
-                refresh();
-            }));
-        }
-    }
-
-    private EditBox addField(int x, int y, int w, int max, String name, String value) {
-        EditBox box = new EditBox(font, x + 1, y, w - 2, 15, Component.literal(name));
-        box.setMaxLength(max);
-        box.setValue(value);
-        return addRenderableWidget(box);
     }
 
     private boolean portValid() {
@@ -168,11 +153,7 @@ public final class SettingsScreen extends Screen {
 
     /** What stops the web settings from being saved, or null. */
     private String webProblem() {
-        if (!hasWeb()) return null;
-        if (!portValid()) return "Port must be 1 to 65535";
-        if (tokenText.isEmpty() || C2SWebTokenPacket.isValid(tokenText)) return null;
-        return tokenText.length() < C2SWebTokenPacket.MIN ? "Token needs " + C2SWebTokenPacket.MIN + " characters or more"
-                : "Token can't have spaces or accents";
+        return hasWeb() && !portValid() ? "Port must be 1 to 65535" : null;
     }
 
     private void initGame(int left, int right, int half) {
@@ -260,9 +241,6 @@ public final class SettingsScreen extends Screen {
 
     private void save() {
         saving = true;
-        if (removeToken || !tokenText.isEmpty()) {
-            ModNetwork.CHANNEL.sendToServer(new C2SWebTokenPacket(removeToken ? "" : tokenText));
-        }
         ask(changes());
         refresh();
     }
@@ -287,9 +265,6 @@ public final class SettingsScreen extends Screen {
         edited.clear();
         edited.putAll(saved);
         portText = hasWeb() ? saved.get(ServerSetting.WEB_PORT).toString() : "";
-        tokenText = "";
-        removeToken = false;
-        tokenState = packet.values().getOrDefault(S2CSettingsPacket.TOKEN_STATE, 0);
         Integer badPort = packet.values().get(S2CSettingsPacket.BAD_PORT);
         if (badPort != null) note = "Port " + badPort + " is not available";
         rebuildWidgets();
@@ -303,7 +278,6 @@ public final class SettingsScreen extends Screen {
             saving = false;
         }
         if (portBox != null) portBox.tick(); // blinks the cursor
-        if (tokenBox != null) tokenBox.tick();
         if (operator() != hasTabs) rebuildWidgets();
         else refresh(); // the background update check can finish while this is open
     }
@@ -311,21 +285,13 @@ public final class SettingsScreen extends Screen {
     private void refresh() {
         if (saveButton != null) {
             refreshers.forEach(Runnable::run);
-            boolean dirty = !changes().isEmpty() || removeToken || !tokenText.isEmpty();
+            boolean dirty = !changes().isEmpty();
             String problem = webProblem();
             saveButton.set(saving ? "Saving..." : problem != null ? problem
                             : saved.isEmpty() || note.isEmpty() ? "Save changes" : note,
                     FlatButton.Style.PRIMARY, dirty && !saving && problem == null);
         }
-        if (tokenBox != null) {
-            portBox.setEditable(!saving);
-            tokenBox.setEditable(!saving);
-            tokenBox.setHint(Component.literal(removeToken ? "Will be removed" : tokenState == 1 ? "Set. Type a new one"
-                    : tokenState == 2 ? "Set by the host" : "Not set"));
-        }
-        if (removeButton != null) {
-            removeButton.set(removeToken ? "Keep token" : "Remove token", FlatButton.Style.PLAIN, !saving);
-        }
+        if (portBox != null) portBox.setEditable(!saving);
         if (updateButton == null) return;
         boolean ready = Updater.readyVersion() != null;
         if (checking) {
@@ -383,21 +349,23 @@ public final class SettingsScreen extends Screen {
                     : "This server needs QuietRestart 1.5.11 or newer to change its web console here.", left, right, py + HEIGHT / 2 - 16);
             return null;
         }
-        Theme t = GuiStyle.theme;
         int y = py + TOP;
-        boolean port = !edited.get(ServerSetting.WEB_PORT).equals(saved.get(ServerSetting.WEB_PORT));
-        boolean on = !edited.get(ServerSetting.WEB_ENABLED).equals(saved.get(ServerSetting.WEB_ENABLED));
-        g.drawString(font, ServerSetting.WEB_ENABLED.label, left, y + 4, on ? t.accent : GuiStyle.TEXT, false);
-        g.drawString(font, ServerSetting.WEB_PORT.label, left, y + WEB_ROW + 4,
-                !portValid() ? GuiStyle.DANGER : port ? t.accent : GuiStyle.TEXT, false);
-        g.drawString(font, "Admin token", left, y + WEB_ROW * 2 + 4,
-                removeToken || !tokenText.isEmpty() ? t.accent : GuiStyle.TEXT, false);
-        drawLines(g, "Open http://your-server:" + saved.get(ServerSetting.WEB_PORT)
-                + " in a browser. The admin token lets that page schedule and cancel restarts."
-                + "\n\nIf it doesn't open, add the port in your host's panel and restart from there.", left, right, y + WEB_ROW * 4 + 6);
-        if (mouseX < left || mouseX >= right - FIELD) return null;
+        drawWebLabel(g, ServerSetting.WEB_ENABLED, left, y, false);
+        if (hasChat()) drawWebLabel(g, ServerSetting.WEB_CHAT, left, y + WEB_ROW, false);
+        drawWebLabel(g, ServerSetting.WEB_PORT, left, portY(), !portValid());
+        drawLines(g, "Open http://your-server:" + saved.get(ServerSetting.WEB_PORT) + " in a browser."
+                + (hasChat() ? " Type /qr login to get a code that logs you in there. Operators can restart the server from the page." : "")
+                + "\n\nIf it doesn't open, add the port in your host's panel and restart from there.", left, right, portY() + WEB_ROW + 6);
+        if (mouseX < left || mouseX >= right - CONTROL) return null;
         if (mouseY >= y && mouseY < y + WEB_ROW) return ServerSetting.WEB_ENABLED;
-        return mouseY >= y + WEB_ROW && mouseY < y + WEB_ROW * 2 ? ServerSetting.WEB_PORT : null;
+        if (mouseY >= portY() && mouseY < portY() + WEB_ROW) return ServerSetting.WEB_PORT;
+        return hasChat() && mouseY >= y + WEB_ROW && mouseY < y + WEB_ROW * 2 ? ServerSetting.WEB_CHAT : null;
+    }
+
+    private void drawWebLabel(GuiGraphics g, ServerSetting s, int left, int y, boolean wrong) {
+        boolean changed = !edited.get(s).equals(saved.get(s));
+        g.drawString(font, s.label, left, y + 4,
+                wrong ? GuiStyle.DANGER : changed ? GuiStyle.theme.accent : GuiStyle.TEXT, false);
     }
 
     private void drawLines(GuiGraphics g, String text, int left, int right, int y) {

@@ -5,7 +5,6 @@ import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.quietrestart.network.ModNetwork;
-import com.quietrestart.network.C2SWebTokenPacket;
 import com.quietrestart.network.S2CSettingsPacket;
 import com.quietrestart.network.S2CStatusPacket;
 import net.minecraft.ChatFormatting;
@@ -138,6 +137,41 @@ public final class RestartManager {
                             checkForUpdate(ctx.getSource());
                             return 1;
                         }))
+                .then(Commands.literal("login").executes(ctx -> {
+                    ServerPlayer player = ctx.getSource().getPlayerOrException();
+                    player.sendSystemMessage(WebConsole.isRunning()
+                            ? RestartMessages.webLogin(WebLogins.newCode(player), WebConsole.port(), WebConsole.address())
+                            : RestartMessages.status("The web page is turned off on this server."));
+                    return 1;
+                }))
+                .then(Commands.literal("address")
+                        .requires(src -> src.hasPermission(2))
+                        .executes(ctx -> {
+                            String now = WebConsole.address();
+                            ctx.getSource().sendSuccess(() -> RestartMessages.status(now.isEmpty()
+                                    ? "The web page has no address yet. Set one with /qr address <address>."
+                                    : "The web page's address is " + now + ". Type /qr address none to remove it."), false);
+                            return 1;
+                        })
+                        .then(Commands.argument("address", StringArgumentType.greedyString()).executes(ctx -> {
+                            String typed = StringArgumentType.getString(ctx, "address");
+                            String address = WebConsole.cleanAddress(typed.equals("none") ? "" : typed);
+                            if (address == null) {
+                                ctx.getSource().sendFailure(Component.literal("Type it like mc.example.com or http://1.2.3.4:8080"));
+                                return 0;
+                            }
+                            ConfigEdits.set(QuietRestartConfig.WEB_ADDRESS, address);
+                            QuietRestartConfig.SPEC.save();
+                            ctx.getSource().sendSuccess(() -> RestartMessages.status(address.isEmpty()
+                                    ? "The web page's address is removed." : "The web page's address is now " + address), true);
+                            return 1;
+                        })))
+                .then(Commands.literal("logout").executes(ctx -> {
+                    int count = WebLogins.logOutEverywhere(ctx.getSource().getPlayerOrException().getUUID());
+                    ctx.getSource().sendSuccess(() -> RestartMessages.status(count == 0
+                            ? "You weren't logged in to the web page." : "You are logged out of the web page everywhere."), false);
+                    return 1;
+                }))
                 .then(Commands.literal("about").executes(ctx -> {
                     ctx.getSource().sendSuccess(RestartMessages::about, false);
                     return 1;
@@ -241,20 +275,8 @@ public final class RestartManager {
             markDirtyAndSync(server);
         }
         Map<String, Integer> now = ServerSetting.all(web);
-        if (web) now.put(S2CSettingsPacket.TOKEN_STATE, WebConsole.tokenState());
         if (badPort != 0) now.put(S2CSettingsPacket.BAD_PORT, badPort);
         ModNetwork.sendSettings(player, new S2CSettingsPacket(true, now));
-    }
-
-    /** Sets the web console's admin token, or removes it when empty. Never shown in chat or the log. */
-    public static void changeWebToken(ServerPlayer player, String token) {
-        if (player == null || !player.hasPermissions(2) || !WebConsole.available(player.getServer())) return;
-        if (!token.isEmpty() && !C2SWebTokenPacket.isValid(token)) return;
-        if (token.equals(ConfigEdits.get(QuietRestartConfig.WEB_TOKEN))) return;
-        ConfigEdits.set(QuietRestartConfig.WEB_TOKEN, token);
-        QuietRestartConfig.SPEC.save();
-        player.createCommandSourceStack().sendSuccess(() -> Component.literal(
-                "[QuietRestart] Web console admin token " + (token.isEmpty() ? "removed." : "changed.")), true);
     }
 
     /** Pausing also stops empty-server restarts and drops any vote in progress. Lasts until the next start. */
@@ -287,7 +309,7 @@ public final class RestartManager {
     }
 
     private static boolean hasPlayerVote() {
-        return voters.keySet().stream().anyMatch(id -> !WEB_VOTER_UUID.equals(id));
+        return !voters.isEmpty();
     }
 
     public static int requiredVotesFor(int onlinePlayers) {
@@ -295,28 +317,22 @@ public final class RestartManager {
                 * QuietRestartConfig.VOTE_PERCENT.get() / 100.0));
     }
 
-    private static final UUID WEB_VOTER_UUID =
-            UUID.nameUUIDFromBytes("quietrestart-web-console".getBytes(java.nio.charset.StandardCharsets.UTF_8));
-
     public static void castVote(MinecraftServer server, ServerPlayer player) {
         if (server == null || player == null) return;
         castVoteInternal(server, player.getUUID(), player.getGameProfile().getName(), player);
     }
 
-    /**
-     * Vote cast from the web console. That page has no login, so it may only
-     * join a vote a player started; it can never restart the server alone.
-     *
-     * @return an error to show, or null when the vote counted
-     */
-    public static String castWebVote(MinecraftServer server) {
-        if (server == null) return "The server is not running.";
+    /** A vote from the web console counts like one in the game. Returns what went wrong, or null. */
+    static String voteFromWeb(ServerPlayer player) {
+        if (player == null) return "Join the game to vote.";
         if (!enabled) return "Voting is paused.";
         if (restartCountdown >= 0) return "A restart is already scheduled.";
-        if (voters.containsKey(WEB_VOTER_UUID)) return "The web console has already voted.";
-        if (!hasPlayerVote()) return "A player in the game has to start the vote first.";
-        castVoteInternal(server, WEB_VOTER_UUID, "Web Console", null);
-        return null;
+        if (voters.containsKey(player.getUUID())) {
+            withdrawVote(player);
+            return null;
+        }
+        castVote(player);
+        return voters.containsKey(player.getUUID()) || restartCountdown >= 0 ? null : "Wait a few seconds before voting again.";
     }
 
     private static void castVoteInternal(MinecraftServer server, UUID uuid, String name, ServerPlayer feedback) {
@@ -651,8 +667,25 @@ public final class RestartManager {
                 firstOnline = false;
             }
         }
-        sb.append("]}");
-        return sb.toString();
+        sb.append(']');
+        // The names above again, with what the page needs to show their heads.
+        appendPlayers(sb, "voterHeads", voters);
+        Map<UUID, String> players = new LinkedHashMap<>();
+        if (server != null) {
+            for (ServerPlayer p : server.getPlayerList().getPlayers()) players.put(p.getUUID(), p.getGameProfile().getName());
+        }
+        appendPlayers(sb, "players", players);
+        return sb.append('}').toString();
+    }
+
+    private static void appendPlayers(StringBuilder sb, String key, Map<UUID, String> players) {
+        sb.append(",\"").append(key).append("\":[");
+        String comma = "";
+        for (Map.Entry<UUID, String> p : players.entrySet()) {
+            sb.append(comma).append("{\"id\":\"").append(p.getKey()).append("\",\"name\":").append(jsonString(p.getValue())).append('}');
+            comma = ",";
+        }
+        sb.append(']');
     }
 
     private static String jsonString(String s) {

@@ -19,7 +19,8 @@ public final class QuietRestartConfig {
     public static final ForgeConfigSpec.BooleanValue HOST_RESTART;
     public static final ForgeConfigSpec.BooleanValue WEB_ENABLED;
     public static final ForgeConfigSpec.IntValue WEB_PORT;
-    public static final ForgeConfigSpec.ConfigValue<String> WEB_TOKEN;
+    public static final ForgeConfigSpec.BooleanValue WEB_CHAT;
+    public static final ForgeConfigSpec.ConfigValue<String> WEB_ADDRESS;
 
     /** Everything operators can change while the server runs. */
     static final List<ForgeConfigSpec.ConfigValue<?>> ALL;
@@ -61,20 +62,20 @@ public final class QuietRestartConfig {
                 .define("restartThroughHost", false);
         b.pop();
         b.push("webConsole");
-        WEB_ENABLED = b.comment("Run the web console, a small status page. Dedicated servers only.")
+        WEB_ENABLED = b.comment("Run the web console, a page with the restart status and chat. Dedicated servers only.")
                 .define("enabled", true);
         WEB_PORT = b.comment(
                         "The port of the web console.",
                         "0 uses the QUIETRESTART_WEB_PORT environment variable, or 8080 without one.")
                 .defineInRange("port", 0, 0, 65535);
-        WEB_TOKEN = b.comment(
-                        "Lets the web console schedule and cancel restarts. Keep it secret.",
-                        "Empty uses the QUIETRESTART_ADMIN_TOKEN environment variable, if there is one.")
-                .define("adminToken", "");
+        WEB_CHAT = b.comment("Show the game's public chat to everyone who opens the web console. Writing there needs a login with /qr login.")
+                .define("chat", true);
+        WEB_ADDRESS = b.comment("Where players open the web console, like https://mc.example.com. Set it with /qr address. Empty when not set.")
+                .define("address", "");
         b.pop();
         SPEC = b.build();
         ALL = List.of(VOTE_PERCENT, VOTE_WINDOW_SECONDS, VOTE_COUNTDOWN_SECONDS, EMPTY_RESTART, EMPTY_LIMIT_SECONDS,
-                EMPTY_NEEDS_VISIT, AUTO_UPDATE, UPDATE_RESTART, OFFLINE_SKINS, HOST_RESTART, WEB_ENABLED, WEB_PORT, WEB_TOKEN);
+                EMPTY_NEEDS_VISIT, AUTO_UPDATE, UPDATE_RESTART, OFFLINE_SKINS, HOST_RESTART, WEB_ENABLED, WEB_PORT, WEB_CHAT, WEB_ADDRESS);
     }
 
     private QuietRestartConfig() {}

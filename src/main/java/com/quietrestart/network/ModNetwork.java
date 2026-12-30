@@ -63,11 +63,7 @@ public final class ModNetwork {
                 .consumerMainThread(S2CSettingsPacket::handle)
                 .add();
 
-        CHANNEL.messageBuilder(C2SWebTokenPacket.class, nextId(), NetworkDirection.PLAY_TO_SERVER)
-                .encoder(C2SWebTokenPacket::encode)
-                .decoder(C2SWebTokenPacket::decode)
-                .consumerMainThread(C2SWebTokenPacket::handle)
-                .add();
+        nextId(); // was the web token of 1.5.11 to 1.5.13, which may still arrive from those versions
     }
 
     public static void sendNowPlaying(ServerPlayer player, S2CNowPlayingPacket packet) {

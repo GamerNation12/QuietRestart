@@ -35,7 +35,9 @@ public enum ServerSetting {
     HOST_RESTART(QuietRestartConfig.HOST_RESTART, SWITCH, "Restart through host",
             "Closes the server fully so your host starts it again. Resets the uptime in its panel. Only works if the host restarts crashed servers."),
     WEB_ENABLED(QuietRestartConfig.WEB_ENABLED, SWITCH, "Web console",
-            "A small page that shows the server's restart status in a browser."),
+            "A page with the server's restart status and chat, for any browser."),
+    WEB_CHAT(QuietRestartConfig.WEB_CHAT, SWITCH, "Web chat",
+            "Everyone who opens the page can read the game's chat. Players who logged in with /qr login can write there."),
     WEB_PORT(QuietRestartConfig.WEB_PORT, PORT, "Port",
             "1 to 65535. On a host, only ports that its panel lists for your server can be opened.");
 
@@ -82,7 +84,7 @@ public enum ServerSetting {
 
     /** Web console settings have their own page, and only exist where the console can run. */
     public boolean isWeb() {
-        return this == WEB_ENABLED || this == WEB_PORT;
+        return this == WEB_ENABLED || this == WEB_CHAT || this == WEB_PORT;
     }
 
     private boolean offered(boolean web) {

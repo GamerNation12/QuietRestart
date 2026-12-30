@@ -64,6 +64,8 @@
 | `/qr vote`, `/qr withdraw` | Votes, or takes your vote back | Everyone |
 | `/qr settings` | Opens the settings page, with the server's rules for operators | Everyone |
 | `/qr changelog` | Shows what changed in every version | Everyone |
+| `/qr login`, `/qr logout` | Gives you a code for the web page, or logs you out there | Everyone |
+| `/qr address <address>` | Sets the web page's own address | Operators |
 | `/qr status`, `/qr about` | Shows the current status, or the version | Everyone |
 | `/qr schedule <seconds> [reason]` | Schedules a restart | Operators |
 | `/qr cancel` | Cancels a vote or restart | Operators |
@@ -95,7 +97,8 @@ On a Linux host, a restart keeps the panel online, so the uptime it shows does n
 | `updates.automatic` | true | Download new versions by itself |
 | `webConsole.enabled` | true | Run the web console |
 | `webConsole.port` | 0 | Its port. 0 means `QUIETRESTART_WEB_PORT`, or 8080 |
-| `webConsole.adminToken` | empty | Lets the web page schedule and cancel restarts |
+| `webConsole.chat` | true | Show the game's chat on the page |
+| `webConsole.address` | empty | The page's own address. Set it with `/qr address` |
 
 The server starts itself again after a restart. If your host already does that, start Java with `-Dquietrestart.autoRestart=false`.
 
@@ -104,9 +107,13 @@ The server starts itself again after a restart. If your host already does that, 
 <details>
 <summary><b>Web console</b></summary>
 
-The server also has a small status page on port 8080. Operators can turn it off, change the port and set an admin token in the game: type `/qr settings` and pick **Web**. To schedule or cancel restarts from the page, enter the admin token there.
+The server also has a web page on port 8080, with the restart status, the game's chat and everyone who is online. Anyone who can open the page can read the chat, but private messages never show. Operators can turn it or its chat off and change the port in the game: type `/qr settings` and pick **Web**.
 
-The `QUIETRESTART_WEB_PORT` and `QUIETRESTART_ADMIN_TOKEN` environment variables still work until you set these in the game.
+Type `/qr login` in the game to get a code for the page. It works once, for 3 minutes. After that you can write in the chat and vote there, and operators can schedule and cancel restarts. `/qr logout` logs you out in every browser.
+
+If you have a domain that points to the page, type `/qr address mc.example.com`. Players then get a link to click, and link previews use it too. The page itself has no encryption, so put it behind something like Cloudflare if you want `https`.
+
+The `QUIETRESTART_WEB_PORT` environment variable still works until you set the port in the game.
 
 </details>
 

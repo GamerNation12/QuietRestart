@@ -1,5 +1,6 @@
 package com.quietrestart;
 
+import com.google.gson.JsonObject;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import net.minecraft.server.MinecraftServer;
@@ -9,7 +10,6 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -17,11 +17,12 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 
 /**
- * Tiny built-in web console (JDK HttpServer, no dependencies).
- * Serves a live status page at http://localhost:&lt;port&gt;/ and JSON at
- * /api/status. The port and admin token come from the config, which operators can edit in the game.
- * Until they are set there, -Dquietrestart.webPort or QUIETRESTART_WEB_PORT (default 8080) and
- * QUIETRESTART_ADMIN_TOKEN count. Cancel/Force need the token as X-Admin-Token.
+ * The web console (JDK HttpServer, no dependencies): a page with the restart status and the chat.
+ * Players who logged in with a code from the game ({@link WebLogins}) can also write, vote and, as
+ * operators, restart. Everything it says about a player is checked again for every request.
+ *
+ * The port comes from the config. Until it is set there, -Dquietrestart.webPort or
+ * QUIETRESTART_WEB_PORT count (default 8080).
  * Runs on dedicated servers by default; on integrated servers add -Dquietrestart.web=true.
  */
 public final class WebConsole {
@@ -58,20 +59,35 @@ public final class WebConsole {
         }
         stop();
         http.createContext("/", WebConsole::handleRoot);
+        http.createContext("/logo.png", WebConsole::handleLogo);
+        http.createContext("/skin", WebConsole::handleSkin);
         http.createContext("/api/status", WebConsole::handleStatus);
-        http.createContext("/api/vote", ex -> handleAction(ex, false, () -> {
-            String error = RestartManager.castWebVote(mcServer);
-            return error == null ? "{\"ok\":true}" : "{\"error\":\"" + error + "\"}";
-        }));
-        http.createContext("/api/cancel", ex -> handleAction(ex, true, () -> {
-            RestartManager.cancelRestart(mcServer, "Cancelled from web console");
-            return "{\"ok\":true}";
-        }));
+        http.createContext("/api/chat", WebConsole::handleChat);
+        http.createContext("/api/login", WebConsole::handleLogin);
+        http.createContext("/api/logout", ex -> {
+            if (!isOwnPost(ex)) return;
+            WebLogins.logOut(key(ex));
+            setKey(ex, "", 0);
+            send(ex, 200, JSON, OK);
+        });
+        http.createContext("/api/say", ex -> {
+            if (isOwnPost(ex)) act(ex, false, (user, text) -> WebChat.say(mcServer, user, text));
+        });
+        http.createContext("/api/vote", ex -> {
+            if (isOwnPost(ex)) act(ex, false, (user, text) -> RestartManager.voteFromWeb(user.inGame()));
+        });
+        http.createContext("/api/cancel", ex -> {
+            if (isOwnPost(ex)) act(ex, true, (user, text) -> {
+                RestartManager.cancelRestart(mcServer, "Cancelled by " + user.name());
+                return null;
+            });
+        });
         http.createContext("/api/force", ex -> {
-            int seconds = secondsParam(ex, 10);
-            handleAction(ex, true, () -> {
-                RestartManager.scheduleRestart(mcServer, seconds, "Scheduled from web console");
-                return "{\"ok\":true}";
+            if (isOwnPost(ex)) act(ex, true, (user, text) -> {
+                if (!text.matches("\\d{1,6}")) return "That is not a number of seconds.";
+                RestartManager.scheduleRestart(mcServer, Math.max(RestartManager.MIN_SCHEDULE_SECONDS,
+                        Math.min(RestartManager.MAX_SCHEDULE_SECONDS, Integer.parseInt(text))), "Scheduled by " + user.name());
+                return null;
             });
         });
         executor = Executors.newCachedThreadPool(r -> {
@@ -99,6 +115,23 @@ public final class WebConsole {
         }
     }
 
+    /** Where players open the page, without a slash at the end. Empty when an operator hasn't set it. */
+    static String address() {
+        String set = cleanAddress(ConfigEdits.get(QuietRestartConfig.WEB_ADDRESS));
+        return set == null ? "" : set;
+    }
+
+    /** Null when it isn't a web address. Without http or https it gets http, like in a browser. */
+    static String cleanAddress(String typed) {
+        String s = typed.strip().replaceFirst("/+$", "");
+        if (!s.isEmpty() && !s.matches("(?i)https?://.*")) s = "http://" + s;
+        return s.isEmpty() || s.matches("(?i)https?://[a-z0-9.\\-]{1,253}(:\\d{1,5})?") ? s : null;
+    }
+
+    static synchronized boolean isRunning() {
+        return server != null;
+    }
+
     /** The port from the config, or else from outside it as before 1.5.11. */
     static int port() {
         int set = ConfigEdits.get(QuietRestartConfig.WEB_PORT);
@@ -113,75 +146,177 @@ public final class WebConsole {
         }
     }
 
-    static final int NO_TOKEN = 0, TOKEN_SET = 1, TOKEN_FROM_OUTSIDE = 2;
-
-    /** What players may know about the token. The token itself never leaves the server. */
-    static int tokenState() {
-        if (!ConfigEdits.get(QuietRestartConfig.WEB_TOKEN).isBlank()) return TOKEN_SET;
-        String outside = System.getenv("QUIETRESTART_ADMIN_TOKEN");
-        return outside == null || outside.isBlank() ? NO_TOKEN : TOKEN_FROM_OUTSIDE;
-    }
+    private static final String JSON = "application/json", OK = "{\"ok\":true}", COOKIE = "quietrestart";
+    private static final int MAX_BODY = 4096;
 
     private static void handleRoot(HttpExchange ex) throws IOException {
         if (!"/".equals(ex.getRequestURI().getPath())) {
             send(ex, 404, "text/plain; charset=utf-8", "Not found");
             return;
         }
-        if (!"GET".equalsIgnoreCase(ex.getRequestMethod())) {
-            send(ex, 405, "text/plain; charset=utf-8", "Method not allowed");
-            return;
+        if (!isGet(ex)) return;
+        byte[] random = new byte[18];
+        new java.security.SecureRandom().nextBytes(random);
+        String nonce = java.util.Base64.getEncoder().encodeToString(random);
+        ex.getResponseHeaders().set("Content-Security-Policy", "default-src 'none'; img-src 'self'; connect-src 'self'; "
+                + "script-src 'nonce-" + nonce + "'; style-src 'nonce-" + nonce + "'; base-uri 'none'; "
+                + "form-action 'none'; frame-ancestors 'none'");
+        ex.getResponseHeaders().set("Referrer-Policy", "no-referrer");
+        send(ex, 200, "text/html; charset=utf-8", loadPage().replace("{{nonce}}", nonce).replace("{{preview}}", preview(ex)));
+    }
+
+    /** What Discord and others show when someone posts the link. */
+    private static String preview(HttpExchange ex) {
+        String found = runOnServer(() -> {
+            String motd = mcServer.getMotd() == null ? "" : mcServer.getMotd().replaceAll("\u00a7.", "").split("\n", 2)[0].strip();
+            int online = mcServer.getPlayerCount();
+            return (motd.isEmpty() ? "Minecraft server" : motd) + "\n" + (online == 0 ? "Nobody" : Integer.toString(online))
+                    + (online == 1 ? " player" : online == 0 ? "" : " players") + " online of " + mcServer.getMaxPlayers()
+                    + ". " + (WebChat.isOn() ? "Chat with the server, vote" : "Vote") + " for a restart and see when the next one is.";
+        });
+        String[] text = (found == null ? "Minecraft server\nSee when the next restart is." : found).split("\n", 2);
+        StringBuilder out = new StringBuilder();
+        tag(out, "og:type", "website");
+        tag(out, "og:site_name", "QuietRestart");
+        tag(out, "og:title", text[0]);
+        tag(out, "og:description", text[1]);
+        String site = address(), host = ex.getRequestHeaders().getFirst("Host");
+        if (site.isEmpty() && host != null && host.matches("[A-Za-z0-9.\\-]{1,253}(:\\d{1,5})?")) { // anyone can send anything here
+            site = (isHttps(ex) ? "https://" : "http://") + host;
         }
-        send(ex, 200, "text/html; charset=utf-8", loadPage());
+        if (!site.isEmpty()) {
+            tag(out, "og:url", site + "/");
+            tag(out, "og:image", site + "/logo.png");
+            tag(out, "og:image:alt", "QuietRestart logo");
+        }
+        return out.toString();
+    }
+
+    private static void tag(StringBuilder out, String name, String value) {
+        out.append("<meta property=\"").append(name).append("\" content=\"")
+                .append(value.replace("&", "&amp;").replace("\"", "&quot;").replace("<", "&lt;")).append("\">\n");
+    }
+
+    private static void handleLogo(HttpExchange ex) throws IOException {
+        if (!isGet(ex)) return;
+        try (InputStream in = WebConsole.class.getResourceAsStream("/assets/quietrestart/logo.png")) {
+            if (in == null) throw new IOException("logo.png is missing from the jar");
+            sendImage(ex, in.readAllBytes());
+        }
+    }
+
+    private static void handleSkin(HttpExchange ex) throws IOException {
+        if (!isGet(ex)) return;
+        byte[] image = null;
+        try {
+            image = WebSkins.image(java.util.UUID.fromString(ex.getRequestURI().getPath().replaceFirst("^/skin/", "")));
+        } catch (IllegalArgumentException e) {
+            // not a player
+        }
+        if (image == null) send(ex, 404, "text/plain; charset=utf-8", "No skin");
+        else sendImage(ex, image);
     }
 
     private static void handleStatus(HttpExchange ex) throws IOException {
-        if (!"GET".equalsIgnoreCase(ex.getRequestMethod())) {
-            send(ex, 405, "application/json", "{\"error\":\"method\"}");
-            return;
-        }
+        if (!isGet(ex)) return;
         String json = runOnServer(() -> RestartManager.statusJson(mcServer));
-        send(ex, 200, "application/json", json == null ? "{}" : json);
+        send(ex, 200, JSON, json == null ? "{}" : json);
     }
 
-    private static void handleAction(HttpExchange ex, boolean adminOnly, Supplier<String> action) throws IOException {
-        if (!"POST".equalsIgnoreCase(ex.getRequestMethod())) {
-            send(ex, 405, "application/json", "{\"error\":\"method\"}");
-            return;
-        }
-        if (adminOnly && !checkAdmin(ex)) {
-            send(ex, 403, "application/json",
-                    "{\"error\":\"That needs the right admin token. Operators can set one in the game with /qr settings.\"}");
-            return;
-        }
-        ex.getRequestBody().readAllBytes();
-        String result = runOnServer(action);
-        if (result == null) {
-            send(ex, 503, "application/json", "{\"error\":\"The server did not respond in time.\"}");
-            return;
-        }
-        send(ex, result.startsWith("{\"error\"") ? 409 : 200, "application/json", result);
+    /** Who this browser is logged in as, and the chat after message ?after=N. */
+    private static void handleChat(HttpExchange ex) throws IOException {
+        if (!isGet(ex)) return;
+        String query = ex.getRequestURI().getQuery(), key = key(ex);
+        long after = query != null && query.matches("after=\\d{1,18}") ? Long.parseLong(query.substring(6)) : 0L;
+        String json = runOnServer(() -> {
+            WebLogins.User user = WebLogins.user(mcServer, key);
+            JsonObject out = new JsonObject();
+            out.addProperty("chat", WebChat.isOn());
+            if (WebChat.isOn()) out.add("messages", WebChat.since(after));
+            if (user == null) return out.toString();
+            JsonObject me = new JsonObject();
+            me.addProperty("id", user.id().toString());
+            me.addProperty("name", user.name());
+            me.addProperty("operator", user.operator());
+            me.addProperty("inGame", user.inGame() != null);
+            out.add("me", me);
+            return out.toString();
+        });
+        if (json == null) sendError(ex, 503, "The server did not respond in time.");
+        else send(ex, 200, JSON, json);
     }
 
-    /** Reads ?seconds=N, clamped to the same limits as the /qr schedule command. */
-    private static int secondsParam(HttpExchange ex, int fallback) {
-        String query = ex.getRequestURI().getQuery();
-        if (query == null || !query.startsWith("seconds=")) return fallback;
-        try {
-            int seconds = Integer.parseInt(query.substring("seconds=".length()));
-            return Math.max(RestartManager.MIN_SCHEDULE_SECONDS,
-                    Math.min(RestartManager.MAX_SCHEDULE_SECONDS, seconds));
-        } catch (NumberFormatException e) {
-            return fallback;
+    private static void handleLogin(HttpExchange ex) throws IOException {
+        if (!isOwnPost(ex)) return;
+        if (!WebLogins.mayTry(ex.getRemoteAddress().getAddress().getHostAddress())) {
+            sendError(ex, 429, "Too many tries. Wait a minute.");
+            return;
         }
+        String key = WebLogins.logIn(body(ex));
+        if (key == null) {
+            sendError(ex, 403, "That code is wrong or too old. Type /qr login in the game for a new one.");
+            return;
+        }
+        setKey(ex, key, 30 * 24 * 3600);
+        send(ex, 200, JSON, OK);
     }
 
-    private static boolean checkAdmin(HttpExchange ex) {
-        String expected = ConfigEdits.get(QuietRestartConfig.WEB_TOKEN);
-        if (expected.isBlank()) expected = System.getenv("QUIETRESTART_ADMIN_TOKEN");
-        if (expected == null || expected.isBlank()) return false;
-        String given = ex.getRequestHeaders().getFirst("X-Admin-Token");
-        return given != null && MessageDigest.isEqual(expected.getBytes(StandardCharsets.UTF_8),
-                given.getBytes(StandardCharsets.UTF_8));
+    private interface Action {
+        /** Returns what went wrong, or null. */
+        String run(WebLogins.User user, String body);
+    }
+
+    private static void act(HttpExchange ex, boolean operatorsOnly, Action action) throws IOException {
+        String body = body(ex), key = key(ex);
+        String result = runOnServer(() -> {
+            WebLogins.User user = WebLogins.user(mcServer, key);
+            if (user == null) return "Log in first.";
+            if (operatorsOnly && !user.operator()) return "Only operators can do that.";
+            String error = action.run(user, body);
+            return error == null ? "" : error;
+        });
+        if (result == null) sendError(ex, 503, "The server did not respond in time.");
+        else if (!result.isEmpty()) sendError(ex, 403, result);
+        else send(ex, 200, JSON, OK);
+    }
+
+    private static boolean isGet(HttpExchange ex) throws IOException {
+        if ("GET".equals(ex.getRequestMethod())) return true;
+        if ("HEAD".equals(ex.getRequestMethod())) ex.sendResponseHeaders(200, -1);
+        else sendError(ex, 405, "Method not allowed.");
+        ex.close();
+        return false;
+    }
+
+    /** Other websites can't add this header, so they can't act for someone who is logged in here. */
+    private static boolean isOwnPost(HttpExchange ex) throws IOException {
+        if ("POST".equals(ex.getRequestMethod()) && ex.getRequestHeaders().containsKey("X-QuietRestart")) return true;
+        sendError(ex, 405, "Method not allowed.");
+        return false;
+    }
+
+    private static String body(HttpExchange ex) throws IOException {
+        return new String(ex.getRequestBody().readNBytes(MAX_BODY), StandardCharsets.UTF_8);
+    }
+
+    /** Behind a proxy that adds a certificate. */
+    private static boolean isHttps(HttpExchange ex) {
+        return "https".equalsIgnoreCase(ex.getRequestHeaders().getFirst("X-Forwarded-Proto"));
+    }
+
+    private static String key(HttpExchange ex) {
+        for (String header : ex.getRequestHeaders().getOrDefault("Cookie", java.util.List.of())) {
+            for (String cookie : header.split(";")) {
+                String c = cookie.strip();
+                if (c.startsWith(COOKIE + "=")) return c.substring(COOKIE.length() + 1);
+            }
+        }
+        return null;
+    }
+
+    private static void setKey(HttpExchange ex, String key, int seconds) {
+        ex.getResponseHeaders().add("Set-Cookie", COOKIE + "=" + key + "; Path=/; Max-Age=" + seconds
+                + "; HttpOnly; SameSite=Strict" + (isHttps(ex) ? "; Secure" : ""));
     }
 
     /** Runs work on the server thread and waits (briefly) for the result. */
@@ -203,10 +338,24 @@ public final class WebConsole {
         }
     }
 
+    private static void sendError(HttpExchange ex, int status, String message) throws IOException {
+        JsonObject o = new JsonObject();
+        o.addProperty("error", message);
+        send(ex, status, JSON, o.toString());
+    }
+
+    private static void sendImage(HttpExchange ex, byte[] png) throws IOException {
+        send(ex, 200, "image/png", "public, max-age=3600", png);
+    }
+
     private static void send(HttpExchange ex, int status, String contentType, String body) throws IOException {
-        byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
-        ex.getResponseHeaders().set("Content-Type", contentType);
-        ex.getResponseHeaders().set("Cache-Control", "no-store");
+        send(ex, status, contentType, "no-store", body.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static void send(HttpExchange ex, int status, String type, String cache, byte[] bytes) throws IOException {
+        ex.getResponseHeaders().set("Content-Type", type);
+        ex.getResponseHeaders().set("Cache-Control", cache);
+        ex.getResponseHeaders().set("X-Content-Type-Options", "nosniff");
         ex.sendResponseHeaders(status, bytes.length);
         try (OutputStream out = ex.getResponseBody()) {
             out.write(bytes);

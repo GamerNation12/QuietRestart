@@ -2,6 +2,19 @@
 
 The section for each version becomes the description of its GitHub release.
 
+## 1.5.14
+
+### ✨ New
+- **Chat on the web page:** anyone who opens the page can read the game's chat, and players who log in can answer from there. Messages from the page show up in the game with **[Web]** in front. Private messages stay private. Operators can turn it off in `/qr settings` > **Web**.
+- **Log in with your player:** type `/qr login` in the game to get a code that works once. No passwords. `/qr logout` logs you out everywhere.
+- **Player heads:** the web page shows who is online and who voted with their heads.
+- **Link previews:** posting the page's link on Discord or another app shows the server's name, how many players are online and a picture.
+- **Your own address:** operators can set a nicer address for the page with `/qr address`. The game then gives players a link to click.
+
+### 🔧 Improved
+- **Safer restarts from the web:** the shared admin token is gone. Operators log in as themselves, and the game shows who scheduled or cancelled a restart. If you used the token, it no longer does anything.
+- **Votes from the web:** they are now your own vote, and you have to be in the game. The page can no longer add an extra vote.
+
 ## 1.5.13
 
 ### ✨ New
