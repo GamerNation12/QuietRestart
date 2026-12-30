@@ -45,4 +45,15 @@ jobs:
         if: steps.version.outputs.new
         run: |
           v="${{ steps.version.outputs.version }}"
-          gh release create "v$v" "build/libs/quietrestart-$v.jar" --target "$GITHUB_SHA" --title "QuietRestart $v" --generate-notes
+          mc=$(sed -n 's/^minecraft_version=//p' gradle.properties | tr -d '[:space:]')
+          # Forge reads this to mark the mod as outdated in its mod list.
+          printf '{"homepage":"https://github.com/%s/releases/latest","promos":{"%s-recommended":"%s","%s-latest":"%s"}}\n' \
+            "$GITHUB_REPOSITORY" "$mc" "$v" "$mc" "$v" > update.json
+          # The release description is this version's section of CHANGELOG.md.
+          awk -v v="$v" '/^## /{ found = ($2 == v); next } found' CHANGELOG.md | tr -d '\r' > notes.md
+          if ! grep -q '[^[:space:]]' notes.md; then
+            echo "::warning::CHANGELOG.md has no section for $v"
+            echo "QuietRestart $v" > notes.md
+          fi
+          printf '\n---\n**Install:** put `quietrestart-%s.jar` in the `mods` folder on the server and every player'"'"'s PC (Minecraft %s, Forge). Version 1.5.0 and later update themselves.\n' "$v" "$mc" >> notes.md
+          gh release create "v$v" "build/libs/quietrestart-$v.jar" update.json --target "$GITHUB_SHA" --title "QuietRestart $v" --notes-file notes.md

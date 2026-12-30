@@ -49,6 +49,7 @@ public final class Updater {
     private static final String REPO = "GamerNation12/QuietRestart";
     private static final String LATEST = "https://api.github.com/repos/" + REPO + "/releases/latest";
     private static final String DOWNLOADS = "https://github.com/" + REPO + "/releases/download/";
+    public static final String RELEASE_PAGE = "https://github.com/" + REPO + "/releases/latest";
     private static final int CHECK_EVERY_HOURS = 6;
     private static final long MAX_BYTES = 20_000_000L;
 
@@ -63,9 +64,9 @@ public final class Updater {
 
     private static volatile String readyVersion = null;
 
-    enum Outcome { UP_TO_DATE, INSTALLED, FAILED }
+    public enum Outcome { UP_TO_DATE, INSTALLED, FAILED }
 
-    record Result(Outcome outcome, String version, String detail) {}
+    public record Result(Outcome outcome, String version, String detail) {}
 
     private Updater() {}
 
@@ -82,11 +83,12 @@ public final class Updater {
         return readyVersion;
     }
 
-    static CompletableFuture<Result> check() {
+    /** Checks right away, even when automatic updates are off. */
+    public static CompletableFuture<Result> check() {
         return CompletableFuture.supplyAsync(Updater::checkNow, THREAD);
     }
 
-    static String currentVersion() {
+    public static String currentVersion() {
         return ModList.get().getModContainerById(QuietRestart.MOD_ID)
                 .map(c -> c.getModInfo().getVersion().toString()).orElse("0");
     }

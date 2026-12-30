@@ -106,7 +106,7 @@ You need Java 17.
 gradlew.bat build
 ```
 
-The jar appears in `build/libs`. Pushing a new `mod_version` to `main` publishes a release.
+The jar appears in `build/libs`. To publish a release, raise `mod_version` in `gradle.properties`, describe the changes in [CHANGELOG.md](CHANGELOG.md), and push to `main`.
 
 </details>
 

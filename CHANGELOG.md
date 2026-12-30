@@ -1,0 +1,51 @@
+# Changelog
+
+The section for each version becomes the description of its GitHub release.
+
+## 1.5.2
+
+### ✨ New
+- **Mods menu page:** select QuietRestart in the Mods list and press **Config** to check for updates and change your settings.
+- **Update pop-up:** when a new version has downloaded, a pop-up asks you to restart Minecraft before you play.
+- Forge's Mods list now shows an icon when QuietRestart is out of date.
+
+### 🔧 Improved
+- You can check for updates yourself, even with automatic updates turned off.
+- If an update doesn't load after a restart, the pop-up tells you and lets you keep playing.
+- Every release now has a description like this one.
+
+## 1.5.1
+
+### ✨ New
+- The title screen shows a button when an update is ready.
+
+### 🔧 Improved
+- The small update message now only appears while you're in a world.
+
+## 1.5.0
+
+The first public release, with everything added since 1.1.0.
+
+### ✨ New
+- **New look:** a redesigned restart screen, vote bar and web console, with four themes.
+- **`/fm`:** posts the song you're listening to in chat, with its cover and links. Powered by [DJ Scratch](https://dj-scratch.is-a-fullstack.dev).
+- **Automatic updates:** new versions download from GitHub and start with the next restart.
+- **Server list countdown:** the server list says "Restarting in 42s" before a restart.
+- **Operator tools:** schedule a restart with your own message, or pause voting.
+- Background music, sounds, confetti and other animations, with buttons to turn the music and sounds off.
+- Press **K** to open the restart screen.
+- Players can take back their vote.
+- The voting and empty-server rules can be changed in `config/quietrestart-common.toml`.
+
+### 🔧 Improved
+- The restart screen fits every GUI scale.
+- The vote bar is smaller and stays below boss bars.
+- The web console works on phones.
+
+### 🐛 Fixed
+- An empty server no longer restarts over and over when nobody has joined.
+- An empty-server countdown stops when someone joins.
+- Someone on the web console can no longer restart the server alone. A player in the game has to start the vote.
+- The first countdown message no longer appears twice.
+- The vote bar no longer stays on screen after you leave a server.
+- The missing logo is back.

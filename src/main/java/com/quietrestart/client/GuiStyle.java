@@ -31,6 +31,8 @@ final class GuiStyle {
     static Theme theme = Theme.SPOTIFY;
     static boolean sounds = true;
     static boolean music = true;
+    /** The last version this player restarted for. */
+    static String restartedFor = "";
     private static boolean loaded = false;
 
     private GuiStyle() {}
@@ -45,6 +47,7 @@ final class GuiStyle {
             try (var in = Files.newInputStream(p)) {
                 props.load(in);
             }
+            restartedFor = props.getProperty("restartedFor", "");
             music = !"false".equals(props.getProperty("music"));
             sounds = !"false".equals(props.getProperty("sounds"));
             theme = Theme.valueOf(props.getProperty("theme", "SPOTIFY").trim().toUpperCase(Locale.ROOT));
@@ -55,6 +58,11 @@ final class GuiStyle {
 
     static void setTheme(Theme chosen) {
         theme = chosen;
+        save();
+    }
+
+    static void setRestartedFor(String version) {
+        restartedFor = version;
         save();
     }
 
@@ -74,6 +82,7 @@ final class GuiStyle {
             Files.createDirectories(p.getParent());
             Properties props = new Properties();
             props.setProperty("theme", theme.name());
+            props.setProperty("restartedFor", restartedFor);
             props.setProperty("music", Boolean.toString(music));
             props.setProperty("sounds", Boolean.toString(sounds));
             try (var out = Files.newOutputStream(p)) {

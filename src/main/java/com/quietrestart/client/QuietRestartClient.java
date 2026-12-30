@@ -6,15 +6,16 @@ import com.quietrestart.Updater;
 import com.quietrestart.network.S2CStatusPacket;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.components.toasts.SystemToast;
 import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.client.ConfigScreenHandler;
 import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
 import net.minecraftforge.client.event.CustomizeGuiOverlayEvent;
 import net.minecraftforge.client.event.RegisterGuiOverlaysEvent;
@@ -24,7 +25,9 @@ import net.minecraftforge.client.event.sound.PlaySoundEvent;
 import net.minecraftforge.client.gui.overlay.VanillaGuiOverlay;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.ModLoadingContext;
 import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
 import org.lwjgl.glfw.GLFW;
 
 @Mod.EventBusSubscriber(modid = QuietRestart.MOD_ID, bus = Mod.EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)
@@ -41,6 +44,13 @@ public final class QuietRestartClient {
     public static void onRegisterGuiOverlays(RegisterGuiOverlaysEvent event) {
         GuiStyle.ensureLoaded();
         event.registerAbove(VanillaGuiOverlay.BOSS_EVENT_PROGRESS.id(), "restart_hud", RestartHudOverlay.HUD);
+    }
+
+    /** Turns on the Config button for this mod in Forge's mod list. */
+    @SubscribeEvent
+    public static void onClientSetup(FMLClientSetupEvent event) {
+        ModLoadingContext.get().registerExtensionPoint(ConfigScreenHandler.ConfigScreenFactory.class,
+                () -> new ConfigScreenHandler.ConfigScreenFactory((mc, parent) -> new ModMenuScreen(parent)));
     }
 
     @SubscribeEvent
@@ -84,6 +94,7 @@ public final class QuietRestartClient {
     @Mod.EventBusSubscriber(modid = QuietRestart.MOD_ID, value = Dist.CLIENT)
     static final class GameEvents {
         private static boolean updateShown = false;
+        private static boolean popupShown = false;
         private static FlatButton updateButton = null;
 
         private GameEvents() {}
@@ -93,7 +104,15 @@ public final class QuietRestartClient {
             if (event.phase != TickEvent.Phase.END) return;
             Minecraft mc = Minecraft.getInstance();
             if (updateButton != null) updateButton.visible = Updater.readyVersion() != null;
-            // The title screen has a button for this instead.
+            // Never over a game in progress: there, a toast says it and the pop-up waits until they leave.
+            if (Updater.readyVersion() != null && mc.getOverlay() == null
+                    && (mc.screen instanceof TitleScreen || mc.screen instanceof JoinMultiplayerScreen)) {
+                boolean required = UpdatePopup.isRequired();
+                if (required || !popupShown) {
+                    popupShown = true;
+                    mc.setScreen(new UpdatePopup(mc.screen, required));
+                }
+            }
             if (!updateShown && Updater.readyVersion() != null && mc.level != null) {
                 updateShown = true;
                 SystemToast.add(mc.getToasts(), SystemToast.SystemToastIds.PERIODIC_NOTIFICATION,
@@ -110,10 +129,8 @@ public final class QuietRestartClient {
         public static void onScreenInit(ScreenEvent.Init.Post event) {
             updateButton = null;
             if (!(event.getScreen() instanceof TitleScreen)) return;
-            updateButton = new FlatButton(4, 4, 138, 20, "Update ready: quit now",
-                    FlatButton.Style.PRIMARY, b -> Minecraft.getInstance().stop());
-            updateButton.setTooltip(Tooltip.create(Component.literal(
-                    "Closes Minecraft. The new QuietRestart starts when you open it again.")));
+            updateButton = new FlatButton(4, 4, 84, 20, "Update ready",
+                    FlatButton.Style.PRIMARY, b -> Minecraft.getInstance().setScreen(new UpdatePopup(event.getScreen(), false)));
             updateButton.visible = Updater.readyVersion() != null;
             event.addListener(updateButton);
         }
