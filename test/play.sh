@@ -33,9 +33,9 @@ start_client() { # source folder
   printf 'onboardAccessibility:false\nskipMultiplayerWarning:true\njoinedFirstServer:true\nguiScale:2\ntutorialStep:none\npauseOnLostFocus:false\nrenderDistance:2\nmaxFps:30\nsoundCategory_master:0.0\nnarrator:0\n' > run/options.txt
   grep -q quickPlay build.gradle || sed -i "s/^        client {/        client {\n            args '--quickPlayMultiplayer', 'localhost:25565', '--width', '854', '--height', '480'/" build.gradle
   clog=$work/client-$((++m)).log
-  java -cp gradle/wrapper/gradle-wrapper.jar org.gradle.wrapper.GradleWrapperMain runClient --console=plain >"$clog" 2>&1 &
+  java -cp gradle/wrapper/gradle-wrapper.jar org.gradle.wrapper.GradleWrapperMain --no-configure-on-demand runClient --console=plain >"$clog" 2>&1 & gpid=$!
   joins=$(grep -c 'joined the game' "$log")
-  for _ in $(seq 400); do [ "$(grep -c 'joined the game' "$log")" -gt "$joins" ] && break; sleep 1; done
+  for _ in $(seq 400); do [ "$(grep -c 'joined the game' "$log")" -gt "$joins" ] && break; kill -0 $gpid 2>/dev/null || break; sleep 1; done
   if [ "$(grep -c 'joined the game' "$log")" -gt "$joins" ]; then ok "client $m joins"; else bad "client $m joins"; shot nojoin; grep -v DEBUG "$clog" | tail -60; tail -20 "$log"; exit 1; fi
   sleep 12; echo 'op Dev' >&3; sleep 2
   win=$(xdotool search --name 'Minecraft' | tail -1); xdotool windowfocus $win; sleep 1; cd "$work/server"
