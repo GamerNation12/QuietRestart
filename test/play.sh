@@ -78,7 +78,7 @@ check "removed token refused" "$(code -XPOST -H 'X-Admin-Token: TestToken123' "$
 click 211 39; click 284 111; shot 10-server-tab-edit; save
 check "server tab still saves" "$(grep -c 'enabled = false' config/quietrestart-common.toml)" 1
 xdotool key Escape; sleep 1; shot 11-back-in-game
-grep -E 'Exception|Error' "$clog" "$log" | grep -iE 'quietrestart' && bad "errors in the logs" || ok "no QuietRestart errors in the logs"
+grep -hE 'Exception|Error|at com.quietrestart' "$clog" "$log" | grep -iE 'com.quietrestart|\[QuietRestart' && bad "errors in the logs" || ok "no QuietRestart errors in the logs"
 stop_client
 stop_server
 
