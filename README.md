@@ -13,7 +13,7 @@
 
 ### [Download the latest version](https://github.com/GamerNation12/QuietRestart/releases/latest)
 
-<a href="https://github.com/GamerNation12/QuietRestart/blob/main/preview/quietrestart-video.mp4"><img src="preview/quietrestart-video.png" width="860" alt="Watch the video: two players vote for a restart, use the web page, share a song and change the settings"></a>
+<a href="https://cdn.jsdelivr.net/gh/GamerNation12/QuietRestart@7cfdc5f/preview/quietrestart-video.mp4"><img src="preview/quietrestart-video.png" width="860" alt="Watch the video: two players vote for a restart, use the web page, share a song and change the settings"></a>
 
 </div>
 
