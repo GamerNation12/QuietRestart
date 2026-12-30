@@ -2,6 +2,11 @@
 
 The section for each version becomes the description of its GitHub release.
 
+## 1.5.10
+
+### 🐛 Fixed
+- **Sign-in failing after an update:** with Modrinth App's sandbox on, the update button reopened Minecraft without a working login ("Account authentication failed"). Now it closes the game and asks you to press Play in Modrinth. Other launchers still reopen the game by themselves.
+
 ## 1.5.9
 
 ### ✨ New

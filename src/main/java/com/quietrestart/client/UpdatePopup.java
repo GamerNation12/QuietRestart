@@ -77,7 +77,8 @@ public final class UpdatePopup extends Screen {
                 : required ? "Update required" : "Update ready", left, py + 45,
                 failedBefore ? GuiStyle.DANGER : theme.accent, false);
         g.drawString(font, Relauncher.canReopen()
-                ? "Minecraft closes and opens again." : "Then open it again from your launcher.", left, py + 112, GuiStyle.SUBTEXT, false);
+                ? "Minecraft closes and opens again." : Relauncher.isModrinth() ? "Then press Play in Modrinth."
+                : "Then open it again from your launcher.", left, py + 112, GuiStyle.SUBTEXT, false);
         super.render(g, mouseX, mouseY, partialTick);
         g.pose().popPose();
     }

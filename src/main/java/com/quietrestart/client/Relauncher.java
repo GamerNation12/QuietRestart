@@ -24,6 +24,9 @@ import java.util.Locale;
  * Prism and MultiMC are asked to launch the instance. Otherwise the game is started with the Java,
  * flags and arguments it is running with now. Those include the player's login token, so the
  * command must never be logged or written to disk.
+ *
+ * Modrinth's sandbox can't be reopened from inside: it signs in through a service that ends with the
+ * game, and it keeps mods from starting other programs. There the player has to press Play.
  */
 final class Relauncher {
     private static final Logger LOGGER = LogUtils.getLogger();
@@ -33,6 +36,20 @@ final class Relauncher {
     private static boolean prepared = false;
 
     private Relauncher() {}
+
+    static boolean isModrinth() {
+        return "theseus".equals(System.getProperty("minecraft.launcher.brand"));
+    }
+
+    /** Whether the player is signed in through something on this PC that only serves this one game. */
+    private static boolean signInEndsWithGame() {
+        if (System.getProperty("modrinth.sandboxagent.port") != null) return true;
+        for (String service : new String[]{"auth", "account", "session", "services"}) {
+            String host = System.getProperty("minecraft.api." + service + ".host", "");
+            if (host.matches("https?://(127\\.|localhost|\\[::1]).*")) return true;
+        }
+        return false;
+    }
 
     /** False when this launcher's way of starting the game isn't known. Then it can only be closed. */
     static boolean canReopen() {
@@ -62,6 +79,7 @@ final class Relauncher {
     }
 
     private static ProcessBuilder prepare() throws Exception {
+        if (signInEndsWithGame()) return null;
         String java = ProcessHandle.current().info().command()
                 .orElse(Path.of(System.getProperty("java.home"), "bin", "java").toString());
 
