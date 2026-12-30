@@ -60,7 +60,13 @@ final class ConsoleRelay {
         synchronized (LOCK) {
             relaying = true;
         }
-        Runtime.getRuntime().addShutdownHook(new Thread(new Runner(next, again, closeLogs), "QuietRestart relay"));
+        Runnable freeMemory;
+        try {
+            freeMemory = new MemoryTrim();
+        } catch (LinkageError e) {
+            freeMemory = System::gc; // no JNA here
+        }
+        Runtime.getRuntime().addShutdownHook(new Thread(new Runner(next, again, closeLogs, freeMemory), "QuietRestart relay"));
     }
 
     private record Pump(InputStream real, Feed feed, Runnable onPanelGone) implements Runnable {
@@ -106,7 +112,7 @@ final class ConsoleRelay {
         }
     }
 
-    private record Runner(ProcessBuilder next, Path again, Runnable closeLogs) implements Runnable {
+    private record Runner(ProcessBuilder next, Path again, Runnable closeLogs, Runnable freeMemory) implements Runnable {
         @Override
         public void run() {
             int failed = 0;
@@ -117,7 +123,6 @@ final class ConsoleRelay {
                 } catch (RuntimeException | LinkageError e) {
                     OUT.println("[QuietRestart] Could not close the old log: " + e);
                 }
-                System.gc(); // hands most of the old server's memory back
                 while (failed < MAX_FAILED_STARTS) {
                     Process p;
                     synchronized (LOCK) {
@@ -127,6 +132,7 @@ final class ConsoleRelay {
                         p = next.start();
                         child = p.getOutputStream();
                     }
+                    freeMemory.run();
                     int exit = p.waitFor();
                     synchronized (LOCK) {
                         child = null;

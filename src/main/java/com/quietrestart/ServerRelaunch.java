@@ -9,13 +9,16 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-/** Runs this server again once it has stopped: through {@link ConsoleRelay} under a panel, otherwise with a script. */
+/**
+ * Runs this server again once it has stopped: through {@link ConsoleRelay} under a Windows panel and
+ * {@link InPlaceRestart} on Linux. A script does it in a Windows terminal and where those can't.
+ */
 final class ServerRelaunch {
     private static final String NAME = "quietrestart-relaunch";
 
     private ServerRelaunch() {}
 
-    /** Under a panel on Windows. Elsewhere, and in a normal terminal, the script does the job. */
+    /** Under a panel on Windows. */
     static boolean wantsRelay() {
         return isWindows() && System.console() == null;
     }
@@ -52,7 +55,17 @@ final class ServerRelaunch {
                 : new ProcessBuilder("/bin/sh", script.getFileName().toString());
         builder.directory(dir.toFile()) // the scripts never need to spell out the folder
                 .redirectOutput(ProcessBuilder.Redirect.DISCARD)
-                .redirectError(ProcessBuilder.Redirect.DISCARD).start();
+                .redirectError(ProcessBuilder.Redirect.DISCARD);
+        if (InPlaceRestart.isSupported()) {
+            try {
+                new InPlaceRestart(dir.toFile(), closeLogs, builder, java, "@" + NAME + ".args").atExit();
+                exitAfter(serverThread);
+                return;
+            } catch (RuntimeException | LinkageError e) {
+                System.err.println("[QuietRestart] Restarting with a script instead: " + e);
+            }
+        }
+        builder.start();
     }
 
     /** Some mods leave threads behind that would keep a stopped server's process open forever. */
@@ -80,7 +93,10 @@ final class ServerRelaunch {
         if (relay) out.add(childFlag + "true");
         for (String flag : ManagementFactory.getRuntimeMXBean().getInputArguments()) {
             if (!flag.startsWith("-Djava.class.path=") && !flag.startsWith("-agentlib:jdwp")
-                    && !flag.startsWith(childFlag)) out.add(flag);
+                    && !flag.startsWith(childFlag)) {
+                out.remove(flag); // JAVA_TOOL_OPTIONS adds its flags again on every start
+                out.add(flag);
+            }
         }
         String main = System.getProperty("sun.java.command", "").strip();
         if (main.isEmpty()) throw new IllegalStateException("this Java doesn't say how it was started");

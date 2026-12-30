@@ -41,6 +41,14 @@ jobs:
         if: steps.version.outputs.new
         run: java -cp gradle/wrapper/gradle-wrapper.jar org.gradle.wrapper.GradleWrapperMain clean build --console=plain
 
+      # Nothing is published if automatic restarts would break on Linux hosts.
+      - name: Test restarting in a container
+        if: steps.version.outputs.new
+        timeout-minutes: 8
+        run: |
+          jna=$(find ~/.gradle -name 'jna-5*.jar' ! -name '*sources*' | head -1)
+          bash test/restart/run.sh "$PWD/build/libs/quietrestart-${{ steps.version.outputs.version }}.jar" "$jna"
+
       - name: Publish
         if: steps.version.outputs.new
         run: |

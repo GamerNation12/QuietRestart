@@ -2,6 +2,14 @@
 
 The section for each version becomes the description of its GitHub release.
 
+## 1.5.8
+
+### ✨ New
+- **Linux servers and game hosts:** after an automatic restart, the server keeps the same process and console. Hosting panels should keep showing it as online, and it can restart inside a container. Before, it could stay off.
+
+### 🔧 Improved
+- **Less memory after a restart:** under MCSS and other Windows panels, the old server gives its memory back instead of holding on to about 1 GB.
+
 ## 1.5.7
 
 ### 🐛 Fixed
