@@ -42,7 +42,7 @@ public final class WebConsole {
      */
     public static synchronized boolean refresh(MinecraftServer server) {
         if (!available(server)) return true;
-        if (!QuietRestartConfig.WEB_ENABLED.get()) {
+        if (!ConfigEdits.get(QuietRestartConfig.WEB_ENABLED)) {
             if (WebConsole.server != null) System.out.println("[QuietRestart] Web console turned off");
             stop();
             return true;
@@ -101,7 +101,7 @@ public final class WebConsole {
 
     /** The port from the config, or else from outside it as before 1.5.11. */
     static int port() {
-        int set = QuietRestartConfig.WEB_PORT.get();
+        int set = ConfigEdits.get(QuietRestartConfig.WEB_PORT);
         if (set > 0) return set;
         String prop = System.getProperty("quietrestart.webPort");
         if (prop == null || prop.isBlank()) prop = System.getenv("QUIETRESTART_WEB_PORT");
@@ -117,7 +117,7 @@ public final class WebConsole {
 
     /** What players may know about the token. The token itself never leaves the server. */
     static int tokenState() {
-        if (!QuietRestartConfig.WEB_TOKEN.get().isBlank()) return TOKEN_SET;
+        if (!ConfigEdits.get(QuietRestartConfig.WEB_TOKEN).isBlank()) return TOKEN_SET;
         String outside = System.getenv("QUIETRESTART_ADMIN_TOKEN");
         return outside == null || outside.isBlank() ? NO_TOKEN : TOKEN_FROM_OUTSIDE;
     }
@@ -176,7 +176,7 @@ public final class WebConsole {
     }
 
     private static boolean checkAdmin(HttpExchange ex) {
-        String expected = QuietRestartConfig.WEB_TOKEN.get();
+        String expected = ConfigEdits.get(QuietRestartConfig.WEB_TOKEN);
         if (expected.isBlank()) expected = System.getenv("QUIETRESTART_ADMIN_TOKEN");
         if (expected == null || expected.isBlank()) return false;
         String given = ex.getRequestHeaders().getFirst("X-Admin-Token");

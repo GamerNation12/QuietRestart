@@ -217,13 +217,13 @@ public final class RestartManager {
             return;
         }
         boolean web = WebConsole.available(server);
-        boolean oldEnabled = QuietRestartConfig.WEB_ENABLED.get();
-        int oldPort = QuietRestartConfig.WEB_PORT.get(), badPort = 0;
+        boolean oldEnabled = ConfigEdits.get(QuietRestartConfig.WEB_ENABLED);
+        int oldPort = ConfigEdits.get(QuietRestartConfig.WEB_PORT), badPort = 0;
         Map<ServerSetting, Integer> changed = ServerSetting.apply(changes, web);
         if (changed.keySet().stream().anyMatch(ServerSetting::isWeb) && !WebConsole.refresh(server)) {
             badPort = WebConsole.port();
-            QuietRestartConfig.WEB_ENABLED.set(oldEnabled);
-            QuietRestartConfig.WEB_PORT.set(oldPort);
+            ConfigEdits.set(QuietRestartConfig.WEB_ENABLED, oldEnabled);
+            ConfigEdits.set(QuietRestartConfig.WEB_PORT, oldPort);
             QuietRestartConfig.SPEC.save();
             changed.keySet().removeIf(ServerSetting::isWeb);
         }
@@ -250,8 +250,8 @@ public final class RestartManager {
     public static void changeWebToken(ServerPlayer player, String token) {
         if (player == null || !player.hasPermissions(2) || !WebConsole.available(player.getServer())) return;
         if (!token.isEmpty() && !C2SWebTokenPacket.isValid(token)) return;
-        if (token.equals(QuietRestartConfig.WEB_TOKEN.get())) return;
-        QuietRestartConfig.WEB_TOKEN.set(token);
+        if (token.equals(ConfigEdits.get(QuietRestartConfig.WEB_TOKEN))) return;
+        ConfigEdits.set(QuietRestartConfig.WEB_TOKEN, token);
         QuietRestartConfig.SPEC.save();
         player.createCommandSourceStack().sendSuccess(() -> Component.literal(
                 "[QuietRestart] Web console admin token " + (token.isEmpty() ? "removed." : "changed.")), true);
