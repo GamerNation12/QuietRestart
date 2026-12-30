@@ -104,6 +104,7 @@ public final class Updater {
     }
 
     private static Result checkNow() {
+        LOGGER.info("[QuietRestart] Checking GitHub for updates (this is version {})", currentVersion());
         Result r = update(LATEST, DOWNLOADS, FMLPaths.MODSDIR.get(), currentVersion());
         switch (r.outcome) {
             case INSTALLED -> {
@@ -115,10 +116,10 @@ public final class Updater {
                     }, "QuietRestart cleanup"));
                 }
                 readyVersion = r.version;
-                LOGGER.info("QuietRestart {} is installed and starts with the next restart", r.version);
+                LOGGER.info("[QuietRestart] Version {} is downloaded. It starts with the next restart.", r.version);
             }
-            case FAILED -> LOGGER.warn("QuietRestart update check failed: {}", r.detail);
-            case UP_TO_DATE -> LOGGER.debug("QuietRestart is up to date");
+            case FAILED -> LOGGER.warn("[QuietRestart] Update check failed: {}", r.detail);
+            case UP_TO_DATE -> LOGGER.info("[QuietRestart] This is the newest version.");
         }
         return r;
     }
@@ -166,6 +167,7 @@ public final class Updater {
             return failed("GitHub gave no checksum");
         }
 
+        LOGGER.info("[QuietRestart] Downloading version {}...", version);
         Path part = target.resolveSibling(target.getFileName() + ".part"); // Forge only loads *.jar
         try {
             HttpResponse<InputStream> res = HTTP.send(request(url, 120).build(), HttpResponse.BodyHandlers.ofInputStream());
@@ -194,7 +196,7 @@ public final class Updater {
                 if (version == null || !isNewer(current, version)) continue;
                 try {
                     Files.delete(jar);
-                    LOGGER.info("Removed old {}", jar.getFileName());
+                    LOGGER.info("[QuietRestart] Deleted the old {}", jar.getFileName());
                 } catch (IOException e) {
                     // Harmless: Forge keeps picking the newest. Windows lets go of it once the game closes.
                     jar.toFile().deleteOnExit();

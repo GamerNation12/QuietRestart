@@ -2,6 +2,18 @@
 
 The section for each version becomes the description of its GitHub release.
 
+## 1.5.5
+
+### ✨ New
+- The vote bar shows the head of everyone who has voted, and how many votes are still needed.
+- Servers with `online-mode=false` now show players' real skins. Turn this off with `realSkins` in the config.
+
+### 🔧 Improved
+- The server console says when it checks for, downloads and installs an update.
+
+### 🐛 Fixed
+- Windows servers now start again after an automatic restart. Before, they only shut down.
+
 ## 1.5.4
 
 ### ✨ New

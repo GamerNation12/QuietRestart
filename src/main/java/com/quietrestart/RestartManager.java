@@ -449,133 +449,17 @@ public final class RestartManager {
         boolean auto = !"false".equalsIgnoreCase(System.getProperty("quietrestart.autoRestart", "true"));
         if (auto && server.isDedicatedServer()) {
             try {
-                boolean windows = System.getProperty("os.name", "").toLowerCase().contains("win");
-                String cmdLine = ownCommandLine(windows);
-                if (cmdLine != null) {
-                    java.nio.file.Path gameDir = net.minecraftforge.fml.loading.FMLPaths.GAMEDIR.get();
-                    java.nio.file.Path scriptPath = gameDir.resolve(windows
-                            ? "quietrestart-relaunch.bat" : "quietrestart-relaunch.sh");
-                    String script = relaunchScript(cmdLine, gameDir.toString(), windows);
-                    java.nio.file.Files.writeString(scriptPath, script);
-                    ProcessBuilder pb = windows
-                            ? new ProcessBuilder("cmd.exe", "/c", scriptPath.toString())
-                            : new ProcessBuilder("/bin/sh", scriptPath.toString());
-                    pb.redirectOutput(ProcessBuilder.Redirect.DISCARD);
-                    pb.redirectError(ProcessBuilder.Redirect.DISCARD);
-                    pb.start();
-                    for (ServerPlayer p : new ArrayList<>(server.getPlayerList().getPlayers())) {
-                        p.connection.disconnect(Component.literal(
-                                "The server is restarting. Try joining again in about a minute."));
-                    }
-                    System.out.println("[QuietRestart] Restarting server via relaunch script: " + scriptPath);
-                    server.halt(false);
-                    return;
+                java.nio.file.Path script = ServerRelaunch.start(net.minecraftforge.fml.loading.FMLPaths.GAMEDIR.get());
+                for (ServerPlayer p : new ArrayList<>(server.getPlayerList().getPlayers())) {
+                    p.connection.disconnect(Component.literal(
+                            "The server is restarting. Try joining again in about a minute."));
                 }
-                System.err.println("[QuietRestart] Could not read own command line; stopping instead of restarting.");
+                System.out.println("[QuietRestart] Restarting server via relaunch script: " + script);
             } catch (Exception e) {
                 System.err.println("[QuietRestart] Auto-restart relaunch failed (" + e + "); stopping instead.");
             }
         }
         server.halt(false);
-    }
-
-    /**
-     * This process's own command line, quoted for a shell. Prefers
-     * ProcessHandle (structured args); falls back to sun.java.command.
-     */
-    private static String ownCommandLine(boolean windows) {
-        ProcessHandle.Info info = ProcessHandle.current().info();
-        String exe = info.command().orElse(null);
-        String[] args = info.arguments().orElse(null);
-        if ((args == null || args.length == 0)) {
-            String sun = System.getProperty("sun.java.command", "");
-            java.util.List<String> tokens = tokenizeCommand(sun);
-            if (!tokens.isEmpty()) {
-                if (exe == null) exe = tokens.remove(0);
-                args = tokens.toArray(new String[0]);
-            }
-        }
-        if (exe == null) {
-            String javaHome = System.getProperty("java.home", "");
-            exe = javaHome + java.io.File.separator + "bin" + java.io.File.separator + (windows ? "java.exe" : "java");
-        }
-        if (args == null) return null;
-        StringBuilder cmd = new StringBuilder(quoteArg(exe, windows));
-        for (String a : args) {
-            cmd.append(' ').append(quoteArg(a, windows));
-        }
-        return cmd.toString();
-    }
-
-    /** Split a command string on spaces, respecting double quotes. */
-    private static java.util.List<String> tokenizeCommand(String s) {
-        java.util.List<String> out = new ArrayList<>();
-        StringBuilder cur = new StringBuilder();
-        boolean inQuotes = false;
-        boolean has = false;
-        for (int i = 0; i < s.length(); i++) {
-            char c = s.charAt(i);
-            if (c == '"') {
-                inQuotes = !inQuotes;
-                has = true;
-            } else if (!inQuotes && Character.isWhitespace(c)) {
-                if (has) {
-                    out.add(cur.toString());
-                    cur.setLength(0);
-                    has = false;
-                }
-            } else {
-                cur.append(c);
-                has = true;
-            }
-        }
-        if (has) out.add(cur.toString());
-        return out;
-    }
-
-    /**
-     * Waits for this process to release the port/world lock, then runs the
-     * server command, retrying a few times if it dies immediately (e.g. port
-     * still bound). A graceful stop (exit 0) ends the loop without relaunching.
-     * Windows note: `timeout` fails without a console, so `ping` is the wait.
-     */
-    private static String relaunchScript(String cmdLine, String gameDir, boolean windows) {
-        if (windows) {
-            return "@echo off\r\n"
-                    + "cd /d \"" + gameDir + "\"\r\n"
-                    + "ping -n 13 127.0.0.1 >nul\r\n"
-                    + "set tries=0\r\n"
-                    + ":run\r\n"
-                    + cmdLine + "\r\n"
-                    + "if %ERRORLEVEL%==0 exit /b 0\r\n"
-                    + "set /a tries+=1\r\n"
-                    + "if %tries% GEQ 12 exit /b 1\r\n"
-                    + "ping -n 6 127.0.0.1 >nul\r\n"
-                    + "goto run\r\n";
-        }
-        return "#!/bin/sh\n"
-                + "cd '" + gameDir.replace("'", "'\\''") + "'\n"
-                + "sleep 12\n"
-                + "tries=0\n"
-                + "while [ $tries -lt 12 ]; do\n"
-                + "  " + cmdLine + "\n"
-                + "  rc=$?\n"
-                + "  [ $rc -eq 0 ] && exit 0\n"
-                + "  tries=$((tries+1))\n"
-                + "  sleep 5\n"
-                + "done\n"
-                + "exit 1\n";
-    }
-
-    private static String quoteArg(String arg, boolean windows) {
-        if (arg.isEmpty()) return windows ? "\"\"" : "''";
-        if (windows) {
-            boolean needs = arg.chars().anyMatch(c -> c == ' ' || c == '\t' || c == '"' || c == '&'
-                    || c == '|' || c == '<' || c == '>' || c == '^' || c == '%');
-            return needs ? "\"" + arg.replace("\"", "\\\"") + "\"" : arg;
-        }
-        boolean needs = arg.chars().anyMatch(c -> !(Character.isLetterOrDigit(c) || "_@%+=:,./-".indexOf(c) >= 0));
-        return needs ? "'" + arg.replace("'", "'\\''") + "'" : arg;
     }
 
     private static void clearVoteState() {
