@@ -64,6 +64,18 @@ public final class ModNetwork {
                 .add();
 
         nextId(); // was the web token of 1.5.11 to 1.5.13, which may still arrive from those versions
+
+        CHANNEL.messageBuilder(C2SDiscordPacket.class, nextId(), NetworkDirection.PLAY_TO_SERVER)
+                .encoder(C2SDiscordPacket::encode)
+                .decoder(C2SDiscordPacket::decode)
+                .consumerMainThread(C2SDiscordPacket::handle)
+                .add();
+
+        CHANNEL.messageBuilder(S2CDiscordPacket.class, nextId(), NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(S2CDiscordPacket::encode)
+                .decoder(S2CDiscordPacket::decode)
+                .consumerMainThread(S2CDiscordPacket::handle)
+                .add();
     }
 
     public static void sendNowPlaying(ServerPlayer player, S2CNowPlayingPacket packet) {
@@ -71,6 +83,10 @@ public final class ModNetwork {
     }
 
     public static void sendSettings(ServerPlayer player, S2CSettingsPacket packet) {
+        CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), packet);
+    }
+
+    public static void sendDiscord(ServerPlayer player, S2CDiscordPacket packet) {
         CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), packet);
     }
 

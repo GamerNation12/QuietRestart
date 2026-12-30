@@ -2,6 +2,16 @@
 
 The section for each version becomes the description of its GitHub release.
 
+## 1.5.17
+
+### ✨ New
+- **Connect the chat to Discord with your own bot:** messages from the game show in your Discord channel with the player's name and head, and messages from the channel show in the game with their Discord picture. Joins, deaths, advancements, restarts and the server going online or offline are posted too. Paste your bot's token and click the channel in `/qr settings` > **Discord**.
+- **Discord tab in `/qr settings`:** choose what gets posted. Only the operator who connected the bot can see it.
+
+### 🐛 Fixed
+- **Muting sounds mutes everything:** button clicks and the screen's music are now silent too, not just the vote and countdown sounds.
+- **Update checks try again:** if GitHub drops the connection, the check is repeated right away instead of hours later.
+
 ## 1.5.16
 
 ### ✨ New

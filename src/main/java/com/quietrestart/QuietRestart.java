@@ -52,11 +52,13 @@ public final class QuietRestart {
         HostRestart.onServerStarted();
         FmLinks.load();
         WebConsole.refresh(event.getServer());
+        DiscordBridge.start(event.getServer());
     }
 
     @SubscribeEvent
     public void onServerStopping(ServerStoppingEvent event) {
         WebConsole.stop();
+        DiscordBridge.stop();
     }
 
     @SubscribeEvent

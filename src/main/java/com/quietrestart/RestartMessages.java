@@ -85,7 +85,7 @@ public final class RestartMessages {
                 .append(Component.literal(reason).withStyle(ChatFormatting.GRAY));
     }
 
-    private static String formatDuration(int totalSeconds) {
+    static String formatDuration(int totalSeconds) {
         int clamped = Math.max(0, totalSeconds);
         int minutes = clamped / 60;
         int seconds = clamped % 60;

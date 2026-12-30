@@ -14,6 +14,10 @@ public record S2CSettingsPacket(boolean allowed, Map<String, Integer> values) {
     /** Not a setting: a port the web console could not use, so the old one was kept. */
     public static final String BAD_PORT = "WEB_BAD_PORT";
 
+    /** Not a setting: how far the Discord bot is, one of the DISCORD_ numbers. Only for whoever manages it. */
+    public static final String DISCORD = "DISCORD_STATE";
+    public static final int DISCORD_NO_TOKEN = 0, DISCORD_PROBLEM = 1, DISCORD_NO_CHANNEL = 2, DISCORD_LINKED = 3;
+
     public static void encode(S2CSettingsPacket p, FriendlyByteBuf buf) {
         buf.writeBoolean(p.allowed);
         SettingsData.write(buf, p.values);

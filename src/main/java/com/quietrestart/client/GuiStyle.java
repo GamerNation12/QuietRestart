@@ -73,6 +73,17 @@ final class GuiStyle {
         save();
     }
 
+    /** Muting the sounds mutes the music too. */
+    static boolean musicOn() {
+        return sounds && music;
+    }
+
+    static void toggleMusic() {
+        boolean on = !musicOn();
+        if (on) sounds = true;
+        setMusic(on);
+    }
+
     static void setChatHeads(boolean on) {
         chatHeads = on;
         save();

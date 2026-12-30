@@ -37,7 +37,7 @@ final class ScreenMusic extends AbstractTickableSoundInstance {
 
     /** Starts, or resumes one that is still fading out. */
     static void start() {
-        if (!GuiStyle.music) return;
+        if (!GuiStyle.musicOn()) return;
         Minecraft mc = Minecraft.getInstance();
         if (isPlaying()) {
             current.wanted = true;

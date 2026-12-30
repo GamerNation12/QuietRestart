@@ -20,17 +20,17 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * All settings in one place. "My game" holds the update check and this player's own settings. "Server"
- * and "Web" let operators edit the server's config file, where nothing changes until they press Save.
+ * All settings in one place. "My game" holds the update check and this player's own settings. "Server",
+ * "Web" and "Discord" let operators edit the server's config file, where nothing changes until they press Save.
  */
 public final class SettingsScreen extends Screen {
     private static final int WIDTH = 250, PAD = 12, TABS = 22, TOP = 48, ROW = 16, CONTROL = 84;
     private static final int GAME_HEIGHT = 180; // without tabs
-    private static final int HEIGHT = TOP + ROW * (int) Arrays.stream(ServerSetting.values()).filter(s -> !s.isWeb()).count() + 28;
+    private static final int HEIGHT = TOP + ROW * (int) Arrays.stream(ServerSetting.values()).filter(SettingsScreen::onServerTab).count() + 28;
     private static final int WEB_ROW = 22;
     private static final long NO_REPLY_MS = 4_000L;
 
-    private enum Tab { GAME, SERVER, WEB }
+    private enum Tab { GAME, SERVER, WEB, DISCORD }
 
     private final Screen parent;
     private final DriftingPixels pixels = new DriftingPixels();
@@ -50,6 +50,7 @@ public final class SettingsScreen extends Screen {
     private boolean askedStatus = false;
     private boolean waiting = false, saving = false, denied = false;
     private String note = "";
+    private int discord = S2CSettingsPacket.DISCORD_NO_TOKEN;
 
     public SettingsScreen(Screen parent, boolean serverTab) {
         super(Component.literal("QuietRestart settings"));
@@ -77,10 +78,17 @@ public final class SettingsScreen extends Screen {
         portBox = null;
 
         if (hasTabs) {
-            int third = (right - left - 8) / 3;
-            addTab("My game", Tab.GAME, left, third);
-            addTab("Server", Tab.SERVER, left + third + 4, third);
-            addTab("Web", Tab.WEB, right - third, third);
+            Tab[] tabs = hasDiscord() ? Tab.values() : new Tab[]{Tab.GAME, Tab.SERVER, Tab.WEB};
+            int w = (right - left - 4 * (tabs.length - 1)) / tabs.length;
+            for (Tab t : tabs) {
+                addTab(switch (t) {
+                    case GAME -> "My game";
+                    case SERVER -> "Server";
+                    case WEB -> "Web";
+                    case DISCORD -> "Discord";
+                }, t, t == tabs[tabs.length - 1] ? right - w : left + t.ordinal() * (w + 4), w);
+            }
+            if (askedAt == 0L) ask(Map.of()); // the answer also decides which tabs there are
         }
         if (tab != Tab.GAME) initServer(left, right);
         else initGame(left, right, half);
@@ -105,17 +113,39 @@ public final class SettingsScreen extends Screen {
     private void initServer(int left, int right) {
         if (tab == Tab.WEB) {
             if (hasWeb()) initWeb(right);
+        } else if (tab == Tab.DISCORD) {
+            int y = py + TOP;
+            for (ServerSetting s : ServerSetting.values()) {
+                if (!s.isDiscord()) continue;
+                addControl(s, right - CONTROL, y);
+                y += WEB_ROW;
+            }
+            addRenderableWidget(new FlatButton(left, y + 44, right - left, 18,
+                    "Bot and channel", FlatButton.Style.PLAIN,
+                    b -> minecraft.setScreen(new DiscordScreen(this))));
         } else {
             int y = py + TOP;
             for (ServerSetting s : ServerSetting.values()) {
-                if (s.isWeb()) continue;
+                if (!onServerTab(s)) continue;
                 if (saved.containsKey(s)) addControl(s, right - CONTROL, y);
                 y += ROW;
             }
         }
         saveButton = addRenderableWidget(new FlatButton(left, py + HEIGHT - 26, right - left, 18, "",
                 FlatButton.Style.PRIMARY, b -> save()));
-        if (askedAt == 0L) ask(Map.of());
+    }
+
+    void setDiscord(int state) {
+        discord = state;
+    }
+
+    private static boolean onServerTab(ServerSetting s) {
+        return !s.isWeb() && !s.isDiscord();
+    }
+
+    /** The server only sends these to the player who manages the bot. */
+    private boolean hasDiscord() {
+        return saved.containsKey(ServerSetting.DISCORD_CHAT);
     }
 
     private boolean hasWeb() {
@@ -181,7 +211,7 @@ public final class SettingsScreen extends Screen {
         }));
         musicButton = addRenderableWidget(new FlatButton(right - half, gameY + 110, half, 18, "",
                 FlatButton.Style.PLAIN, b -> {
-            GuiStyle.setMusic(!GuiStyle.music);
+            GuiStyle.toggleMusic();
             refresh();
         }));
         headsButton = addRenderableWidget(new FlatButton(left, gameY + 132, inner, 18, "",
@@ -278,6 +308,8 @@ public final class SettingsScreen extends Screen {
         portText = hasWeb() ? saved.get(ServerSetting.WEB_PORT).toString() : "";
         Integer badPort = packet.values().get(S2CSettingsPacket.BAD_PORT);
         if (badPort != null) note = "Port " + badPort + " is not available";
+        discord = packet.values().getOrDefault(S2CSettingsPacket.DISCORD, S2CSettingsPacket.DISCORD_NO_TOKEN);
+        if (tab == Tab.DISCORD && !hasDiscord()) tab = Tab.SERVER;
         rebuildWidgets();
     }
 
@@ -314,7 +346,7 @@ public final class SettingsScreen extends Screen {
                 FlatButton.Style.PLAIN, true);
         soundButton.set("Sounds: " + onOff(GuiStyle.sounds), FlatButton.Style.PLAIN, true);
         headsButton.set("Player heads in chat: " + onOff(GuiStyle.chatHeads), FlatButton.Style.PLAIN, true);
-        musicButton.set("Music: " + onOff(GuiStyle.music), FlatButton.Style.PLAIN, true);
+        musicButton.set("Music: " + onOff(GuiStyle.musicOn()), FlatButton.Style.PLAIN, true);
     }
 
     private static String onOff(boolean on) {
@@ -336,6 +368,7 @@ public final class SettingsScreen extends Screen {
         GuiStyle.header(g, font, left, py + 8);
         ServerSetting hovered = null;
         if (tab == Tab.WEB) hovered = drawWeb(g, left, right, mouseX, mouseY);
+        else if (tab == Tab.DISCORD) hovered = drawDiscord(g, left, right, mouseX, mouseY);
         else if (tab == Tab.SERVER) hovered = drawServer(g, left, right, mouseX, mouseY);
         else drawGame(g, left, right);
         super.render(g, mouseX, mouseY, partialTick);
@@ -376,6 +409,24 @@ public final class SettingsScreen extends Screen {
         return hasChat() && mouseY >= y + WEB_ROW && mouseY < y + WEB_ROW * 2 ? ServerSetting.WEB_CHAT : null;
     }
 
+    private ServerSetting drawDiscord(GuiGraphics g, int left, int right, int mouseX, int mouseY) {
+        ServerSetting hovered = null;
+        int y = py + TOP;
+        for (ServerSetting s : ServerSetting.values()) {
+            if (!s.isDiscord()) continue;
+            drawWebLabel(g, s, left, y, false);
+            if (mouseX >= left && mouseX < right - CONTROL && mouseY >= y && mouseY < y + WEB_ROW) hovered = s;
+            y += WEB_ROW;
+        }
+        drawLines(g, switch (discord) {
+            case S2CSettingsPacket.DISCORD_LINKED -> "Your bot is connected to a channel. Only you can see this tab.";
+            case S2CSettingsPacket.DISCORD_NO_CHANNEL -> "Your bot is online, but it has no channel yet. Press the button to choose one.";
+            case S2CSettingsPacket.DISCORD_PROBLEM -> "Your bot can't connect right now. Press the button to see why.";
+            default -> "No bot is connected yet. Press the button to add its token.";
+        }, left, right, y + 10);
+        return hovered;
+    }
+
     private void drawWebLabel(GuiGraphics g, ServerSetting s, int left, int y, boolean wrong) {
         boolean changed = !edited.get(s).equals(saved.get(s));
         g.drawString(font, s.label, left, y + 4,
@@ -399,7 +450,7 @@ public final class SettingsScreen extends Screen {
         } else {
             int y = py + TOP;
             for (ServerSetting s : ServerSetting.values()) {
-                if (s.isWeb()) continue;
+                if (!onServerTab(s)) continue;
                 if (saved.containsKey(s)) {
                     boolean changed = !edited.get(s).equals(saved.get(s));
                     int color = !usable(s) ? GuiStyle.DISABLED_TEXT : changed ? t.accent : GuiStyle.TEXT;

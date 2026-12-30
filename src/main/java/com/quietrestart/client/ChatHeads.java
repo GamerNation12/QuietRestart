@@ -40,7 +40,12 @@ final class ChatHeads {
     private static final int SIZE = 8, MAX_SKINS = 300;
     private static final String NAME = "\\w{1,16}";
 
+    /** Marks people from Discord, so nobody there can wear a player's head by taking their name. */
+    private static final String DISCORD = "@";
+    private static final int BLURPLE = 0x8C9EFF;
+
     private static final Map<String, ResourceLocation> skins = new HashMap<>();
+    private static final Map<String, String> pictures = new HashMap<>();
 
     private ChatHeads() {}
 
@@ -55,7 +60,15 @@ final class ChatHeads {
         if (key.equals(WebChat.WEB_KEY) && args.length >= 2) {
             String name = text(args[0]);
             if (args.length > 2) useSkin(name, text(args[2]));
-            event.setMessage(line(name, Component.literal(name), args[1], true));
+            event.setMessage(line(name, Component.literal(name), args[1], "web"));
+            return;
+        }
+        if (key.equals(WebChat.DISCORD_KEY) && args.length >= 2) {
+            String name = text(args[0]);
+            if (pictures.size() >= MAX_SKINS) pictures.clear();
+            pictures.put(DISCORD + name, args.length > 2 ? text(args[2]) : "");
+            if (GuiStyle.chatHeads) CoverArt.request(pictures.get(DISCORD + name));
+            event.setMessage(line(DISCORD + name, Component.literal(name).withStyle(s -> s.withColor(BLURPLE)), args[1], "discord"));
             return;
         }
         if (key.equals(LoginCard.WEB_KEY) && args.length == 2) {
@@ -69,7 +82,7 @@ final class ChatHeads {
         if (key.equals("chat.type.text") && args.length == 2) {
             String name = sender != null ? sender.getProfile().getName() : text(args[0]);
             Component shown = args[0] instanceof Component c ? c : Component.literal(name);
-            if (sender != null || isOnline(name)) event.setMessage(line(name, shown, args[1], false));
+            if (sender != null || isOnline(name)) event.setMessage(line(name, shown, args[1], null));
         } else if (sender != null) {
             event.setMessage(withHead(sender.getProfile().getName(), message));
         } else if (args.length > 0 && isAbout(key, text(args[0]))) {
@@ -107,13 +120,13 @@ final class ChatHeads {
         }
     }
 
-    private static MutableComponent line(String name, Component shown, Object said, boolean web) {
+    private static MutableComponent line(String name, Component shown, Object said, String tag) {
         int accent = GuiStyle.theme.accent & 0xFFFFFF;
         MutableComponent out = Component.empty();
         if (GuiStyle.chatHeads) out.append(mark(name));
         // Team colours stay as they are.
         out.append(shown.copy().withStyle(s -> s.getColor() == null ? s.withColor(accent) : s));
-        if (web) out.append(Component.literal(" web").withStyle(ChatFormatting.DARK_GRAY));
+        if (tag != null) out.append(Component.literal(" " + tag).withStyle(ChatFormatting.DARK_GRAY));
         out.append(Component.literal(" \u00bb ").withStyle(ChatFormatting.DARK_GRAY));
         return out.append(said instanceof Component c ? c : Component.literal(String.valueOf(said)));
     }
@@ -161,6 +174,7 @@ final class ChatHeads {
 
     static void reset() {
         skins.clear();
+        pictures.clear();
     }
 
     /** Paints the head of a chat line, if it has one. */
@@ -177,8 +191,14 @@ final class ChatHeads {
             return true;
         });
         if (name[0] == null) return;
-        ResourceLocation skin = remember(name[0]);
         int left = Math.round(x[0]);
+        if (name[0].startsWith(DISCORD)) {
+            ResourceLocation picture = CoverArt.get(pictures.getOrDefault(name[0], ""));
+            if (picture != null) g.blit(picture, left, textY, SIZE, SIZE, 0f, 0f, 1, 1, 1, 1);
+            else GuiStyle.initial(g, name[0].substring(DISCORD.length()), left, textY, SIZE);
+            return;
+        }
+        ResourceLocation skin = remember(name[0]);
         if (skin != null) PlayerFaceRenderer.draw(g, skin, left, textY, SIZE, true, false);
         else GuiStyle.initial(g, name[0], left, textY, SIZE);
     }

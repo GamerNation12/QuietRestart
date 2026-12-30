@@ -43,7 +43,15 @@ public enum ServerSetting {
     WEB_COMMANDS(QuietRestartConfig.WEB_COMMANDS, SWITCH, "Web commands",
             "Players who logged in on the page can run commands there, with the permissions they have in the game."),
     WEB_PORT(QuietRestartConfig.WEB_PORT, PORT, "Port",
-            "1 to 65535. On a host, only ports that its panel lists for your server can be opened.");
+            "1 to 65535. On a host, only ports that its panel lists for your server can be opened."),
+    DISCORD_CHAT(QuietRestartConfig.DISCORD_CHAT, SWITCH, "Game chat on Discord",
+            "Posts what players write, with their name and head."),
+    DISCORD_IN_GAME(QuietRestartConfig.DISCORD_IN_GAME, SWITCH, "Discord in the game",
+            "Everyone in the game sees what people write in the channel."),
+    DISCORD_EVENTS(QuietRestartConfig.DISCORD_EVENTS, SWITCH, "Joins and deaths",
+            "Posts when players join, leave, die and earn advancements."),
+    DISCORD_STATUS(QuietRestartConfig.DISCORD_STATUS, SWITCH, "Server status",
+            "Posts restart votes, restarts, and when the server goes online or offline.");
 
     public enum Kind { SWITCH, PERCENT, TIME, PORT }
 
@@ -76,7 +84,7 @@ public enum ServerSetting {
     static JsonArray forWeb() {
         JsonArray out = new JsonArray();
         for (ServerSetting s : values()) {
-            if (!s.offered(true) || !s.onPage()) continue;
+            if (!s.offered(true, false) || !s.onPage()) continue;
             JsonObject o = new JsonObject();
             o.addProperty("name", s.name());
             o.addProperty("label", s.label);
@@ -100,7 +108,7 @@ public enum ServerSetting {
     }
 
     boolean onPage() {
-        return this != WEB_ENABLED && this != WEB_PORT;
+        return this != WEB_ENABLED && this != WEB_PORT && !isDiscord();
     }
 
     public String format(int value) {
@@ -123,7 +131,13 @@ public enum ServerSetting {
         return this == WEB_ENABLED || this == WEB_CHAT || this == WEB_COMMANDS || this == WEB_PORT;
     }
 
-    private boolean offered(boolean web) {
+    /** Only the player who manages the Discord bot gets to see these. */
+    public boolean isDiscord() {
+        return this == DISCORD_CHAT || this == DISCORD_IN_GAME || this == DISCORD_EVENTS || this == DISCORD_STATUS;
+    }
+
+    private boolean offered(boolean web, boolean discord) {
+        if (isDiscord()) return discord;
         return this == HOST_RESTART ? HostRestart.isAvailable() : web || !isWeb();
     }
 
@@ -143,18 +157,18 @@ public enum ServerSetting {
     }
 
     /** By name, so versions with different settings still understand each other. */
-    static Map<String, Integer> all(boolean web) {
+    static Map<String, Integer> all(boolean web, boolean discord) {
         Map<String, Integer> out = new LinkedHashMap<>();
-        for (ServerSetting s : values()) if (s.offered(web)) out.put(s.name(), s.current());
+        for (ServerSetting s : values()) if (s.offered(web, discord)) out.put(s.name(), s.current());
         return out;
     }
 
     /** Applies and saves what is valid. Returns only what really changed. */
-    static Map<ServerSetting, Integer> apply(Map<String, Integer> wanted, boolean web) {
+    static Map<ServerSetting, Integer> apply(Map<String, Integer> wanted, boolean web, boolean discord) {
         Map<ServerSetting, Integer> changed = new EnumMap<>(ServerSetting.class);
         for (ServerSetting s : values()) {
             Integer value = wanted.get(s.name());
-            if (value != null && s.offered(web) && s.change(value)) changed.put(s, value);
+            if (value != null && s.offered(web, discord) && s.change(value)) changed.put(s, value);
         }
         if (!changed.isEmpty()) QuietRestartConfig.SPEC.save();
         return changed;

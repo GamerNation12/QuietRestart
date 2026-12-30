@@ -5,6 +5,7 @@ import com.quietrestart.QuietRestart;
 import com.quietrestart.QuietRestartConfig;
 import com.quietrestart.RestartManager;
 import com.quietrestart.Updater;
+import com.quietrestart.network.S2CDiscordPacket;
 import com.quietrestart.network.S2CSettingsPacket;
 import com.quietrestart.network.S2CStatusPacket;
 import net.minecraft.client.KeyMapping;
@@ -85,6 +86,10 @@ public final class QuietRestartClient {
 
     public static void applySettings(S2CSettingsPacket packet) {
         if (Minecraft.getInstance().screen instanceof SettingsScreen screen) screen.onSettings(packet);
+    }
+
+    public static void applyDiscord(S2CDiscordPacket packet) {
+        if (Minecraft.getInstance().screen instanceof DiscordScreen screen) screen.onAnswer(packet);
     }
 
     public static void applyStatus(S2CStatusPacket status) {

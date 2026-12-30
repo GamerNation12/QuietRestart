@@ -27,6 +27,7 @@
 | 🌙 **Restarts when empty** | After everyone leaves, the server can restart while nobody is playing. |
 | 💬 **Better chat** | Every message shows the player's head and name. |
 | 🎵 **Your song in chat** | `/fm` posts what you're listening to, with its cover. |
+| 🤖 **Discord chat** | Your own bot connects the game's chat to a Discord channel, both ways. |
 | 🌐 **Web page** | Chat, vote, run commands and change settings from any browser. |
 | ⚙️ **Settings in the game** | Operators change the server's rules with `/qr settings`. |
 | ⬆️ **Updates itself** | New versions download from this page, on the server and for every player. |
@@ -50,6 +51,18 @@ Type `/fm login` once and click the link to log in with [DJ Scratch](https://dj-
 Type `/qr login` in the game and click the link. There is no password to remember.
 
 <div align="center"><img src="preview/quietrestart-web.png" width="820" alt="The web page with a running vote, the game's chat and the answer to a command"></div>
+
+### Chat with Discord
+
+Connect the chat to a channel with your own bot:
+
+1. Make a bot on the [Discord Developer Portal](https://discord.com/developers/applications). On its **Bot** page, turn on **Message Content Intent**, save, and copy the token.
+2. In the game, type `/qr settings` and open **Discord** > **Bot and channel**. Paste the token and press **Save**.
+3. Press **Invite the bot** to add it to your Discord server, then click the channel you want in the list.
+
+The token is like a password. It's only kept in `config/quietrestart-discord.properties` on the server and never sent back to anyone, so don't share that file or type the token in chat. If your server is in offline mode, the connection to it isn't encrypted, so you may prefer to put the token in that file yourself, after `token=`.
+
+The operator who does this is the only one who sees the Discord settings. To change that, edit `manager=` in the same file. Discord gets the players' heads from [mc-heads.net](https://mc-heads.net), and players' games get Discord pictures from Discord.
 
 ### Settings for you and your server
 
@@ -89,6 +102,7 @@ You only do this once. After that, the mod updates itself.
 | `/qr cancel` | Cancels a vote or restart | Operators |
 | `/qr pause`, `/qr resume` | Turns voting off or on | Operators |
 | `/qr update` | Checks for a new version now | Operators |
+| `/qr discord`, `/qr discord off` | Connects the chat to a Discord channel, or stops it | The operator who connected it |
 | `/fm login`, `/fm logout` | Links your music with a click, or unlinks it | Everyone |
 | `/fm link <name>` | Links a Last.fm or DJ Scratch name by hand | Everyone |
 | `/fm` | Posts your current song in chat | Everyone |

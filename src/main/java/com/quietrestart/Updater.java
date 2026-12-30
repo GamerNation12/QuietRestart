@@ -57,7 +57,7 @@ public final class Updater {
         return t;
     });
     // Release downloads redirect to GitHub's file host. NORMAL never follows https to http.
-    private static final HttpClient HTTP = HttpClient.newBuilder()
+    private static final HttpClient HTTP = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1)
             .connectTimeout(Duration.ofSeconds(10)).followRedirects(HttpClient.Redirect.NORMAL).build();
 
     private static volatile String readyVersion = null;
@@ -124,9 +124,21 @@ public final class Updater {
         return r;
     }
 
+    /** GitHub sometimes drops a connection without an answer, and is fine a moment later. */
+    private static <T> HttpResponse<T> send(HttpRequest request, HttpResponse.BodyHandler<T> body) throws IOException, InterruptedException {
+        for (int tries = 1; ; tries++) {
+            try {
+                return HTTP.send(request, body);
+            } catch (IOException e) {
+                if (tries == 3) throw e;
+                Thread.sleep(3_000L * tries);
+            }
+        }
+    }
+
     static Result update(String api, String downloads, Path mods, String current) {
         try {
-            HttpResponse<String> res = HTTP.send(request(api, 15)
+            HttpResponse<String> res = send(request(api, 15)
                     .header("Accept", "application/vnd.github+json").build(), HttpResponse.BodyHandlers.ofString());
             if (res.statusCode() == 404) return new Result(Outcome.UP_TO_DATE, current, "nothing released yet");
             if (res.statusCode() != 200) return failed("GitHub answered " + res.statusCode());
@@ -170,7 +182,7 @@ public final class Updater {
         LOGGER.info("[QuietRestart] Downloading version {}...", version);
         Path part = target.resolveSibling(target.getFileName() + ".part"); // Forge only loads *.jar
         try {
-            HttpResponse<InputStream> res = HTTP.send(request(url, 120).build(), HttpResponse.BodyHandlers.ofInputStream());
+            HttpResponse<InputStream> res = send(request(url, 120).build(), HttpResponse.BodyHandlers.ofInputStream());
             byte[] bytes;
             try (InputStream in = res.body()) {
                 if (res.statusCode() != 200) return failed("the download answered " + res.statusCode());

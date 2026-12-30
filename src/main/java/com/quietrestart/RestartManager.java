@@ -166,6 +166,7 @@ public final class RestartManager {
                                     ? "The web page's address is removed." : "The web page's address is now " + address), true);
                             return 1;
                         })))
+                .then(DiscordCommand.create())
                 .then(Commands.literal("logout").executes(ctx -> {
                     int count = WebLogins.logOutEverywhere(ctx.getSource().getPlayerOrException().getUUID());
                     ctx.getSource().sendSuccess(() -> RestartMessages.status(count == 0
@@ -251,7 +252,8 @@ public final class RestartManager {
             return;
         }
         int badPort = applySettings(server, player.createCommandSourceStack(), changes);
-        Map<String, Integer> now = ServerSetting.all(WebConsole.available(server));
+        Map<String, Integer> now = ServerSetting.all(WebConsole.available(server), DiscordCommand.mayManage(player));
+        if (DiscordCommand.mayManage(player)) now.put(S2CSettingsPacket.DISCORD, DiscordBridge.state());
         if (badPort != 0) now.put(S2CSettingsPacket.BAD_PORT, badPort);
         ModNetwork.sendSettings(player, new S2CSettingsPacket(true, now));
     }
@@ -261,7 +263,9 @@ public final class RestartManager {
         boolean web = WebConsole.available(server);
         boolean oldEnabled = ConfigEdits.get(QuietRestartConfig.WEB_ENABLED);
         int oldPort = ConfigEdits.get(QuietRestartConfig.WEB_PORT), badPort = 0;
-        Map<ServerSetting, Integer> changed = ServerSetting.apply(changes, web);
+        Map<ServerSetting, Integer> changed = ServerSetting.apply(changes, web,
+                source.getEntity() instanceof ServerPlayer p && DiscordCommand.mayManage(p));
+        changed.keySet().removeIf(ServerSetting::isDiscord); // saved, but not the other operators' business
         if (changed.keySet().stream().anyMatch(ServerSetting::isWeb) && !WebConsole.refresh(server)) {
             badPort = WebConsole.port();
             ConfigEdits.set(QuietRestartConfig.WEB_ENABLED, oldEnabled);
@@ -391,6 +395,7 @@ public final class RestartManager {
                         ? RestartMessages.voteStarted(lastVoterName, currentVotes, requiredVotes, voteSecondsRemaining)
                         : RestartMessages.voteCast(lastVoterName, currentVotes, requiredVotes, voteSecondsRemaining),
                 false);
+        if (firstVote) DiscordBridge.notice(lastVoterName + " started a vote to restart the server");
 
         if (currentVotes >= requiredVotes) {
             startVoteCountdown(server);
@@ -412,6 +417,7 @@ public final class RestartManager {
         if (reason.length() > MAX_REASON) reason = reason.substring(0, MAX_REASON);
         server.getPlayerList().broadcastSystemMessage(
                 RestartMessages.countdownWarning(restartCountdown, reason), false);
+        DiscordBridge.notice("Restarting in " + RestartMessages.formatDuration(restartCountdown) + ": " + reason);
         updateMotd(server);
         markDirtyAndSync(server);
     }
@@ -422,6 +428,7 @@ public final class RestartManager {
         emptySeconds = 0;
         reason = (cancelReason == null || cancelReason.isBlank()) ? "Cancelled" : cancelReason;
         server.getPlayerList().broadcastSystemMessage(RestartMessages.cancelled(reason), false);
+        DiscordBridge.notice("The restart is off: " + reason);
         updateMotd(server);
         markDirtyAndSync(server);
     }
@@ -562,6 +569,7 @@ public final class RestartManager {
                     p.connection.disconnect(Component.literal(
                             "The server is restarting. Try joining again in about a minute."));
                 }
+                DiscordBridge.restarting();
                 System.out.println("[QuietRestart] The server is closing and starts again by itself.");
             } catch (Exception e) {
                 if (reason.startsWith(UPDATE_REASON)) { // nobody asked for this one, so stay up

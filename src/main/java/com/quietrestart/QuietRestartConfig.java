@@ -22,6 +22,10 @@ public final class QuietRestartConfig {
     public static final ForgeConfigSpec.BooleanValue WEB_CHAT;
     public static final ForgeConfigSpec.BooleanValue WEB_COMMANDS;
     public static final ForgeConfigSpec.ConfigValue<String> WEB_ADDRESS;
+    public static final ForgeConfigSpec.BooleanValue DISCORD_CHAT;
+    public static final ForgeConfigSpec.BooleanValue DISCORD_IN_GAME;
+    public static final ForgeConfigSpec.BooleanValue DISCORD_EVENTS;
+    public static final ForgeConfigSpec.BooleanValue DISCORD_STATUS;
 
     /** Everything operators can change while the server runs. */
     static final List<ForgeConfigSpec.ConfigValue<?>> ALL;
@@ -76,9 +80,20 @@ public final class QuietRestartConfig {
         WEB_ADDRESS = b.comment("Where players open the web console, like https://mc.example.com. Set it with /qr address. Empty when not set.")
                 .define("address", "");
         b.pop();
+        b.comment("What the Discord bot passes on. Connect it with /qr discord.").push("discord");
+        DISCORD_CHAT = b.comment("Post the game's public chat in the connected channel.")
+                .define("postChat", true);
+        DISCORD_IN_GAME = b.comment("Show the connected channel's messages in the game.")
+                .define("showInGame", true);
+        DISCORD_EVENTS = b.comment("Post when players join, leave, die and earn advancements.")
+                .define("postPlayerEvents", true);
+        DISCORD_STATUS = b.comment("Post restart votes, restarts, and when the server goes online or offline.")
+                .define("postServerStatus", true);
+        b.pop();
         SPEC = b.build();
         ALL = List.of(VOTE_PERCENT, VOTE_WINDOW_SECONDS, VOTE_COUNTDOWN_SECONDS, EMPTY_RESTART, EMPTY_LIMIT_SECONDS,
-                EMPTY_NEEDS_VISIT, AUTO_UPDATE, UPDATE_RESTART, OFFLINE_SKINS, HOST_RESTART, WEB_ENABLED, WEB_PORT, WEB_CHAT, WEB_COMMANDS, WEB_ADDRESS);
+                EMPTY_NEEDS_VISIT, AUTO_UPDATE, UPDATE_RESTART, OFFLINE_SKINS, HOST_RESTART, WEB_ENABLED, WEB_PORT, WEB_CHAT, WEB_COMMANDS, WEB_ADDRESS,
+                DISCORD_CHAT, DISCORD_IN_GAME, DISCORD_EVENTS, DISCORD_STATUS);
     }
 
     private QuietRestartConfig() {}

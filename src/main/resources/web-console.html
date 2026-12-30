@@ -301,7 +301,7 @@
       if(m.output){li.textContent=m.text;if(m.text.startsWith('> '))li.classList.add('typed');}
       else if(m.name){
         const d=el('div'),t=el('time','',time(m.id));d.append(el('b','',m.name));
-        if(m.web)d.append(el('span','tag','web'));
+        if(m.tag)d.append(el('span','tag',m.tag));
         d.append(t,el('p','',m.text));li.append(head(m.player,m.name),d);
         if(document.hidden&&!first)unread++;
       }else{li.append(head(m.player,m.text));const d=el('div','',m.text);d.append(el('time','',time(m.id)));li.append(d);}

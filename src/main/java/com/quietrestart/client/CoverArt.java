@@ -29,7 +29,7 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
-/** Downloads and keeps the covers shown in /fm chat messages. */
+/** Downloads and keeps the covers shown in /fm chat messages, and Discord profile pictures. */
 final class CoverArt {
     private static final int SIZE = 128;
     private static final int MAX_TEXTURES = 100;
@@ -39,7 +39,8 @@ final class CoverArt {
     /** The address comes from the server, so only ever contact known music image hosts. */
     private static final Set<String> HOSTS = Set.of(
             "lastfm-img.freetls.fastly.net", "lastfm.freetls.fastly.net", "lastfm-img2.akamaized.net",
-            "cdn-images.dzcdn.net", "e-cdns-images.dzcdn.net", "i.scdn.co");
+            "cdn-images.dzcdn.net", "e-cdns-images.dzcdn.net", "i.scdn.co",
+            "cdn.discordapp.com"); // profile pictures of people writing from Discord
     private static final HttpClient HTTP = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(4)).build(); // redirects stay off: they could leave HOSTS
 

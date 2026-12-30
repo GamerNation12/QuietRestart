@@ -17,6 +17,11 @@ class ThemeSwatch extends Button {
     }
 
     @Override
+    public void playDownSound(net.minecraft.client.sounds.SoundManager manager) {
+        if (GuiStyle.sounds) super.playDownSound(manager);
+    }
+
+    @Override
     public void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         boolean selected = GuiStyle.theme == swatch;
         int line = selected ? GuiStyle.TEXT : isHoveredOrFocused() ? GuiStyle.SUBTEXT : GuiStyle.theme.line;

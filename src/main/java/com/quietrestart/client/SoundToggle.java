@@ -5,11 +5,12 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.network.chat.Component;
 
-/** Speaker icon that mutes QuietRestart's own sounds. */
+/** Speaker icon that mutes everything QuietRestart plays: alerts, button clicks and music. */
 class SoundToggle extends Button {
     SoundToggle(int x, int y) {
         super(x, y, 14, 12, Component.empty(), b -> {
             GuiStyle.setSounds(!GuiStyle.sounds);
+            if (GuiStyle.sounds) ScreenMusic.start(); else ScreenMusic.fadeOut();
             ((SoundToggle) b).describe();
         }, DEFAULT_NARRATION);
         describe();
@@ -22,7 +23,13 @@ class SoundToggle extends Button {
     }
 
     @Override
+    public void playDownSound(net.minecraft.client.sounds.SoundManager manager) {
+        if (!GuiStyle.sounds) super.playDownSound(manager); // only when it is about to turn them on
+    }
+
+    @Override
     public void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        if (!getMessage().getString().equals(GuiStyle.sounds ? "Sounds on" : "Sounds off")) describe(); // the other icon changed it
         int c = isHoveredOrFocused() ? GuiStyle.TEXT : GuiStyle.SUBTEXT;
         int x = getX() + 1, y = getY() + 2;
         g.fill(x, y + 3, x + 2, y + 6, c);
