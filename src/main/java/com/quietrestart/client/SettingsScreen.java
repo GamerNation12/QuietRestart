@@ -177,6 +177,8 @@ public final class SettingsScreen extends Screen {
 
     private void initGame(int left, int right, int half) {
         int inner = right - left;
+        addRenderableWidget(new FlatButton(right - 72, gameY + 28, 72, 16, "What's new",
+                FlatButton.Style.PLAIN, b -> minecraft.setScreen(new NotesScreen(this))));
         updateButton = addRenderableWidget(new FlatButton(left, gameY + 60, inner, 22, "",
                 FlatButton.Style.PRIMARY, b -> pressUpdate()));
         automaticButton = addRenderableWidget(new FlatButton(left, gameY + 88, inner, 18, "",
@@ -392,7 +394,7 @@ public final class SettingsScreen extends Screen {
                 removeToken || !tokenText.isEmpty() ? t.accent : GuiStyle.TEXT, false);
         drawLines(g, "Open http://your-server:" + saved.get(ServerSetting.WEB_PORT)
                 + " in a browser. The admin token lets that page schedule and cancel restarts."
-                + "\n\nIf it doesn't open, add this port to your server in your host's panel first.", left, right, y + WEB_ROW * 4 + 6);
+                + "\n\nIf it doesn't open, add the port in your host's panel and restart from there.", left, right, y + WEB_ROW * 4 + 6);
         if (mouseX < left || mouseX >= right - FIELD) return null;
         if (mouseY >= y && mouseY < y + WEB_ROW) return ServerSetting.WEB_ENABLED;
         return mouseY >= y + WEB_ROW && mouseY < y + WEB_ROW * 2 ? ServerSetting.WEB_PORT : null;

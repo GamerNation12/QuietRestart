@@ -63,6 +63,7 @@
 | `/qr` | Opens the restart screen | Everyone |
 | `/qr vote`, `/qr withdraw` | Votes, or takes your vote back | Everyone |
 | `/qr settings` | Opens the settings page, with the server's rules for operators | Everyone |
+| `/qr changelog` | Shows what changed in every version | Everyone |
 | `/qr status`, `/qr about` | Shows the current status, or the version | Everyone |
 | `/qr schedule <seconds> [reason]` | Schedules a restart | Operators |
 | `/qr cancel` | Cancels a vote or restart | Operators |

@@ -10,13 +10,19 @@ import net.minecraft.network.chat.Style;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.Mth;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** The new version's release notes: a coloured label per section and a card per change. */
+/**
+ * What changed in every version, newest first: a coloured label per section and a card per change.
+ * The mod carries its own changelog, and an update that is waiting to load comes with its notes.
+ */
 final class NotesScreen extends Screen {
     private static final int MAX_WIDTH = 300, PAD = 12, TOP = 56, BOTTOM = 36, LINE = 11;
     private static final int CARD_PAD = 7, GAP = 4, BAR = 6;
@@ -25,7 +31,9 @@ final class NotesScreen extends Screen {
     private static final Pattern MARKUP = Pattern.compile("\\*\\*(.+?)\\*\\*|`(.+?)`|\\[(.+?)]\\(.+?\\)");
     private static final Pattern TITLED = Pattern.compile("^\\*\\*(.+?):?\\*\\*:?\\s*(.*)$");
 
-    /** A section label when it has no body, otherwise one change. */
+    private static final int VERSION = 0; // no colour
+
+    /** One change, or without text of its own a section label, or a version's name when it has no colour. */
     private record Block(String label, List<FormattedCharSequence> title, List<FormattedCharSequence> body,
                          int color, int y, int height) {}
 
@@ -59,15 +67,23 @@ final class NotesScreen extends Screen {
         blocks.clear();
         contentH = 0;
         int color = GuiStyle.theme.accent, wrap = cardWidth - CARD_PAD * 2 - 2;
-        for (String raw : Updater.releaseNotes().split("\\R")) {
+        boolean intro = true;
+        for (String raw : allNotes().split("\\R")) {
             String line = raw.strip();
-            if (line.startsWith("---")) break; // install steps, only useful on GitHub
             if (line.isEmpty()) continue;
+            if (line.startsWith("## ")) {
+                intro = false;
+                if (!blocks.isEmpty()) contentH += 12;
+                color = GuiStyle.theme.accent;
+                add(new Block(line.substring(3).strip(), List.of(), List.of(), VERSION, contentH, 11));
+                continue;
+            }
+            if (intro) continue; // the file's own title
             if (line.startsWith("#")) {
                 // The game's font has no colour emoji.
                 String label = line.replaceAll("[^\\p{L}\\p{N}\\p{Punct} ]", "").replaceFirst("^#+", "").strip();
                 color = colorOf(label);
-                if (!blocks.isEmpty()) contentH += 5;
+                if (!blocks.isEmpty() && blocks.get(blocks.size() - 1).label == null) contentH += 5;
                 add(new Block(label, List.of(), List.of(), color, contentH, 13));
                 continue;
             }
@@ -87,6 +103,20 @@ final class NotesScreen extends Screen {
                     GuiStyle.theme.line, 0, CARD_PAD * 2 - 3 + LINE));
         }
         contentH -= GAP;
+    }
+
+    /** Notes for the version that is waiting, then everything up to the one that is running. */
+    private static String allNotes() {
+        String notes = "";
+        try (InputStream in = NotesScreen.class.getResourceAsStream("/assets/quietrestart/CHANGELOG.md")) {
+            if (in != null) notes = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            // The page then says there are no notes.
+        }
+        String ready = Updater.readyVersion();
+        if (ready == null) return notes;
+        // A release ends with install steps, which are only useful on GitHub.
+        return "## " + ready + "\n" + Updater.releaseNotes().split("(?m)^---")[0] + "\n" + notes;
     }
 
     private void add(Block block) {
@@ -146,17 +176,15 @@ final class NotesScreen extends Screen {
         GuiStyle.box(g, px, py, panelW, panelH, t.stageTop, t.panel, t.line);
         GuiStyle.header(g, font, left, py + 8);
         GuiStyle.scaledText(g, font, "What's new", left, py + 31, 2, GuiStyle.TEXT);
-        String version = Updater.readyVersion();
-        if (version != null) {
-            int w = font.width(version) + 10;
-            GuiStyle.box(g, right - w, py + 32, w, 14, t.accent, t.accent, t.accent);
-            g.drawString(font, version, right - w + 5, py + 35, t.onAccent, false);
-        }
+        String version = Updater.readyVersion() != null ? Updater.readyVersion() : Updater.currentVersion();
+        int badge = font.width(version) + 10;
+        GuiStyle.box(g, right - badge, py + 32, badge, 14, t.accent, t.accent, t.accent);
+        g.drawString(font, version, right - badge + 5, py + 35, t.onAccent, false);
 
         g.enableScissor(left, top, right, bottom);
         for (int i = 0; i < blocks.size(); i++) {
             Block b = blocks.get(i);
-            float in = Mth.clamp((now - openedAt - i * 45f) / ENTER_MS, 0f, 1f);
+            float in = Mth.clamp((now - openedAt - Math.min(i, 12) * 45f) / ENTER_MS, 0f, 1f);
             if (in <= 0f) break; // the ones below come later still
             int slide = Math.round((1f - in) * (1f - in) * 26f);
             int y = top + b.y - (int) Math.round(scroll) + slide;
@@ -179,6 +207,13 @@ final class NotesScreen extends Screen {
 
     private void drawBlock(GuiGraphics g, Block b, int left, int right, int y) {
         Theme t = GuiStyle.theme;
+        if (b.label != null && b.color == VERSION) {
+            g.drawString(font, "Version " + b.label, left, y + 1, GuiStyle.TEXT, false);
+            String state = b.label.equals(Updater.readyVersion()) ? "Ready to install"
+                    : b.label.equals(Updater.currentVersion()) ? "You have this one" : "";
+            g.drawString(font, state, right - font.width(state), y + 1, t.accent, false);
+            return;
+        }
         if (b.label != null) {
             int w = font.width(b.label) + 10;
             GuiStyle.box(g, left, y, w, 13, b.color, b.color, b.color);

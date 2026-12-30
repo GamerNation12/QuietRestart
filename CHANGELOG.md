@@ -2,6 +2,14 @@
 
 The section for each version becomes the description of its GitHub release.
 
+## 1.5.13
+
+### ✨ New
+- **Changelog any time:** see what changed in every version, not only when an update is waiting. Type `/qr changelog`, or press **What's new** in the settings.
+
+### 🔧 Improved
+- **Web console port:** the settings page now says that a port you add in your host's panel only opens once you restart the server from that panel.
+
 ## 1.5.12
 
 ### ✨ New

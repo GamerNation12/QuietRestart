@@ -154,13 +154,17 @@ public final class QuietRestartClient {
         @SubscribeEvent
         public static void onRegisterCommands(RegisterClientCommandsEvent event) {
             for (String name : new String[]{"qr", "quietrestart"}) {
-                event.getDispatcher().register(Commands.literal(name).then(Commands.literal("settings").executes(ctx -> {
-                    // The chat screen closes right after this, so wait for that.
-                    Minecraft mc = Minecraft.getInstance();
-                    mc.tell(() -> mc.setScreen(new SettingsScreen(null, lastStatus != null && lastStatus.isOp())));
-                    return 1;
-                })));
+                event.getDispatcher().register(Commands.literal(name)
+                        .then(Commands.literal("settings").executes(ctx -> open(
+                                () -> new SettingsScreen(null, lastStatus != null && lastStatus.isOp()))))
+                        .then(Commands.literal("changelog").executes(ctx -> open(() -> new NotesScreen(null)))));
             }
+        }
+
+        private static int open(java.util.function.Supplier<net.minecraft.client.gui.screens.Screen> screen) {
+            Minecraft mc = Minecraft.getInstance();
+            mc.tell(() -> mc.setScreen(screen.get())); // the chat screen closes right after the command
+            return 1;
         }
 
         /** Hidden until an update is waiting, which is often a moment after the screen opens. */
