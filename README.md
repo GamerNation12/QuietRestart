@@ -30,9 +30,9 @@
 
 <div align="center">
 
-**A vote filling up and passing**
+**The whole mod in 45 seconds**
 
-<img src="preview/quietrestart-vote.gif" width="820" alt="Votes filling up until a restart is scheduled">
+<img src="preview/quietrestart-tour.gif" width="820" alt="A player votes for a restart, tries the themes, changes the settings and starts a countdown">
 
 **Your song in chat with `/fm`**
 
@@ -42,7 +42,11 @@
 
 <img src="preview/quietrestart-themes.png" width="820" alt="Spotify, Fluent, Aurora and OLED themes">
 
-<sub>Taken with BSL Shaders and 3D Skin Layers, which are not part of this mod.</sub>
+**Settings for operators with `/qr settings`**
+
+<img src="preview/quietrestart-settings.png" width="820" alt="The Server and Web pages of the settings">
+
+<sub>The first picture and the song were taken with BSL Shaders and 3D Skin Layers, which are not part of this mod.</sub>
 
 </div>
 
