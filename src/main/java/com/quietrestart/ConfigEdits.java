@@ -9,8 +9,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * Changes to the server's config made while it runs.
  *
  * Forge reloads the file from another thread whenever it is written, our own writes included. A reload
- * that started before a change can put the old value back, so new values are remembered here until
- * they have stayed in the config for a moment.
+ * that started before a change can put the old value back, and the config is empty for an instant
+ * during each one. So every value is remembered here until all have stayed in the config for a moment.
  */
 final class ConfigEdits {
     private static final int SETTLE_TICKS = 20;
@@ -27,6 +27,7 @@ final class ConfigEdits {
     }
 
     static <T> void set(ForgeConfigSpec.ConfigValue<T> config, T value) {
+        if (pending.isEmpty()) QuietRestartConfig.ALL.forEach(c -> pending.put(c, c.get()));
         pending.put(config, value);
         config.set(value);
         ticksLeft = SETTLE_TICKS;
