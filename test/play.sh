@@ -64,6 +64,13 @@ check "right token schedules" "$(code -XPOST -H 'X-Admin-Token: TestToken123' "$
 check "right token cancels" "$(code -XPOST -H 'X-Admin-Token: TestToken123' "$U:8090/api/cancel")" 200
 grep -q TestToken123 "$log" && bad "token shows in server log" || ok "token not in server log"
 click 284 82; clear_box; text 25565; save; shot 05-port-in-use
+check "token kept after a failed port" "$(code -XPOST -H 'X-Admin-Token: TestToken123' "$U:8090/api/cancel")" 200
+sleep 3; check "token still in the config" "$(grep -c 'TestToken123' config/quietrestart-common.toml)" 1
+for p in 8091 8092 8093 8094 8095 8096 8090; do click 284 82; clear_box; text $p; save
+  check "moved to $p" "$(code $U:$p/api/status)" 200
+  check "token works on $p" "$(code -XPOST -H 'X-Admin-Token: TestToken123' "$U:$p/api/cancel")" 200
+done; sleep 3; shot 05b-after-moves
+check "config complete after many changes" "$(grep -cE '^\s*(requiredPercent = 60|windowSeconds = 60|countdownSeconds = 30|afterSeconds = 300|adminToken = "TestToken123")' config/quietrestart-common.toml)" 5
 check "old port kept when new one is taken" "$(code $U:8090/api/status)" 200
 grep -E 'port|enabled|adminToken' config/quietrestart-common.toml | sed 's/TestToken123/<token>/'
 check "config kept 8090" "$(grep -cE 'port = 8090' config/quietrestart-common.toml)" 1
