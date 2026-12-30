@@ -29,4 +29,16 @@ echo stop >&3
 code=$(timeout 30 docker wait $name) || fail "stop did not close it"
 [ "$code" = 0 ] || fail "exit code $code"
 cat "$log"; docker rm $name >/dev/null
+
+# "Restart through host": Docker brings it back here, like a panel does after a crash.
+rm "$work"/run[0-9]*
+docker run -d --name $name --restart on-failure:3 --user 1000:1000 --read-only --tmpfs /tmp:exec --cap-drop ALL \
+  --security-opt no-new-privileges -m 700m --memory-swap 700m -v "$work:/home/container" -w /home/container \
+  -e HOME=/home/container eclipse-temurin:17-jre \
+  java -Xmx400M -cp cls:jna.jar com.quietrestart.RestartHarness host >/dev/null
+for _ in $(seq 60); do docker logs $name >"$log" 2>&1; grep -q 'Done run2' "$log" && break; sleep 1; done
+grep -q 'Done run2 pid=1' "$log" || fail "the host did not start it again"
+[ "$(docker inspect -f '{{.State.Running}} {{.RestartCount}}' $name)" = "true 1" ] || fail "expected one new start by the host"
+cat "$log"; docker rm -f $name >/dev/null
+echo "PASSED: closed and started once by the host"
 echo "PASSED: two restarts, same process, console, arguments and container"

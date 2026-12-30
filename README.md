@@ -81,6 +81,8 @@
 
 Operators can change the server's rules in the game: type `/qr settings` and pick **Server** or **Web**. They are saved in `config/quietrestart-common.toml`.
 
+On a Linux host, a restart keeps the panel online, so the uptime it shows does not reset. Turn on **Restart through host** if you want it to, and your host restarts crashed servers by itself.
+
 | Setting | Default | Meaning |
 |---|---|---|
 | `voting.requiredPercent` | 60 | Share of online players that must vote |

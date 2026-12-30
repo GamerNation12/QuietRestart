@@ -68,6 +68,20 @@ final class ServerRelaunch {
         builder.start();
     }
 
+    /** Ends this process as if it crashed: hosts bring those back, but may leave a normal exit alone. */
+    static void closeForHost(Thread serverThread) {
+        new Thread(() -> { // not a daemon, or Java could end normally first
+            try {
+                serverThread.join();
+                Thread.sleep(3000); // lets the server's own cleanup finish
+            } catch (InterruptedException e) {
+                // close right away
+            }
+            System.out.println("[QuietRestart] Closed. Your host starts the server again.");
+            System.exit(1);
+        }, "QuietRestart exit").start();
+    }
+
     /** Some mods leave threads behind that would keep a stopped server's process open forever. */
     private static void exitAfter(Thread serverThread) {
         Thread t = new Thread(() -> {

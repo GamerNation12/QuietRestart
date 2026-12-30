@@ -16,6 +16,7 @@ public final class QuietRestartConfig {
     public static final ForgeConfigSpec.BooleanValue AUTO_UPDATE;
     public static final ForgeConfigSpec.BooleanValue UPDATE_RESTART;
     public static final ForgeConfigSpec.BooleanValue OFFLINE_SKINS;
+    public static final ForgeConfigSpec.BooleanValue HOST_RESTART;
     public static final ForgeConfigSpec.BooleanValue WEB_ENABLED;
     public static final ForgeConfigSpec.IntValue WEB_PORT;
     public static final ForgeConfigSpec.ConfigValue<String> WEB_TOKEN;
@@ -53,6 +54,12 @@ public final class QuietRestartConfig {
         OFFLINE_SKINS = b.comment("With online-mode=false, show each player the skin of the Minecraft account with their name.")
                 .define("realSkins", true);
         b.pop();
+        b.push("hosting");
+        HOST_RESTART = b.comment(
+                        "Linux only. Close the server completely and let the host start it again, which resets the uptime in its panel.",
+                        "The host must restart crashed servers by itself, or the server stays off.")
+                .define("restartThroughHost", false);
+        b.pop();
         b.push("webConsole");
         WEB_ENABLED = b.comment("Run the web console, a small status page. Dedicated servers only.")
                 .define("enabled", true);
@@ -67,7 +74,7 @@ public final class QuietRestartConfig {
         b.pop();
         SPEC = b.build();
         ALL = List.of(VOTE_PERCENT, VOTE_WINDOW_SECONDS, VOTE_COUNTDOWN_SECONDS, EMPTY_RESTART, EMPTY_LIMIT_SECONDS,
-                EMPTY_NEEDS_VISIT, AUTO_UPDATE, UPDATE_RESTART, OFFLINE_SKINS, WEB_ENABLED, WEB_PORT, WEB_TOKEN);
+                EMPTY_NEEDS_VISIT, AUTO_UPDATE, UPDATE_RESTART, OFFLINE_SKINS, HOST_RESTART, WEB_ENABLED, WEB_PORT, WEB_TOKEN);
     }
 
     private QuietRestartConfig() {}

@@ -530,7 +530,7 @@ public final class RestartManager {
     private static void restartServer(MinecraftServer server) {
         if (relaunchAllowed() && server.isDedicatedServer()) {
             try {
-                ServerRelaunch.start(net.minecraftforge.fml.loading.FMLPaths.GAMEDIR.get(), server.getRunningThread(),
+                if (!HostRestart.start(server)) ServerRelaunch.start(net.minecraftforge.fml.loading.FMLPaths.GAMEDIR.get(), server.getRunningThread(),
                         org.apache.logging.log4j.LogManager::shutdown);
                 for (ServerPlayer p : new ArrayList<>(server.getPlayerList().getPlayers())) {
                     p.connection.disconnect(Component.literal(

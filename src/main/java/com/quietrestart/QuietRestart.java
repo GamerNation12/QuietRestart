@@ -49,6 +49,7 @@ public final class QuietRestart {
     @SubscribeEvent
     public void onServerStarted(ServerStartedEvent event) {
         RestartManager.resetForServerStart();
+        HostRestart.onServerStarted();
         FmLinks.load();
         WebConsole.refresh(event.getServer());
     }
@@ -62,6 +63,9 @@ public final class QuietRestart {
     public void onPlayerLoggedIn(PlayerEvent.PlayerLoggedInEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) {
             RestartManager.sendStatusTo(player);
+            if (HostRestart.wasTurnedOff() && player.hasPermissions(2)) {
+                player.sendSystemMessage(RestartMessages.hostDidNotRestart());
+            }
             if (Updater.readyVersion() != null && player.server.isDedicatedServer() && player.hasPermissions(2)) {
                 player.sendSystemMessage(RestartMessages.updateReady(Updater.readyVersion()));
             }

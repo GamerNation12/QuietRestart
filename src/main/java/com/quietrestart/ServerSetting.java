@@ -32,10 +32,12 @@ public enum ServerSetting {
             "Warn everyone and restart once an update has downloaded."),
     OFFLINE_SKINS(QuietRestartConfig.OFFLINE_SKINS, SWITCH, "Real skins",
             "Only matters when online-mode is false in server.properties."),
+    HOST_RESTART(QuietRestartConfig.HOST_RESTART, SWITCH, "Restart through host",
+            "Closes the server fully so your host starts it again. Resets the uptime in its panel. Only works if the host restarts crashed servers."),
     WEB_ENABLED(QuietRestartConfig.WEB_ENABLED, SWITCH, "Web console",
             "A small page that shows the server's restart status in a browser."),
     WEB_PORT(QuietRestartConfig.WEB_PORT, PORT, "Port",
-            "1 to 65535. Your host has to allow this port too.");
+            "1 to 65535. On a host, only ports that its panel lists for your server can be opened.");
 
     public enum Kind { SWITCH, PERCENT, TIME, PORT }
 
@@ -83,6 +85,10 @@ public enum ServerSetting {
         return this == WEB_ENABLED || this == WEB_PORT;
     }
 
+    private boolean offered(boolean web) {
+        return this == HOST_RESTART ? HostRestart.isAvailable() : web || !isWeb();
+    }
+
     private int current() {
         if (this == WEB_PORT) return WebConsole.port(); // may come from outside the config
         Object v = ConfigEdits.get(config);
@@ -101,7 +107,7 @@ public enum ServerSetting {
     /** By name, so versions with different settings still understand each other. */
     static Map<String, Integer> all(boolean web) {
         Map<String, Integer> out = new LinkedHashMap<>();
-        for (ServerSetting s : values()) if (web || !s.isWeb()) out.put(s.name(), s.current());
+        for (ServerSetting s : values()) if (s.offered(web)) out.put(s.name(), s.current());
         return out;
     }
 
@@ -110,7 +116,7 @@ public enum ServerSetting {
         Map<ServerSetting, Integer> changed = new EnumMap<>(ServerSetting.class);
         for (ServerSetting s : values()) {
             Integer value = wanted.get(s.name());
-            if (value != null && (web || !s.isWeb()) && s.change(value)) changed.put(s, value);
+            if (value != null && s.offered(web) && s.change(value)) changed.put(s, value);
         }
         if (!changed.isEmpty()) QuietRestartConfig.SPEC.save();
         return changed;

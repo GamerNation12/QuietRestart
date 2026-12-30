@@ -2,6 +2,15 @@
 
 The section for each version becomes the description of its GitHub release.
 
+## 1.5.12
+
+### ✨ New
+- **Restart through host:** a new switch in `/qr settings` for servers on Linux hosts. It closes the server completely and lets your host start it again, so the uptime in the host's panel resets. It only works if your host restarts crashed servers by itself. If yours doesn't, start the server by hand once and the switch turns itself off.
+
+### 🔧 Improved
+- **What's new:** the page is easier to read, with a card for each change and a colour for new, improved and fixed things.
+- **Web console port:** the settings page now says what to do when the web page doesn't open on a hosted server.
+
 ## 1.5.11
 
 ### ✨ New

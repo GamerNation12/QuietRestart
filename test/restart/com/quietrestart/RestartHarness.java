@@ -30,6 +30,13 @@ public final class RestartHarness {
         System.out.println("Done run" + run + " pid=" + ProcessHandle.current().pid() + " port=" + port.getLocalPort()
                 + " args=" + Arrays.toString(args) + " tricky=[" + System.getProperty("tricky") + "] flags="
                 + ServerRelaunch.ownArguments(false).size());
+        if (args[0].equals("host")) { // started by run.sh with a Docker restart policy
+            if (run == 1) {
+                ServerRelaunch.closeForHost(Thread.currentThread());
+                return;
+            }
+            Thread.sleep(Long.MAX_VALUE);
+        }
         BufferedReader console = new BufferedReader(new InputStreamReader(System.in));
         String line;
         while ((line = console.readLine()) != null) {

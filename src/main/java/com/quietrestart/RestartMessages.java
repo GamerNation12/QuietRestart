@@ -61,6 +61,10 @@ public final class RestartMessages {
         return status("Version " + version + " is installed and starts with the next restart.");
     }
 
+    public static Component hostDidNotRestart() {
+        return status("Your host did not start the server after the last restart, so \"Restart through host\" is off again.");
+    }
+
     public static Component updateRestart(String version) {
         return status("Version " + version + " is downloaded. The server restarts to install it, and your game updates too.");
     }

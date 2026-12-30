@@ -25,9 +25,9 @@ import java.util.Map;
  * and "Web" let operators edit the server's config file, where nothing changes until they press Save.
  */
 public final class SettingsScreen extends Screen {
-    private static final int WIDTH = 250, PAD = 12, TABS = 22, TOP = 50, ROW = 17, CONTROL = 84;
+    private static final int WIDTH = 250, PAD = 12, TABS = 22, TOP = 48, ROW = 16, CONTROL = 84;
     private static final int GAME_HEIGHT = 158; // without tabs
-    private static final int HEIGHT = TOP + ROW * (int) Arrays.stream(ServerSetting.values()).filter(s -> !s.isWeb()).count() + 30;
+    private static final int HEIGHT = TOP + ROW * (int) Arrays.stream(ServerSetting.values()).filter(s -> !s.isWeb()).count() + 28;
     private static final int WEB_ROW = 22, FIELD = 124;
     private static final long NO_REPLY_MS = 4_000L;
 
@@ -391,7 +391,8 @@ public final class SettingsScreen extends Screen {
         g.drawString(font, "Admin token", left, y + WEB_ROW * 2 + 4,
                 removeToken || !tokenText.isEmpty() ? t.accent : GuiStyle.TEXT, false);
         drawLines(g, "Open http://your-server:" + saved.get(ServerSetting.WEB_PORT)
-                + " in a browser. The admin token lets that page schedule and cancel restarts.", left, right, y + WEB_ROW * 4 + 6);
+                + " in a browser. The admin token lets that page schedule and cancel restarts."
+                + "\n\nIf it doesn't open, add this port to your server in your host's panel first.", left, right, y + WEB_ROW * 4 + 6);
         if (mouseX < left || mouseX >= right - FIELD) return null;
         if (mouseY >= y && mouseY < y + WEB_ROW) return ServerSetting.WEB_ENABLED;
         return mouseY >= y + WEB_ROW && mouseY < y + WEB_ROW * 2 ? ServerSetting.WEB_PORT : null;
