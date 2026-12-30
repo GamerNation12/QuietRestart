@@ -20,6 +20,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -41,6 +42,17 @@ final class DjScratchApi {
 
     record Profile(String name, String discordId, int plays, Track latest, List<Ranked> topTracks) {}
 
+    /** A /fm login. The code is in the link; the secret stays on this server. */
+    record Login(String code, String secret, int minutes) {
+        String url() {
+            return SITE + "/link/minecraft?code=" + code;
+        }
+    }
+
+    record Linked(String name, String discordId) {}
+
+    record LoginState(Linked linked, boolean expired) {}
+
     /** A failure whose message is written for the player. */
     static final class ApiException extends RuntimeException {
         ApiException(String message) {
@@ -52,6 +64,7 @@ final class DjScratchApi {
 
     private static final Map<String, Cached> CACHE = new ConcurrentHashMap<>();
     private static final HttpClient HTTP = HttpClient.newBuilder()
+            .version(HttpClient.Version.HTTP_1_1) // a site without https can choke on the offer to use HTTP/2
             .connectTimeout(Duration.ofSeconds(5)).build();
     // Blocking lookups must not borrow the common pool or the server thread.
     private static final ExecutorService POOL = Executors.newFixedThreadPool(4, r -> {
@@ -84,6 +97,44 @@ final class DjScratchApi {
             CACHE.put(key, new Cached(System.currentTimeMillis(), p));
             return p;
         }, POOL);
+    }
+
+    static void later(long seconds, Runnable task) {
+        CompletableFuture.delayedExecutor(seconds, TimeUnit.SECONDS, POOL).execute(task);
+    }
+
+    static CompletableFuture<Login> startLogin(String player) {
+        return CompletableFuture.supplyAsync(() -> {
+            JsonObject body = new JsonObject();
+            body.addProperty("player", player);
+            try {
+                HttpResponse<String> res = post("/api/minecraft/link", body);
+                if (res.statusCode() == 429) {
+                    throw new ApiException("Too many people are logging in right now. Try again in a few minutes.");
+                }
+                if (res.statusCode() == 200) {
+                    JsonObject o = JsonParser.parseString(res.body()).getAsJsonObject();
+                    return new Login(o.get("code").getAsString(), o.get("secret").getAsString(), o.get("minutes").getAsInt());
+                }
+            } catch (ApiException e) {
+                throw e;
+            } catch (Exception e) {
+                // same message as any other answer that makes no sense
+            }
+            throw new ApiException("DJ Scratch's login isn't answering right now. Try again later, or use /fm link <name>.");
+        }, POOL);
+    }
+
+    /** Waits for the answer, so not for the server thread. */
+    static LoginState checkLogin(Login login) throws Exception {
+        JsonObject body = new JsonObject();
+        body.addProperty("secret", login.secret());
+        HttpResponse<String> res = post("/api/minecraft/link/check", body);
+        if (res.statusCode() != 200) throw new IllegalStateException("HTTP " + res.statusCode());
+        JsonObject o = JsonParser.parseString(res.body()).getAsJsonObject();
+        String status = text(o, "status");
+        return new LoginState(status.equals("linked") ? new Linked(text(o, "name"), text(o, "discordId")) : null,
+                status.equals("expired"));
     }
 
     /** The full profile, for all-time top tracks. */
@@ -195,11 +246,23 @@ final class DjScratchApi {
     }
 
     private static HttpResponse<String> get(String url) throws Exception {
-        return HTTP.send(HttpRequest.newBuilder(URI.create(url))
+        return send(request(url).GET());
+    }
+
+    private static HttpResponse<String> post(String path, JsonObject body) throws Exception {
+        return send(request(SITE + path).header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(body.toString())));
+    }
+
+    private static HttpRequest.Builder request(String url) {
+        return HttpRequest.newBuilder(URI.create(url))
                 .timeout(Duration.ofSeconds(20))
                 .header("Accept", "application/json")
-                .header("User-Agent", "QuietRestart")
-                .GET().build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+                .header("User-Agent", "QuietRestart");
+    }
+
+    private static HttpResponse<String> send(HttpRequest.Builder request) throws Exception {
+        return HTTP.send(request.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
     }
 
     private static String encode(String s) {

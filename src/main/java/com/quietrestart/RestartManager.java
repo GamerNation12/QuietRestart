@@ -140,7 +140,7 @@ public final class RestartManager {
                 .then(Commands.literal("login").executes(ctx -> {
                     ServerPlayer player = ctx.getSource().getPlayerOrException();
                     player.sendSystemMessage(WebConsole.isRunning()
-                            ? RestartMessages.webLogin(WebLogins.newCode(player), WebConsole.port(), WebConsole.address())
+                            ? LoginCard.web(WebLogins.newCode(player), WebConsole.port(), WebConsole.address())
                             : RestartMessages.status("The web page is turned off on this server."));
                     return 1;
                 }))

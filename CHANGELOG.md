@@ -2,6 +2,14 @@
 
 The section for each version becomes the description of its GitHub release.
 
+## 1.5.16
+
+### ✨ New
+- **Log in for `/fm`:** type `/fm login` and click the link. The DJ Scratch website asks if the player is yours, and one click links your music. You don't have to type your name any more. `/fm logout` unlinks it.
+
+### 🔧 Improved
+- **`/qr login` is a link:** click it and the web page opens with your code already filled in. It works without setting an address first. You can still copy the code to log in on your phone.
+
 ## 1.5.15
 
 ### ✨ New

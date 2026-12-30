@@ -3,6 +3,7 @@ package com.quietrestart;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.quietrestart.network.ModNetwork;
 import com.quietrestart.network.S2CNowPlayingPacket;
 import net.minecraft.ChatFormatting;
@@ -43,20 +44,54 @@ public final class FmCommand {
                                     top(ctx.getSource(), StringArgumentType.getString(ctx, "profile"));
                                     return 1;
                                 })))
+                .then(Commands.literal("login").executes(ctx -> login(ctx.getSource())))
+                .then(Commands.literal("logout").executes(ctx -> unlink(ctx.getSource())))
                 .then(link("link"))
                 .then(link("setuser")) // the old name, kept working
-                .then(Commands.literal("unlink").executes(ctx -> {
-                    boolean had = FmLinks.remove(ctx.getSource().getPlayerOrException().getUUID());
-                    reply(ctx.getSource(), had ? "Your DJ Scratch profile is unlinked."
-                            : "You have no DJ Scratch profile linked.");
-                    return 1;
-                }))
+                .then(Commands.literal("unlink").executes(ctx -> unlink(ctx.getSource())))
                 .then(Commands.literal("web").executes(ctx -> sendLinks(ctx.getSource())))
                 .then(Commands.literal("repo").executes(ctx -> sendLinks(ctx.getSource())))
                 .then(Commands.argument("profile", StringArgumentType.word()).executes(ctx -> {
                     show(ctx.getSource(), StringArgumentType.getString(ctx, "profile"));
                     return 1;
                 })));
+    }
+
+    private static int unlink(CommandSourceStack src) throws CommandSyntaxException {
+        UUID id = src.getPlayerOrException().getUUID();
+        FmLogins.stop(id);
+        reply(src, FmLinks.remove(id) ? "Your DJ Scratch profile is unlinked." : "You have no DJ Scratch profile linked.");
+        return 1;
+    }
+
+    private static int login(CommandSourceStack src) throws CommandSyntaxException {
+        ServerPlayer player = src.getPlayerOrException();
+        UUID id = player.getUUID();
+        player.displayClientMessage(Component.literal("Asking DJ Scratch..."), true);
+        FmLogins.start(player, linked -> {
+            FmLinks.set(id, linked.name(), linked.discordId());
+            ServerPlayer now = src.getServer().getPlayerList().getPlayer(id); // a new one after dying
+            if (now == null) return;
+            CommandSourceStack to = now.createCommandSourceStack();
+            to.sendSuccess(() -> linkedTo(linked.name()), false);
+            show(to, linked.name());
+        }, () -> {
+            ServerPlayer now = src.getServer().getPlayerList().getPlayer(id);
+            if (now != null) reply(now.createCommandSourceStack(), "That login ran out. Type /fm login for a new link.");
+        }).whenCompleteAsync((login, error) -> {
+            if (error != null) {
+                fail(src, error);
+                return;
+            }
+            src.sendSuccess(() -> LoginCard.of(prefix().append(text("Link your music to Minecraft", ChatFormatting.WHITE)),
+                    "Click here to log in", login.url(), "Works once, for " + login.minutes() + " minutes.", null), false);
+        }, src.getServer());
+        return 1;
+    }
+
+    private static Component linkedTo(String name) {
+        return prefix().append(text("Linked to ", ChatFormatting.GRAY)).append(text(name, ChatFormatting.WHITE))
+                .append(text(". Use /fm to show everyone your song.", ChatFormatting.GRAY));
     }
 
     private static LiteralArgumentBuilder<CommandSourceStack> link(String literal) {
@@ -67,10 +102,9 @@ public final class FmCommand {
                     String user = StringArgumentType.getString(ctx, "profile");
                     // Only save names the bot knows, so typos show up right away.
                     lookup(src, user, profile -> {
+                        FmLogins.stop(player.getUUID());
                         FmLinks.set(player.getUUID(), user, profile.discordId());
-                        src.sendSuccess(() -> prefix().append(text("Linked to ", ChatFormatting.GRAY))
-                                .append(text(profile.name(), ChatFormatting.WHITE))
-                                .append(text(". Use /fm to show everyone your song.", ChatFormatting.GRAY)), false);
+                        src.sendSuccess(() -> linkedTo(profile.name()), false);
                         display(src, user, profile);
                     });
                     return 1;
@@ -82,10 +116,11 @@ public final class FmCommand {
         FmLinks.Link link = player == null ? null : FmLinks.get(player.getUUID());
         String user = link != null ? link.name() : System.getenv().getOrDefault("LASTFM_USER", "").trim();
         if (user.isEmpty()) {
-            src.sendFailure(Component.literal("Link your DJ Scratch profile first: ")
-                    .append(Component.literal("/fm link <Last.fm or Discord name>").withStyle(s -> s
-                            .withUnderlined(true)
-                            .withClickEvent(new ClickEvent(ClickEvent.Action.SUGGEST_COMMAND, "/fm link ")))));
+            src.sendFailure(Component.literal("Link your music first: ")
+                    .append(Component.literal("/fm login").withStyle(s -> s
+                            .withColor(ChatFormatting.GREEN).withUnderlined(true)
+                            .withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, "/fm login"))
+                            .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, Component.literal("Click to log in"))))));
             return 0;
         }
         action.accept(user);
@@ -115,10 +150,14 @@ public final class FmCommand {
                 then.accept(profile);
                 return;
             }
-            Throwable cause = error.getCause() == null ? error : error.getCause();
-            src.sendFailure(Component.literal(cause instanceof DjScratchApi.ApiException
-                    ? cause.getMessage() : "Could not look up that profile."));
+            fail(src, error);
         }, src.getServer());
+    }
+
+    private static void fail(CommandSourceStack src, Throwable error) {
+        Throwable cause = error.getCause() == null ? error : error.getCause();
+        src.sendFailure(Component.literal(cause instanceof DjScratchApi.ApiException
+                ? cause.getMessage() : "Could not look up that profile."));
     }
 
     private static void show(CommandSourceStack src, String user) {

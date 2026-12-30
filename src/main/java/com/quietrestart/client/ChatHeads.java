@@ -1,6 +1,7 @@
 package com.quietrestart.client;
 
 import com.mojang.authlib.minecraft.MinecraftProfileTexture;
+import com.quietrestart.LoginCard;
 import com.quietrestart.QuietRestart;
 import com.quietrestart.WebChat;
 import net.minecraft.ChatFormatting;
@@ -10,6 +11,8 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.PlayerFaceRenderer;
 import net.minecraft.client.multiplayer.PlayerInfo;
+import net.minecraft.client.multiplayer.ServerData;
+import net.minecraft.client.multiplayer.resolver.ServerAddress;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
@@ -55,6 +58,10 @@ final class ChatHeads {
             event.setMessage(line(name, Component.literal(name), args[1], true));
             return;
         }
+        if (key.equals(LoginCard.WEB_KEY) && args.length == 2) {
+            event.setMessage(LoginCard.web(text(args[0]), "http://" + serverHost() + ":" + text(args[1])));
+            return;
+        }
         if (!GuiStyle.chatHeads) return;
         // System messages come with an empty sender.
         PlayerInfo sender = event instanceof ClientChatReceivedEvent.System || event.getSender() == null || Minecraft.getInstance().getConnection() == null ? null
@@ -70,6 +77,13 @@ final class ChatHeads {
         } else {
             headInside(event, message);
         }
+    }
+
+    /** Where this game connected to. The web page runs on the same machine. */
+    private static String serverHost() {
+        ServerData server = Minecraft.getInstance().getCurrentServer();
+        String host = server == null ? "localhost" : ServerAddress.parseString(server.ip).getHost();
+        return host.contains(":") ? "[" + host + "]" : host; // IPv6
     }
 
     /** Joining players aren't in the list yet when their message arrives. */

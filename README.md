@@ -41,13 +41,13 @@ Joins, deaths and votes get them too. Messages from the web page have a small **
 
 ### Your song with `/fm`
 
-Link your Last.fm or [DJ Scratch](https://dj-scratch.is-a-fullstack.dev) name once with `/fm link <name>`. Then `/fm` shows your song to everyone.
+Type `/fm login` once and click the link to log in with [DJ Scratch](https://dj-scratch.is-a-fullstack.dev). Then `/fm` shows your song to everyone.
 
 <div align="center"><img src="preview/quietrestart-fm.png" width="820" alt="A song with its cover, artist and links in chat"></div>
 
 ### A web page for your server
 
-Type `/qr login` in the game to log in. There is no password to remember.
+Type `/qr login` in the game and click the link. There is no password to remember.
 
 <div align="center"><img src="preview/quietrestart-web.png" width="820" alt="The web page with a running vote, the game's chat and the answer to a command"></div>
 
@@ -82,18 +82,18 @@ You only do this once. After that, the mod updates itself.
 | `/qr vote`, `/qr withdraw` | Votes, or takes your vote back | Everyone |
 | `/qr settings` | Opens the settings page, with the server's rules for operators | Everyone |
 | `/qr changelog` | Shows what changed in every version | Everyone |
-| `/qr login`, `/qr logout` | Gives you a code for the web page, or logs you out there | Everyone |
+| `/qr login`, `/qr logout` | Gives you a link that logs you in to the web page, or logs you out there | Everyone |
 | `/qr address <address>` | Sets the web page's own address | Operators |
 | `/qr status`, `/qr about` | Shows the current status, or the version | Everyone |
 | `/qr schedule <seconds> [reason]` | Schedules a restart | Operators |
 | `/qr cancel` | Cancels a vote or restart | Operators |
 | `/qr pause`, `/qr resume` | Turns voting off or on | Operators |
 | `/qr update` | Checks for a new version now | Operators |
-| `/fm link <name>` | Links your Last.fm or DJ Scratch name | Everyone |
+| `/fm login`, `/fm logout` | Links your music with a click, or unlinks it | Everyone |
+| `/fm link <name>` | Links a Last.fm or DJ Scratch name by hand | Everyone |
 | `/fm` | Posts your current song in chat | Everyone |
 | `/fm <name>` | Shows someone else's song, only to you | Everyone |
 | `/fm top` | Lists your top 5 tracks | Everyone |
-| `/fm unlink` | Removes your link | Everyone |
 
 `/quietrestart` works the same as `/qr`.
 
@@ -131,9 +131,9 @@ The server starts itself again after a restart. If your host already does that, 
 
 The server also has a web page on port 8080, with the restart status, the game's chat and everyone who is online. Anyone who can open the page can read the chat, but private messages never show. Operators can turn it or its chat off and change the port in the game: type `/qr settings` and pick **Web**.
 
-Type `/qr login` in the game to get a code for the page. It works once, for 3 minutes. After that you can write in the chat and vote there, and operators can schedule and cancel restarts and change the settings. Type `/` in the chat box to run a command with the permissions you have in the game. `/qr logout` logs you out in every browser.
+Type `/qr login` in the game and click the link to log in. It works once, for 3 minutes. The link uses the address you joined the server with, so set the page's own address with `/qr address` if you join through something like playit.gg. After that you can write in the chat and vote there, and operators can schedule and cancel restarts and change the settings. Type `/` in the chat box to run a command with the permissions you have in the game. `/qr logout` logs you out in every browser.
 
-If you have a domain that points to the page, type `/qr address mc.example.com`. Players then get a link to click, and link previews use it too. The page itself has no encryption, so put it behind something like Cloudflare if you want `https`.
+If you have a domain that points to the page, type `/qr address mc.example.com`. `/qr login` and link previews then use it. The page itself has no encryption, so put it behind something like Cloudflare if you want `https`.
 
 The `QUIETRESTART_WEB_PORT` environment variable still works until you set the port in the game.
 
