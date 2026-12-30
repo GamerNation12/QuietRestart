@@ -12,6 +12,7 @@ public final class QuietRestartConfig {
     public static final ForgeConfigSpec.IntValue EMPTY_LIMIT_SECONDS;
     public static final ForgeConfigSpec.BooleanValue EMPTY_NEEDS_VISIT;
     public static final ForgeConfigSpec.BooleanValue AUTO_UPDATE;
+    public static final ForgeConfigSpec.BooleanValue UPDATE_RESTART;
     public static final ForgeConfigSpec.BooleanValue OFFLINE_SKINS;
 
     static {
@@ -37,6 +38,8 @@ public final class QuietRestartConfig {
         b.push("updates");
         AUTO_UPDATE = b.comment("Download new versions from GitHub. They start with the next restart.")
                 .define("automatic", true);
+        UPDATE_RESTART = b.comment("Restart the server by itself once a new version is downloaded, after warning everyone.")
+                .define("restartServer", true);
         b.pop();
         b.push("offlineMode");
         OFFLINE_SKINS = b.comment("With online-mode=false, show each player the skin of the Minecraft account with their name.")

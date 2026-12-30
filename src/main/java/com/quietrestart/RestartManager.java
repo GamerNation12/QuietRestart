@@ -25,6 +25,10 @@ public final class RestartManager {
     private static final int MAX_REASON = 100; // the status packet holds at most 128
     private static final long REVOTE_COOLDOWN_MS = 10_000L;
     private static final int SYNC_HEARTBEAT_SECONDS = 15;
+    private static final int UPDATE_COUNTDOWN_SECONDS = 60;
+    private static final int UPDATE_COUNTDOWN_EMPTY_SECONDS = 10;
+    /** Players' games look for this at the start of the reason and then fetch the update too. */
+    public static final String UPDATE_REASON = "Updating QuietRestart to ";
 
     private static boolean enabled = true;
     private static long startTimeMs = System.currentTimeMillis();
@@ -45,6 +49,7 @@ public final class RestartManager {
 
     /** The server list text to put back, or null while it is showing. Never written to disk. */
     private static String normalMotd = null;
+    private static String updateTried = "";
 
     private static UUID lastVoterUuid = null;
     private static String lastVoterName = "";
@@ -397,6 +402,8 @@ public final class RestartManager {
             }
         }
 
+        if (restartCountdown < 0) restartForUpdate(server);
+
         boolean active = restartCountdown >= 0 || voteSecondsRemaining > 0;
         if (restartCountdown >= 0) {
             restartCountdown = Math.max(0, restartCountdown - 1);
@@ -439,6 +446,30 @@ public final class RestartManager {
         }
     }
 
+    /** Once per version, so an update that doesn't load can't restart the server over and over. */
+    private static void restartForUpdate(MinecraftServer server) {
+        String version = Updater.readyVersion();
+        if (version == null || !server.isDedicatedServer() || !relaunchAllowed()
+                || !QuietRestartConfig.UPDATE_RESTART.get() || version.equals(updateTried)) return;
+        updateTried = version;
+        try {
+            java.nio.file.Path record = net.minecraftforge.fml.loading.FMLPaths.CONFIGDIR.get()
+                    .resolve("quietrestart-last-update.txt");
+            if (java.nio.file.Files.exists(record)
+                    && version.equals(java.nio.file.Files.readString(record).strip())) return;
+            java.nio.file.Files.writeString(record, version);
+        } catch (java.io.IOException e) {
+            return; // without the record it could loop, so leave it for the next normal restart
+        }
+        server.getPlayerList().broadcastSystemMessage(RestartMessages.updateRestart(version), false);
+        scheduleRestart(server, server.getPlayerCount() == 0 ? UPDATE_COUNTDOWN_EMPTY_SECONDS
+                : UPDATE_COUNTDOWN_SECONDS, UPDATE_REASON + version);
+    }
+
+    private static boolean relaunchAllowed() {
+        return !"false".equalsIgnoreCase(System.getProperty("quietrestart.autoRestart", "true"));
+    }
+
     /**
      * Actually brings the server back up: spawns a fresh copy of this very
      * command line (it waits a few seconds so the port is free), then stops
@@ -446,8 +477,7 @@ public final class RestartManager {
      * Disable with -Dquietrestart.autoRestart=false. Dedicated servers only.
      */
     private static void restartServer(MinecraftServer server) {
-        boolean auto = !"false".equalsIgnoreCase(System.getProperty("quietrestart.autoRestart", "true"));
-        if (auto && server.isDedicatedServer()) {
+        if (relaunchAllowed() && server.isDedicatedServer()) {
             try {
                 java.nio.file.Path script = ServerRelaunch.start(net.minecraftforge.fml.loading.FMLPaths.GAMEDIR.get());
                 for (ServerPlayer p : new ArrayList<>(server.getPlayerList().getPlayers())) {
@@ -456,6 +486,11 @@ public final class RestartManager {
                 }
                 System.out.println("[QuietRestart] Restarting server via relaunch script: " + script);
             } catch (Exception e) {
+                if (reason.startsWith(UPDATE_REASON)) { // nobody asked for this one, so stay up
+                    System.err.println("[QuietRestart] Could not restart for the update: " + e);
+                    cancelRestart(server, "The update starts with the next restart");
+                    return;
+                }
                 System.err.println("[QuietRestart] Auto-restart relaunch failed (" + e + "); stopping instead.");
             }
         }

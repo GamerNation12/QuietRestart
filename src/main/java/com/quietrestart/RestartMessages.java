@@ -61,6 +61,10 @@ public final class RestartMessages {
         return status("Version " + version + " is installed and starts with the next restart.");
     }
 
+    public static Component updateRestart(String version) {
+        return status("Version " + version + " is downloaded. The server restarts to install it, and your game updates too.");
+    }
+
     public static Component votingToggled(boolean enabled) {
         return prefix().append(Component.literal(enabled
                 ? "Restart voting is open again." : "Restart voting is paused.")

@@ -2,6 +2,12 @@
 
 The section for each version becomes the description of its GitHub release.
 
+## 1.5.6
+
+### ✨ New
+- **Servers update by themselves:** once a new version has downloaded, the server warns everyone, restarts after a minute and comes back updated. Turn this off with `restartServer` in the config.
+- **Players update along with the server:** their game downloads the same update during the countdown, then asks them to restart Minecraft when the server closes.
+
 ## 1.5.5
 
 ### ✨ New

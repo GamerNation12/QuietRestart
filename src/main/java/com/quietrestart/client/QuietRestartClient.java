@@ -2,11 +2,14 @@ package com.quietrestart.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import com.quietrestart.QuietRestart;
+import com.quietrestart.QuietRestartConfig;
+import com.quietrestart.RestartManager;
 import com.quietrestart.Updater;
 import com.quietrestart.network.S2CStatusPacket;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.toasts.SystemToast;
+import net.minecraft.client.gui.screens.DisconnectedScreen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
@@ -65,7 +68,20 @@ public final class QuietRestartClient {
         }
     }
 
+    private static String updateAskedFor = "";
+
+    /** The server is about to restart for an update, so get it now instead of at the next regular check. */
+    private static void updateAlongside(S2CStatusPacket status) {
+        String reason = status.reason();
+        if (status.restartCountdown() < 0 || reason == null || !reason.startsWith(RestartManager.UPDATE_REASON)
+                || reason.equals(updateAskedFor) || Updater.readyVersion() != null
+                || !QuietRestartConfig.AUTO_UPDATE.get()) return;
+        updateAskedFor = reason;
+        Updater.check();
+    }
+
     public static void applyStatus(S2CStatusPacket status) {
+        updateAlongside(status);
         playSounds(lastStatus, status);
         lastStatus = status;
         lastStatusAt = System.currentTimeMillis();
@@ -106,7 +122,8 @@ public final class QuietRestartClient {
             if (updateButton != null) updateButton.visible = Updater.readyVersion() != null;
             // Never over a game in progress: there, a toast says it and the pop-up waits until they leave.
             if (Updater.readyVersion() != null && mc.getOverlay() == null
-                    && (mc.screen instanceof TitleScreen || mc.screen instanceof JoinMultiplayerScreen)) {
+                    && (mc.screen instanceof TitleScreen || mc.screen instanceof JoinMultiplayerScreen
+                    || mc.screen instanceof DisconnectedScreen)) {
                 boolean required = UpdatePopup.isRequired();
                 if (required || !popupShown) {
                     popupShown = true;
