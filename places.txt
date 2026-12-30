@@ -1,0 +1,8 @@
+[08:04:35] [Server thread/INFO] [minecraft/MinecraftServer]: GamerNation12 has the following entity data: [1762.5d, 111.0d, -1913.5d]
+[08:04:44] [Server thread/INFO] [minecraft/MinecraftServer]: GamerNation12 has the following entity data: [1758.5d, 109.0d, -1916.5d]
+[08:04:53] [Server thread/INFO] [minecraft/MinecraftServer]: GamerNation12 has the following entity data: [1805.5d, 118.0d, -1900.5d]
+[08:05:02] [Server thread/INFO] [minecraft/MinecraftServer]: GamerNation12 has the following entity data: [1804.5d, 120.0d, -1903.5d]
+[08:05:11] [Server thread/INFO] [minecraft/MinecraftServer]: GamerNation12 has the following entity data: [1725.5d, 114.0d, -1933.5d]
+[08:05:21] [Server thread/INFO] [minecraft/MinecraftServer]: GamerNation12 has the following entity data: [1717.5d, 96.0d, -1942.5d]
+[08:05:30] [Server thread/INFO] [minecraft/MinecraftServer]: GamerNation12 has the following entity data: [1844.5d, 63.0d, -1878.5d]
+[08:05:39] [Server thread/INFO] [minecraft/MinecraftServer]: GamerNation12 has the following entity data: [1840.5d, 63.0d, -1877.5d]

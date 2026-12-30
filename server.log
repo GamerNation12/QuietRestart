@@ -1,0 +1,186 @@
+2026-12-30 08:00:50,054 main WARN Advanced terminal features are not available in this environment
+[08:00:50] [main/INFO] [cp.mo.mo.Launcher/MODLAUNCHER]: ModLauncher running: args [--launchTarget, forgeserver, --fml.forgeVersion, 47.4.32, --fml.mcVersion, 1.20.1, --fml.forgeGroup, net.minecraftforge, --fml.mcpVersion, 20230612.114412, nogui]
+[08:00:50] [main/INFO] [cp.mo.mo.Launcher/MODLAUNCHER]: ModLauncher 10.0.9+10.0.9+main.dcd20f30 starting: java version 17.0.21.1 by Eclipse Adoptium; OS Linux arch amd64 version 6.8.0-1077-azure
+[08:00:50] [main/WARN] [ne.mi.fm.lo.FMLConfig/CORE]: Configuration file /home/runner/work/QuietRestart/rec/server/config/fml.toml is not correct. Correcting
+[08:00:50] [main/INFO] [ne.mi.fm.lo.FMLConfig/CORE]: Incorrect key [earlyWindowSkipGLVersions] was corrected from null to []
+[08:00:50] [main/INFO] [ne.mi.fm.lo.FMLConfig/CORE]: Incorrect key [earlyWindowLogHelpMessage] was corrected from null to true
+[08:00:50] [main/INFO] [ne.mi.fm.lo.FMLConfig/CORE]: Incorrect key [earlyWindowSquir] was corrected from null to false
+[08:00:50] [main/INFO] [ne.mi.fm.lo.FMLConfig/CORE]: Incorrect key [earlyWindowShowCPU] was corrected from null to false
+[08:00:50] [main/INFO] [ne.mi.fm.lo.ImmediateWindowHandler/]: ImmediateWindowProvider not loading because launch target is forgeserver
+[08:00:50] [main/INFO] [mixin/]: SpongePowered MIXIN Subsystem Version=0.8.5 Source=union:/home/runner/work/QuietRestart/rec/server/libraries/org/spongepowered/mixin/0.8.5/mixin-0.8.5.jar%2365!/ Service=ModLauncher Env=SERVER
+[08:00:50] [main/WARN] [ne.mi.fm.lo.mo.ModFileParser/LOADING]: Mod file /home/runner/work/QuietRestart/rec/server/libraries/net/minecraftforge/fmlcore/1.20.1-47.4.32/fmlcore-1.20.1-47.4.32.jar is missing mods.toml file
+[08:00:50] [main/WARN] [ne.mi.fm.lo.mo.ModFileParser/LOADING]: Mod file /home/runner/work/QuietRestart/rec/server/libraries/net/minecraftforge/javafmllanguage/1.20.1-47.4.32/javafmllanguage-1.20.1-47.4.32.jar is missing mods.toml file
+[08:00:50] [main/WARN] [ne.mi.fm.lo.mo.ModFileParser/LOADING]: Mod file /home/runner/work/QuietRestart/rec/server/libraries/net/minecraftforge/lowcodelanguage/1.20.1-47.4.32/lowcodelanguage-1.20.1-47.4.32.jar is missing mods.toml file
+[08:00:50] [main/WARN] [ne.mi.fm.lo.mo.ModFileParser/LOADING]: Mod file /home/runner/work/QuietRestart/rec/server/libraries/net/minecraftforge/mclanguage/1.20.1-47.4.32/mclanguage-1.20.1-47.4.32.jar is missing mods.toml file
+[08:00:50] [main/INFO] [ne.mi.fm.lo.mo.JarInJarDependencyLocator/]: No dependencies to load found. Skipping!
+[08:00:51] [main/INFO] [cp.mo.mo.LaunchServiceHandler/MODLAUNCHER]: Launching target 'forgeserver' with arguments [nogui]
+[08:00:56] [modloading-worker-0/INFO] [ne.mi.co.ForgeMod/FORGEMOD]: Forge mod loading, version 47.4.32, for MC 1.20.1 with MCP 20230612.114412
+[08:00:56] [modloading-worker-0/INFO] [ne.mi.co.MinecraftForge/FORGE]: MinecraftForge v47.4.32 Initialized
+[08:00:56] [main/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Configuration file /home/runner/work/QuietRestart/rec/server/config/quietrestart-common.toml is not correct. Correcting
+[08:00:56] [main/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key voting was corrected from null to its default, SimpleCommentedConfig:{}. 
+[08:00:56] [main/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key voting.requiredPercent was corrected from null to its default, 60. 
+[08:00:56] [main/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key voting.windowSeconds was corrected from null to its default, 60. 
+[08:00:56] [main/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key voting.countdownSeconds was corrected from null to its default, 30. 
+[08:00:56] [main/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key emptyServer was corrected from null to its default, SimpleCommentedConfig:{}. 
+[08:00:56] [main/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key emptyServer.enabled was corrected from null to its default, true. 
+[08:00:56] [main/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key emptyServer.afterSeconds was corrected from null to its default, 300. 
+[08:00:56] [main/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key emptyServer.onlyAfterPlayersJoined was corrected from null to its default, true. 
+[08:00:56] [main/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key updates was corrected from null to its default, SimpleCommentedConfig:{}. 
+[08:00:56] [main/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key updates.automatic was corrected from null to its default, true. 
+[08:00:56] [main/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key updates.restartServer was corrected from null to its default, true. 
+[08:00:56] [main/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key offlineMode was corrected from null to its default, SimpleCommentedConfig:{}. 
+[08:00:56] [main/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key offlineMode.realSkins was corrected from null to its default, true. 
+[08:00:56] [main/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key webConsole was corrected from null to its default, SimpleCommentedConfig:{}. 
+[08:00:56] [main/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key webConsole.enabled was corrected from null to its default, true. 
+[08:00:56] [main/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key webConsole.port was corrected from null to its default, 0. 
+[08:00:56] [main/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key webConsole.adminToken was corrected from null to its default, . 
+[08:00:56] [Forge Version Check/INFO] [ne.mi.fm.VersionChecker/]: [forge] Starting version check at https://files.minecraftforge.net/net/minecraftforge/forge/promotions_slim.json
+[08:00:56] [QuietRestart updater/INFO] [co.qu.Updater/]: [QuietRestart] Checking GitHub for updates (this is version 1.5.11)
+[08:00:57] [Forge Version Check/INFO] [ne.mi.fm.VersionChecker/]: [forge] Found status: UP_TO_DATE Current: 47.4.32 Target: null
+[08:00:57] [Forge Version Check/INFO] [ne.mi.fm.VersionChecker/]: [quietrestart] Starting version check at https://github.com/GamerNation12/QuietRestart/releases/latest/download/update.json
+[08:00:57] [QuietRestart updater/INFO] [co.qu.Updater/]: [QuietRestart] This is the newest version.
+[08:00:57] [Forge Version Check/INFO] [ne.mi.fm.VersionChecker/]: [quietrestart] Found status: UP_TO_DATE Current: 1.5.11 Target: null
+[08:00:57] [main/INFO] [mojang/YggdrasilAuthenticationService]: Environment: authHost='https://authserver.mojang.com', accountsHost='https://api.mojang.com', sessionHost='https://sessionserver.mojang.com', servicesHost='https://api.minecraftservices.com', name='PROD'
+[08:00:57] [main/WARN] [minecraft/VanillaPackResourcesBuilder]: Assets URL 'union:/home/runner/work/QuietRestart/rec/server/libraries/net/minecraft/server/1.20.1-20230612.114412/server-1.20.1-20230612.114412-srg.jar%23103!/assets/.mcassetsroot' uses unexpected schema
+[08:00:57] [main/WARN] [minecraft/VanillaPackResourcesBuilder]: Assets URL 'union:/home/runner/work/QuietRestart/rec/server/libraries/net/minecraft/server/1.20.1-20230612.114412/server-1.20.1-20230612.114412-srg.jar%23103!/data/.mcassetsroot' uses unexpected schema
+[08:00:59] [main/INFO] [minecraft/RecipeManager]: Loaded 7 recipes
+[08:00:59] [main/INFO] [minecraft/AdvancementList]: Loaded 1271 advancements
+[08:00:59] [Server thread/INFO] [minecraft/DedicatedServer]: Starting minecraft server version 1.20.1
+[08:00:59] [Server thread/INFO] [minecraft/DedicatedServer]: Loading properties
+[08:00:59] [Server thread/INFO] [minecraft/DedicatedServer]: Default game type: CREATIVE
+[08:00:59] [Server thread/INFO] [minecraft/MinecraftServer]: Generating keypair
+[08:00:59] [Server thread/INFO] [minecraft/DedicatedServer]: Starting Minecraft server on *:25565
+[08:00:59] [Server thread/INFO] [minecraft/ServerConnectionListener]: Using epoll channel type
+[08:00:59] [Server thread/WARN] [minecraft/DedicatedServer]: **** SERVER IS RUNNING IN OFFLINE/INSECURE MODE!
+[08:00:59] [Server thread/WARN] [minecraft/DedicatedServer]: The server will make no attempt to authenticate usernames. Beware.
+[08:00:59] [Server thread/WARN] [minecraft/DedicatedServer]: While this makes the game possible to play without internet access, it also opens up the ability for hackers to connect with any username they choose.
+[08:00:59] [Server thread/WARN] [minecraft/DedicatedServer]: To change this, set "online-mode" to "true" in the server.properties file.
+[08:00:59] [Server thread/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Configuration file ./world/serverconfig/forge-server.toml is not correct. Correcting
+[08:00:59] [Server thread/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key server was corrected from null to its default, SimpleCommentedConfig:{}. 
+[08:00:59] [Server thread/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key server.removeErroringBlockEntities was corrected from null to its default, false. 
+[08:00:59] [Server thread/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key server.removeErroringEntities was corrected from null to its default, false. 
+[08:00:59] [Server thread/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key server.fullBoundingBoxLadders was corrected from null to its default, false. 
+[08:00:59] [Server thread/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key server.zombieBaseSummonChance was corrected from null to its default, 0.1. 
+[08:00:59] [Server thread/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key server.zombieBabyChance was corrected from null to its default, 0.05. 
+[08:00:59] [Server thread/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key server.permissionHandler was corrected from null to its default, forge:default_handler. 
+[08:00:59] [Server thread/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key server.advertiseDedicatedServerToLan was corrected from null to its default, true. 
+[08:00:59] [Server thread/WARN] [ne.mi.co.ForgeConfigSpec/CORE]: Incorrect key server.useItemWithDurationZero was corrected from null to its default, false. 
+[08:01:00] [Server thread/INFO] [minecraft/DedicatedServer]: Preparing level "world"
+[08:01:04] [Server thread/INFO] [minecraft/MinecraftServer]: Preparing start region for dimension minecraft:overworld
+[08:01:05] [Worker-Main-3/INFO] [minecraft/LoggerChunkProgressListener]: Preparing spawn area: 0%
+[08:01:05] [Worker-Main-1/INFO] [minecraft/LoggerChunkProgressListener]: Preparing spawn area: 0%
+[08:01:06] [Worker-Main-2/INFO] [minecraft/LoggerChunkProgressListener]: Preparing spawn area: 0%
+[08:01:06] [Worker-Main-2/INFO] [minecraft/LoggerChunkProgressListener]: Preparing spawn area: 0%
+[08:01:06] [Worker-Main-2/INFO] [minecraft/LoggerChunkProgressListener]: Preparing spawn area: 0%
+[08:01:06] [Worker-Main-2/INFO] [minecraft/LoggerChunkProgressListener]: Preparing spawn area: 0%
+[08:01:07] [Worker-Main-1/INFO] [minecraft/LoggerChunkProgressListener]: Preparing spawn area: 0%
+[08:01:07] [Worker-Main-1/INFO] [minecraft/LoggerChunkProgressListener]: Preparing spawn area: 0%
+[08:01:08] [Worker-Main-1/INFO] [minecraft/LoggerChunkProgressListener]: Preparing spawn area: 1%
+[08:01:08] [Worker-Main-3/INFO] [minecraft/LoggerChunkProgressListener]: Preparing spawn area: 2%
+[08:01:09] [Worker-Main-1/INFO] [minecraft/LoggerChunkProgressListener]: Preparing spawn area: 3%
+[08:01:09] [Worker-Main-3/INFO] [minecraft/LoggerChunkProgressListener]: Preparing spawn area: 4%
+[08:01:10] [Worker-Main-1/INFO] [minecraft/LoggerChunkProgressListener]: Preparing spawn area: 5%
+[08:01:10] [Worker-Main-1/INFO] [minecraft/LoggerChunkProgressListener]: Preparing spawn area: 7%
+[08:01:11] [Worker-Main-1/INFO] [minecraft/LoggerChunkProgressListener]: Preparing spawn area: 9%
+[08:01:11] [Worker-Main-2/INFO] [minecraft/LoggerChunkProgressListener]: Preparing spawn area: 10%
+[08:01:12] [Worker-Main-2/INFO] [minecraft/LoggerChunkProgressListener]: Preparing spawn area: 13%
+[08:01:12] [Worker-Main-2/INFO] [minecraft/LoggerChunkProgressListener]: Preparing spawn area: 15%
+[08:01:13] [Worker-Main-3/INFO] [minecraft/LoggerChunkProgressListener]: Preparing spawn area: 16%
+[08:01:13] [Worker-Main-3/INFO] [minecraft/LoggerChunkProgressListener]: Preparing spawn area: 19%
+[08:01:14] [Worker-Main-2/INFO] [minecraft/LoggerChunkProgressListener]: Preparing spawn area: 22%
+[08:01:14] [Worker-Main-2/INFO] [minecraft/LoggerChunkProgressListener]: Preparing spawn area: 24%
+[08:01:15] [Worker-Main-1/INFO] [minecraft/LoggerChunkProgressListener]: Preparing spawn area: 28%
+[08:01:15] [Worker-Main-3/INFO] [minecraft/LoggerChunkProgressListener]: Preparing spawn area: 31%
+[08:01:16] [Worker-Main-2/INFO] [minecraft/LoggerChunkProgressListener]: Preparing spawn area: 34%
+[08:01:16] [Worker-Main-3/INFO] [minecraft/LoggerChunkProgressListener]: Preparing spawn area: 38%
+[08:01:17] [Worker-Main-3/INFO] [minecraft/LoggerChunkProgressListener]: Preparing spawn area: 42%
+[08:01:17] [Worker-Main-3/INFO] [minecraft/LoggerChunkProgressListener]: Preparing spawn area: 44%
+[08:01:18] [Worker-Main-3/INFO] [minecraft/LoggerChunkProgressListener]: Preparing spawn area: 48%
+[08:01:18] [Worker-Main-2/INFO] [minecraft/LoggerChunkProgressListener]: Preparing spawn area: 52%
+[08:01:19] [Worker-Main-1/INFO] [minecraft/LoggerChunkProgressListener]: Preparing spawn area: 54%
+[08:01:19] [Worker-Main-3/INFO] [minecraft/LoggerChunkProgressListener]: Preparing spawn area: 57%
+[08:01:20] [Worker-Main-2/INFO] [minecraft/LoggerChunkProgressListener]: Preparing spawn area: 62%
+[08:01:20] [Worker-Main-1/INFO] [minecraft/LoggerChunkProgressListener]: Preparing spawn area: 65%
+[08:01:21] [Worker-Main-1/INFO] [minecraft/LoggerChunkProgressListener]: Preparing spawn area: 69%
+[08:01:21] [Worker-Main-1/INFO] [minecraft/LoggerChunkProgressListener]: Preparing spawn area: 72%
+[08:01:22] [Worker-Main-3/INFO] [minecraft/LoggerChunkProgressListener]: Preparing spawn area: 75%
+[08:01:22] [Worker-Main-2/INFO] [minecraft/LoggerChunkProgressListener]: Preparing spawn area: 78%
+[08:01:23] [Worker-Main-2/INFO] [minecraft/LoggerChunkProgressListener]: Preparing spawn area: 81%
+[08:01:23] [Worker-Main-2/INFO] [minecraft/LoggerChunkProgressListener]: Preparing spawn area: 84%
+[08:01:24] [Worker-Main-2/INFO] [minecraft/LoggerChunkProgressListener]: Preparing spawn area: 88%
+[08:01:24] [Worker-Main-1/INFO] [minecraft/LoggerChunkProgressListener]: Preparing spawn area: 90%
+[08:01:25] [Worker-Main-2/INFO] [minecraft/LoggerChunkProgressListener]: Preparing spawn area: 94%
+[08:01:25] [Worker-Main-1/INFO] [minecraft/LoggerChunkProgressListener]: Preparing spawn area: 99%
+[08:01:26] [Server thread/INFO] [minecraft/LoggerChunkProgressListener]: Time elapsed: 21590 ms
+[08:01:26] [Server thread/INFO] [minecraft/DedicatedServer]: Done (26.013s)! For help, type "help"
+[08:01:26] [Server thread/INFO] [ne.mi.se.pe.PermissionAPI/]: Successfully initialized permission handler forge:default_handler
+[QuietRestart] Web console listening on http://localhost:8080/
+[08:01:26] [Server thread/INFO] [minecraft/MinecraftServer]: Gamerule doDaylightCycle is now set to: false
+[08:01:27] [Server thread/INFO] [minecraft/MinecraftServer]: Gamerule doWeatherCycle is now set to: false
+[08:01:28] [Server thread/INFO] [minecraft/MinecraftServer]: Gamerule announceAdvancements is now set to: false
+[08:01:29] [Server thread/INFO] [minecraft/MinecraftServer]: Gamerule sendCommandFeedback is now set to: false
+[08:01:30] [Server thread/INFO] [minecraft/MinecraftServer]: Gamerule doMobSpawning is now set to: false
+[08:01:31] [Server thread/INFO] [minecraft/MinecraftServer]: Set the weather to clear
+[08:01:32] [Server thread/INFO] [minecraft/MinecraftServer]: Set the time to 1500
+[08:01:34] [Server thread/INFO] [minecraft/MinecraftServer]: The nearest minecraft:cherry_grove is at [1760, 72, -1920] (2603 blocks away)
+[08:01:34] [Server thread/INFO] [minecraft/LocateCommand]: Locating element minecraft:cherry_grove took 890 ms
+[08:02:02] [Server thread/INFO] [minecraft/PlayerList]: Steve[/[::1]:60666] logged in with entity id 377 at (-37.5, 71.0, -28.5)
+[08:02:02] [Server thread/INFO] [minecraft/MinecraftServer]: Steve joined the game
+[08:02:51] [Server thread/INFO] [minecraft/PlayerList]: Alex[/[::1]:53720] logged in with entity id 384 at (-33.5, 71.0, -26.5)
+[08:02:51] [Server thread/INFO] [minecraft/MinecraftServer]: Alex joined the game
+[08:03:57] [Server thread/INFO] [minecraft/PlayerList]: GamerNation12[/[::1]:35554] logged in with entity id 385 at (-41.5, 71.0, -32.5)
+[08:03:57] [Server thread/INFO] [minecraft/MinecraftServer]: GamerNation12 joined the game
+[08:03:58] [Server thread/INFO] [minecraft/MinecraftServer]: Made GamerNation12 a server operator
+[08:03:59] [Server thread/INFO] [minecraft/MinecraftServer]: Set Steve's game mode to Spectator Mode
+[08:04:00] [Server thread/INFO] [minecraft/MinecraftServer]: Set Alex's game mode to Spectator Mode
+[08:04:16] [Server thread/INFO] [minecraft/MinecraftServer]: Spread 1 player(s) around 1760.5, -1919.5 with an average distance of 0.00 blocks apart
+[08:04:16] [Server thread/WARN] [minecraft/MinecraftServer]: Can't keep up! Is the server overloaded? Running 4310ms or 86 ticks behind
+[08:04:28] [Server thread/INFO] [minecraft/MinecraftServer]: Teleported GamerNation12 to 1762.500000, 111.000000, -1913.500000
+[08:04:35] [Server thread/INFO] [minecraft/MinecraftServer]: GamerNation12 has the following entity data: [1762.5d, 111.0d, -1913.5d]
+[08:04:36] [Server thread/INFO] [minecraft/MinecraftServer]: Spread 1 player(s) around 1760.5, -1919.5 with an average distance of 0.00 blocks apart
+[08:04:37] [Server thread/INFO] [minecraft/MinecraftServer]: Teleported GamerNation12 to 1758.500000, 109.000000, -1916.500000
+[08:04:44] [Server thread/INFO] [minecraft/MinecraftServer]: GamerNation12 has the following entity data: [1758.5d, 109.0d, -1916.5d]
+[08:04:45] [Server thread/INFO] [minecraft/MinecraftServer]: Spread 1 player(s) around 1800.5, -1899.5 with an average distance of 0.00 blocks apart
+[08:04:46] [Server thread/INFO] [minecraft/MinecraftServer]: Teleported GamerNation12 to 1805.500000, 118.000000, -1900.500000
+[08:04:53] [Server thread/INFO] [minecraft/MinecraftServer]: GamerNation12 has the following entity data: [1805.5d, 118.0d, -1900.5d]
+[08:04:54] [Server thread/INFO] [minecraft/MinecraftServer]: Spread 1 player(s) around 1800.5, -1899.5 with an average distance of 0.00 blocks apart
+[08:04:55] [Server thread/INFO] [minecraft/MinecraftServer]: Teleported GamerNation12 to 1804.500000, 120.000000, -1903.500000
+[08:05:02] [Server thread/INFO] [minecraft/MinecraftServer]: GamerNation12 has the following entity data: [1804.5d, 120.0d, -1903.5d]
+[08:05:03] [Server thread/INFO] [minecraft/MinecraftServer]: Spread 1 player(s) around 1720.5, -1939.5 with an average distance of 0.00 blocks apart
+[08:05:04] [Server thread/INFO] [minecraft/MinecraftServer]: Teleported GamerNation12 to 1725.500000, 114.000000, -1933.500000
+[08:05:11] [Server thread/INFO] [minecraft/MinecraftServer]: GamerNation12 has the following entity data: [1725.5d, 114.0d, -1933.5d]
+[08:05:12] [Server thread/INFO] [minecraft/MinecraftServer]: Spread 1 player(s) around 1720.5, -1939.5 with an average distance of 0.00 blocks apart
+[08:05:13] [Server thread/INFO] [minecraft/MinecraftServer]: Teleported GamerNation12 to 1717.500000, 96.000000, -1942.500000
+[08:05:21] [Server thread/INFO] [minecraft/MinecraftServer]: GamerNation12 has the following entity data: [1717.5d, 96.0d, -1942.5d]
+[08:05:22] [Server thread/INFO] [minecraft/MinecraftServer]: Spread 1 player(s) around 1840.5, -1879.5 with an average distance of 0.00 blocks apart
+[08:05:22] [Server thread/WARN] [minecraft/ServerGamePacketListenerImpl]: GamerNation12 moved too quickly! 127.0,-33.0,64.0
+[08:05:23] [Server thread/INFO] [minecraft/MinecraftServer]: Teleported GamerNation12 to 1844.500000, 63.000000, -1878.500000
+[08:05:30] [Server thread/INFO] [minecraft/MinecraftServer]: GamerNation12 has the following entity data: [1844.5d, 63.0d, -1878.5d]
+[08:05:31] [Server thread/INFO] [minecraft/MinecraftServer]: Spread 1 player(s) around 1840.5, -1879.5 with an average distance of 0.00 blocks apart
+[08:05:32] [Server thread/INFO] [minecraft/MinecraftServer]: Teleported GamerNation12 to 1840.500000, 63.000000, -1877.500000
+[08:05:39] [Server thread/INFO] [minecraft/MinecraftServer]: GamerNation12 has the following entity data: [1840.5d, 63.0d, -1877.5d]
+[08:05:40] [Server thread/INFO] [minecraft/MinecraftServer]: Teleported GamerNation12 to 1762.500000, 111.000000, -1913.500000
+[08:05:49] [Server thread/INFO] [minecraft/MinecraftServer]: [QuietRestart] Alex started a restart vote (1/2) • 1:00
+[08:05:51] [Server thread/INFO] [minecraft/MinecraftServer]: [QuietRestart] Restart cancelled: Cancelled by operator
+[08:06:09] [Server thread/INFO] [minecraft/MinecraftServer]: [QuietRestart] Alex started a restart vote (1/2) • 1:00
+[08:06:15] [Server thread/INFO] [minecraft/MinecraftServer]: [QuietRestart] GamerNation12 voted to restart (2/2) • 54s
+[08:06:15] [Server thread/INFO] [minecraft/MinecraftServer]: [QuietRestart] Server restarting in 30s — Vote passed
+[08:06:20] [Server thread/INFO] [minecraft/MinecraftServer]: [QuietRestart] Restart cancelled: Cancelled by GamerNation12
+[08:06:46] [Server thread/INFO] [minecraft/MinecraftServer]: [GamerNation12: [QuietRestart] Web console admin token changed.]
+[QuietRestart] Web console listening on http://localhost:8090/
+[08:06:46] [Server thread/INFO] [minecraft/MinecraftServer]: [GamerNation12: [QuietRestart] Settings changed. Port: 8090]
+[08:06:53] [Server thread/INFO] [minecraft/MinecraftServer]: [QuietRestart] Server restarting in 10s — Scheduled by GamerNation12
+[08:07:00] [Server thread/INFO] [minecraft/MinecraftServer]: [QuietRestart] Server restarting in 3s — Scheduled by GamerNation12
+[08:07:01] [Server thread/INFO] [minecraft/MinecraftServer]: [QuietRestart] Server restarting in 2s — Scheduled by GamerNation12
+[08:07:02] [Server thread/INFO] [minecraft/MinecraftServer]: [QuietRestart] Server restarting in 1s — Scheduled by GamerNation12
+[08:07:02] [Server thread/INFO] [minecraft/MinecraftServer]: Stopping the server
+[08:07:02] [Server thread/INFO] [minecraft/MinecraftServer]: Stopping server
+[08:07:02] [Server thread/INFO] [minecraft/MinecraftServer]: Saving players
+[08:07:02] [Server thread/INFO] [minecraft/MinecraftServer]: Saving worlds
+[08:07:04] [Server thread/INFO] [minecraft/MinecraftServer]: Saving chunks for level 'ServerLevel[world]'/minecraft:overworld
+[08:07:07] [Server thread/INFO] [minecraft/MinecraftServer]: Saving chunks for level 'ServerLevel[world]'/minecraft:the_end
+[08:07:07] [Server thread/INFO] [minecraft/MinecraftServer]: Saving chunks for level 'ServerLevel[world]'/minecraft:the_nether
+[08:07:07] [Server thread/INFO] [minecraft/MinecraftServer]: ThreadedAnvilChunkStorage (world): All chunks are saved
+[08:07:07] [Server thread/INFO] [minecraft/MinecraftServer]: ThreadedAnvilChunkStorage (DIM1): All chunks are saved
+[08:07:07] [Server thread/INFO] [minecraft/MinecraftServer]: ThreadedAnvilChunkStorage (DIM-1): All chunks are saved
+[08:07:07] [Server thread/INFO] [minecraft/MinecraftServer]: ThreadedAnvilChunkStorage: All dimensions are saved
