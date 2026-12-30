@@ -2,6 +2,8 @@ package com.quietrestart;
 
 import net.minecraftforge.common.ForgeConfigSpec;
 
+import java.util.List;
+
 /** Server-side rules, stored in config/quietrestart-common.toml. */
 public final class QuietRestartConfig {
     public static final ForgeConfigSpec SPEC;
@@ -17,6 +19,9 @@ public final class QuietRestartConfig {
     public static final ForgeConfigSpec.BooleanValue WEB_ENABLED;
     public static final ForgeConfigSpec.IntValue WEB_PORT;
     public static final ForgeConfigSpec.ConfigValue<String> WEB_TOKEN;
+
+    /** Everything operators can change while the server runs. */
+    static final List<ForgeConfigSpec.ConfigValue<?>> ALL;
 
     static {
         ForgeConfigSpec.Builder b = new ForgeConfigSpec.Builder();
@@ -61,6 +66,8 @@ public final class QuietRestartConfig {
                 .define("adminToken", "");
         b.pop();
         SPEC = b.build();
+        ALL = List.of(VOTE_PERCENT, VOTE_WINDOW_SECONDS, VOTE_COUNTDOWN_SECONDS, EMPTY_RESTART, EMPTY_LIMIT_SECONDS,
+                EMPTY_NEEDS_VISIT, AUTO_UPDATE, UPDATE_RESTART, OFFLINE_SKINS, WEB_ENABLED, WEB_PORT, WEB_TOKEN);
     }
 
     private QuietRestartConfig() {}
