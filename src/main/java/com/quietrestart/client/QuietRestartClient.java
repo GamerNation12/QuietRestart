@@ -5,8 +5,10 @@ import com.quietrestart.QuietRestart;
 import com.quietrestart.QuietRestartConfig;
 import com.quietrestart.RestartManager;
 import com.quietrestart.Updater;
+import com.quietrestart.network.S2CSettingsPacket;
 import com.quietrestart.network.S2CStatusPacket;
 import net.minecraft.client.KeyMapping;
+import net.minecraft.commands.Commands;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.toasts.SystemToast;
 import net.minecraft.client.gui.screens.DisconnectedScreen;
@@ -24,6 +26,7 @@ import net.minecraftforge.client.event.CustomizeGuiOverlayEvent;
 import net.minecraftforge.client.event.RegisterGuiOverlaysEvent;
 import net.minecraftforge.client.event.RegisterKeyMappingsEvent;
 import net.minecraftforge.client.event.ScreenEvent;
+import net.minecraftforge.client.event.RegisterClientCommandsEvent;
 import net.minecraftforge.client.event.sound.PlaySoundEvent;
 import net.minecraftforge.client.gui.overlay.VanillaGuiOverlay;
 import net.minecraftforge.event.TickEvent;
@@ -53,7 +56,7 @@ public final class QuietRestartClient {
     @SubscribeEvent
     public static void onClientSetup(FMLClientSetupEvent event) {
         ModLoadingContext.get().registerExtensionPoint(ConfigScreenHandler.ConfigScreenFactory.class,
-                () -> new ConfigScreenHandler.ConfigScreenFactory((mc, parent) -> new ModMenuScreen(parent)));
+                () -> new ConfigScreenHandler.ConfigScreenFactory((mc, parent) -> new SettingsScreen(parent, false)));
     }
 
     @SubscribeEvent
@@ -78,6 +81,10 @@ public final class QuietRestartClient {
                 || !QuietRestartConfig.AUTO_UPDATE.get()) return;
         updateAskedFor = reason;
         Updater.check();
+    }
+
+    public static void applySettings(S2CSettingsPacket packet) {
+        if (Minecraft.getInstance().screen instanceof SettingsScreen screen) screen.onSettings(packet);
     }
 
     public static void applyStatus(S2CStatusPacket status) {
@@ -138,6 +145,21 @@ public final class QuietRestartClient {
             }
             while (OPEN_KEY.consumeClick()) {
                 if (Minecraft.getInstance().screen == null) openScreen();
+            }
+        }
+
+        /**
+         * A client command, so it opens on every server. Forge sends the rest of /qr to the server.
+         */
+        @SubscribeEvent
+        public static void onRegisterCommands(RegisterClientCommandsEvent event) {
+            for (String name : new String[]{"qr", "quietrestart"}) {
+                event.getDispatcher().register(Commands.literal(name).then(Commands.literal("settings").executes(ctx -> {
+                    // The chat screen closes right after this, so wait for that.
+                    Minecraft mc = Minecraft.getInstance();
+                    mc.tell(() -> mc.setScreen(new SettingsScreen(null, lastStatus != null && lastStatus.isOp())));
+                    return 1;
+                })));
             }
         }
 

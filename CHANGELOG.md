@@ -2,6 +2,12 @@
 
 The section for each version becomes the description of its GitHub release.
 
+## 1.5.9
+
+### ✨ New
+- **Server settings in the game:** operators can change the server's rules right in Minecraft. They are saved to the server's config and work right away, with no restart needed.
+- **One settings page:** `/qr settings` opens it, and so does **Config** in the Mods menu. "My game" has updates, sounds, music and theme, and operators also get "Server".
+
 ## 1.5.8
 
 ### ✨ New

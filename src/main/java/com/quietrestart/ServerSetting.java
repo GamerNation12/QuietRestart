@@ -1,0 +1,107 @@
+package com.quietrestart;
+
+import net.minecraftforge.common.ForgeConfigSpec;
+
+import java.util.EnumMap;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+import static com.quietrestart.ServerSetting.Kind.*;
+
+/** The server's rules that operators can change in the game. Switches travel as 0 and 1. */
+public enum ServerSetting {
+    VOTE_PERCENT(QuietRestartConfig.VOTE_PERCENT, PERCENT, "Votes needed",
+            "Share of online players that must vote for a restart.",
+            1, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 100),
+    VOTE_WINDOW(QuietRestartConfig.VOTE_WINDOW_SECONDS, TIME, "Time to vote",
+            "How long a vote stays open.",
+            10, 15, 30, 45, 60, 90, 120, 180, 300, 600, 900, 1800, 3600),
+    COUNTDOWN(QuietRestartConfig.VOTE_COUNTDOWN_SECONDS, TIME, "Countdown",
+            "Warning time after a vote passes or the server has been empty.",
+            5, 10, 15, 30, 45, 60, 90, 120, 300, 600, 900, 1800, 3600),
+    EMPTY_RESTART(QuietRestartConfig.EMPTY_RESTART, SWITCH, "Restart when empty",
+            "Restart after nobody has been online for a while."),
+    EMPTY_AFTER(QuietRestartConfig.EMPTY_LIMIT_SECONDS, TIME, "Empty for",
+            "How long the server must be empty first.",
+            30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 14400, 21600, 43200, 86400),
+    EMPTY_NEEDS_VISIT(QuietRestartConfig.EMPTY_NEEDS_VISIT, SWITCH, "Only after someone joined",
+            "If off, an unused server restarts over and over."),
+    AUTO_UPDATE(QuietRestartConfig.AUTO_UPDATE, SWITCH, "Download updates",
+            "Get new QuietRestart versions from GitHub."),
+    UPDATE_RESTART(QuietRestartConfig.UPDATE_RESTART, SWITCH, "Restart to update",
+            "Warn everyone and restart once an update has downloaded."),
+    OFFLINE_SKINS(QuietRestartConfig.OFFLINE_SKINS, SWITCH, "Real skins",
+            "Only matters when online-mode is false in server.properties.");
+
+    public enum Kind { SWITCH, PERCENT, TIME }
+
+    private final ForgeConfigSpec.ConfigValue<?> config;
+    public final Kind kind;
+    public final String label;
+    public final String description;
+    private final int[] steps;
+
+    ServerSetting(ForgeConfigSpec.ConfigValue<?> config, Kind kind, String label, String description, int... steps) {
+        this.config = config;
+        this.kind = kind;
+        this.label = label;
+        this.description = description;
+        this.steps = steps;
+    }
+
+    /** The next larger or smaller offered value, or the same one at the end of the list. */
+    public int step(int value, boolean up) {
+        if (up) {
+            for (int s : steps) if (s > value) return s;
+        } else {
+            for (int i = steps.length - 1; i >= 0; i--) if (steps[i] < value) return steps[i];
+        }
+        return value;
+    }
+
+    public String format(int value) {
+        return switch (kind) {
+            case SWITCH -> value != 0 ? "On" : "Off";
+            case PERCENT -> value + "%";
+            case TIME -> time(value);
+        };
+    }
+
+    private static String time(int s) {
+        if (s < 60) return s + "s";
+        if (s < 3600) return s / 60 + "m" + (s % 60 == 0 ? "" : " " + s % 60 + "s");
+        return s / 3600 + "h" + (s % 3600 / 60 == 0 ? "" : " " + s % 3600 / 60 + "m");
+    }
+
+    private int current() {
+        Object v = config.get();
+        return v instanceof Boolean b ? (b ? 1 : 0) : ((Number) v).intValue();
+    }
+
+    @SuppressWarnings("unchecked")
+    private boolean change(int value) {
+        Object v = kind == SWITCH ? (Object) (value != 0) : (Object) value;
+        ForgeConfigSpec.ValueSpec spec = QuietRestartConfig.SPEC.getSpec().get(config.getPath());
+        if (value == current() || !spec.test(v)) return false;
+        ((ForgeConfigSpec.ConfigValue<Object>) config).set(v);
+        return true;
+    }
+
+    /** By name, so versions with different settings still understand each other. */
+    static Map<String, Integer> all() {
+        Map<String, Integer> out = new LinkedHashMap<>();
+        for (ServerSetting s : values()) out.put(s.name(), s.current());
+        return out;
+    }
+
+    /** Applies and saves what is valid. Returns only what really changed. */
+    static Map<ServerSetting, Integer> apply(Map<String, Integer> wanted) {
+        Map<ServerSetting, Integer> changed = new EnumMap<>(ServerSetting.class);
+        for (ServerSetting s : values()) {
+            Integer value = wanted.get(s.name());
+            if (value != null && s.change(value)) changed.put(s, value);
+        }
+        if (!changed.isEmpty()) QuietRestartConfig.SPEC.save();
+        return changed;
+    }
+}

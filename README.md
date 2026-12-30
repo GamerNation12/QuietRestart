@@ -58,6 +58,7 @@
 |---|---|---|
 | `/qr` | Opens the restart screen | Everyone |
 | `/qr vote`, `/qr withdraw` | Votes, or takes your vote back | Everyone |
+| `/qr settings` | Opens the settings page, with the server's rules for operators | Everyone |
 | `/qr status`, `/qr about` | Shows the current status, or the version | Everyone |
 | `/qr schedule <seconds> [reason]` | Schedules a restart | Operators |
 | `/qr cancel` | Cancels a vote or restart | Operators |
@@ -74,7 +75,7 @@
 <details>
 <summary><b>Settings</b></summary>
 
-The server's rules are in `config/quietrestart-common.toml`.
+Operators can change the server's rules in the game: type `/qr settings` and pick **Server**. They are saved in `config/quietrestart-common.toml`.
 
 | Setting | Default | Meaning |
 |---|---|---|

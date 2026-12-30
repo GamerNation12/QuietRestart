@@ -88,6 +88,8 @@ public class QuietRestartScreen extends Screen {
                 presetButtons.add(addRenderableWidget(new FlatButton(left + i * 33, y, 30, 18,
                         GuiStyle.duration(PRESETS[i]), FlatButton.Style.PLAIN, b -> pressPreset(index))));
             }
+            addRenderableWidget(new FlatButton(right - 78, py + OP_Y - 4, 78, 14, "Settings",
+                    FlatButton.Style.PLAIN, b -> minecraft.setScreen(new SettingsScreen(this, true))));
             pauseButton = addRenderableWidget(new FlatButton(right - 78, y, 78, 18, "",
                     FlatButton.Style.PLAIN, b -> send(Action.TOGGLE_VOTING, 0)));
             cancelButton = addRenderableWidget(new FlatButton(right - 78 - 3 - 46, y, 46, 18, "Cancel",
@@ -349,7 +351,7 @@ public class QuietRestartScreen extends Screen {
 
     private void drawOperatorLabel(GuiGraphics g, int x, int y) {
         if (armed >= 0) {
-            g.drawString(font, "Click " + GuiStyle.duration(PRESETS[armed]) + " again to schedule the restart.",
+            g.drawString(font, "Click " + GuiStyle.duration(PRESETS[armed]) + " again to confirm.",
                     x, y, GuiStyle.DANGER, false);
         } else {
             g.drawString(font, "Restart in", x, y, GuiStyle.SUBTEXT, false);

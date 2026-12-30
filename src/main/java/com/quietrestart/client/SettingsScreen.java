@@ -1,0 +1,314 @@
+package com.quietrestart.client;
+
+import com.quietrestart.QuietRestartConfig;
+import com.quietrestart.ServerSetting;
+import com.quietrestart.Updater;
+import com.quietrestart.network.C2SActionPacket;
+import com.quietrestart.network.C2SSettingsPacket;
+import com.quietrestart.network.ModNetwork;
+import com.quietrestart.network.S2CSettingsPacket;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.Component;
+
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * All settings in one place. "My game" holds the update check and this player's own settings. "Server"
+ * lets operators edit the server's config file, where nothing changes until they press Save.
+ */
+public final class SettingsScreen extends Screen {
+    private static final int WIDTH = 250, PAD = 12, TABS = 22, TOP = 50, ROW = 17, CONTROL = 84;
+    private static final int GAME_HEIGHT = 158; // without tabs
+    private static final int HEIGHT = TOP + ROW * ServerSetting.values().length + 30;
+    private static final long NO_REPLY_MS = 4_000L;
+
+    private final Screen parent;
+    private final DriftingPixels pixels = new DriftingPixels();
+    private final Map<ServerSetting, Integer> saved = new EnumMap<>(ServerSetting.class);
+    private final Map<ServerSetting, Integer> edited = new EnumMap<>(ServerSetting.class);
+    private final List<Runnable> refreshers = new ArrayList<>();
+    private FlatButton saveButton; // only on the server tab
+    private FlatButton updateButton, automaticButton, soundButton, musicButton; // only on the other one
+    private boolean serverTab, hasTabs;
+    private boolean checking = false, failed = false;
+    private String updateNote = "";
+    private int px, py, panelH, gameY;
+    private long askedAt = 0L;
+    private boolean askedStatus = false;
+    private boolean waiting = false, saving = false, denied = false;
+    private String note = "";
+
+    public SettingsScreen(Screen parent, boolean serverTab) {
+        super(Component.literal("QuietRestart settings"));
+        this.parent = parent;
+        this.serverTab = serverTab;
+    }
+
+    /** Whether this player may change the server they are on. */
+    private static boolean operator() {
+        return QuietRestartClient.lastStatus != null && QuietRestartClient.lastStatus.isOp();
+    }
+
+    @Override
+    protected void init() {
+        GuiStyle.ensureLoaded();
+        hasTabs = operator();
+        if (!hasTabs) serverTab = false;
+        panelH = hasTabs ? HEIGHT : GAME_HEIGHT;
+        px = (width - WIDTH) / 2;
+        py = Math.max(2, (height - panelH) / 2);
+        gameY = py + (hasTabs ? TABS : 0);
+        int left = px + PAD, right = px + WIDTH - PAD, half = (right - left - 4) / 2;
+        refreshers.clear();
+        saveButton = updateButton = automaticButton = soundButton = musicButton = null;
+
+        if (hasTabs) {
+            addTab("My game", false, left, half);
+            addTab("Server", true, right - half, half);
+        }
+        if (serverTab) initServer(left, right);
+        else initGame(left, right, half);
+        addRenderableWidget(new FlatButton(right - 14, py + 9, 14, 14, "Close",
+                FlatButton.Style.CLOSE, b -> onClose()));
+        refresh();
+        if (QuietRestartClient.lastStatus == null && !askedStatus && minecraft.getConnection() != null) {
+            askedStatus = true; // it says whether this player is an operator
+            ModNetwork.CHANNEL.sendToServer(new C2SActionPacket(C2SActionPacket.Action.REQUEST_STATUS));
+        }
+    }
+
+    private void addTab(String label, boolean server, int x, int w) {
+        FlatButton tab = addRenderableWidget(new FlatButton(x, py + 28, w, 16, label,
+                serverTab == server ? FlatButton.Style.PRIMARY : FlatButton.Style.PLAIN, b -> {
+            if (serverTab == server) return;
+            serverTab = server;
+            rebuildWidgets();
+        }));
+        tab.active = true;
+    }
+
+    private void initServer(int left, int right) {
+        if (!saved.isEmpty()) {
+            int y = py + TOP;
+            for (ServerSetting s : ServerSetting.values()) {
+                if (saved.containsKey(s)) addControl(s, right - CONTROL, y);
+                y += ROW;
+            }
+        }
+        saveButton = addRenderableWidget(new FlatButton(left, py + HEIGHT - 26, right - left, 18, "",
+                FlatButton.Style.PRIMARY, b -> save()));
+        if (askedAt == 0L) ask(Map.of());
+    }
+
+    private void initGame(int left, int right, int half) {
+        int inner = right - left;
+        updateButton = addRenderableWidget(new FlatButton(left, gameY + 60, inner, 22, "",
+                FlatButton.Style.PRIMARY, b -> pressUpdate()));
+        automaticButton = addRenderableWidget(new FlatButton(left, gameY + 88, inner, 18, "",
+                FlatButton.Style.PLAIN, b -> {
+            QuietRestartConfig.AUTO_UPDATE.set(!QuietRestartConfig.AUTO_UPDATE.get());
+            QuietRestartConfig.AUTO_UPDATE.save();
+            refresh();
+        }));
+        soundButton = addRenderableWidget(new FlatButton(left, gameY + 110, half, 18, "",
+                FlatButton.Style.PLAIN, b -> {
+            GuiStyle.setSounds(!GuiStyle.sounds);
+            refresh();
+        }));
+        musicButton = addRenderableWidget(new FlatButton(right - half, gameY + 110, half, 18, "",
+                FlatButton.Style.PLAIN, b -> {
+            GuiStyle.setMusic(!GuiStyle.music);
+            refresh();
+        }));
+        Theme[] themes = Theme.values();
+        for (int i = 0; i < themes.length; i++) {
+            addRenderableWidget(new ThemeSwatch(right - (themes.length - i) * 15 + 2, gameY + 135, 13, themes[i]));
+        }
+    }
+
+    private void pressUpdate() {
+        if (Updater.readyVersion() != null) {
+            minecraft.setScreen(new UpdatePopup(this, false));
+            return;
+        }
+        checking = true;
+        refresh();
+        Updater.check().whenCompleteAsync((result, error) -> {
+            checking = false;
+            failed = error != null || result.outcome() == Updater.Outcome.FAILED;
+            updateNote = failed ? "Could not check: " + (error != null ? "unexpected error" : result.detail())
+                    : result.outcome() == Updater.Outcome.UP_TO_DATE ? "You have the newest version." : "";
+            refresh();
+            if (Updater.readyVersion() != null && minecraft.screen == this) minecraft.setScreen(new UpdatePopup(this, false));
+        }, minecraft);
+    }
+
+    private void addControl(ServerSetting s, int x, int y) {
+        if (s.kind == ServerSetting.Kind.SWITCH) {
+            FlatButton b = addRenderableWidget(new FlatButton(x, y, CONTROL, 15, "", FlatButton.Style.PLAIN,
+                    button -> edit(s, edited.get(s) == 0 ? 1 : 0)));
+            refreshers.add(() -> b.set(s.format(edited.get(s)), FlatButton.Style.PLAIN, usable(s)));
+            return;
+        }
+        FlatButton less = addRenderableWidget(new FlatButton(x, y, 16, 15, "-", FlatButton.Style.PLAIN,
+                b -> edit(s, s.step(edited.get(s), false))));
+        FlatButton more = addRenderableWidget(new FlatButton(x + CONTROL - 16, y, 16, 15, "+", FlatButton.Style.PLAIN,
+                b -> edit(s, s.step(edited.get(s), true))));
+        refreshers.add(() -> {
+            int v = edited.get(s);
+            less.active = usable(s) && s.step(v, false) != v;
+            more.active = usable(s) && s.step(v, true) != v;
+        });
+    }
+
+    /** The details of empty-server restarts do nothing while those are off. */
+    private boolean usable(ServerSetting s) {
+        boolean detail = s == ServerSetting.EMPTY_AFTER || s == ServerSetting.EMPTY_NEEDS_VISIT;
+        return !saving && !(detail && edited.getOrDefault(ServerSetting.EMPTY_RESTART, 1) == 0);
+    }
+
+    private void edit(ServerSetting s, int value) {
+        edited.put(s, value);
+        note = "";
+        refresh();
+    }
+
+    private Map<String, Integer> changes() {
+        Map<String, Integer> out = new HashMap<>();
+        edited.forEach((s, v) -> {
+            if (!v.equals(saved.get(s))) out.put(s.name(), v);
+        });
+        return out;
+    }
+
+    private void save() {
+        saving = true;
+        ask(changes());
+        refresh();
+    }
+
+    private void ask(Map<String, Integer> changes) {
+        if (minecraft == null || minecraft.getConnection() == null) return;
+        askedAt = System.currentTimeMillis();
+        waiting = true;
+        ModNetwork.CHANNEL.sendToServer(new C2SSettingsPacket(changes));
+    }
+
+    void onSettings(S2CSettingsPacket packet) {
+        note = saving && packet.allowed() ? "Saved" : "";
+        waiting = false;
+        saving = false;
+        denied = !packet.allowed();
+        saved.clear();
+        for (ServerSetting s : ServerSetting.values()) {
+            Integer value = packet.values().get(s.name());
+            if (value != null) saved.put(s, value);
+        }
+        edited.clear();
+        edited.putAll(saved);
+        rebuildWidgets();
+    }
+
+    @Override
+    public void tick() {
+        if (waiting && System.currentTimeMillis() - askedAt > NO_REPLY_MS) {
+            waiting = false;
+            note = saving ? "No answer. Try again" : "This server needs QuietRestart 1.5.9 or newer.";
+            saving = false;
+        }
+        if (operator() != hasTabs) rebuildWidgets();
+        else refresh(); // the background update check can finish while this is open
+    }
+
+    private void refresh() {
+        if (saveButton != null) {
+            refreshers.forEach(Runnable::run);
+            boolean dirty = !changes().isEmpty();
+            saveButton.set(saving ? "Saving..." : saved.isEmpty() || note.isEmpty() ? "Save changes" : note,
+                    FlatButton.Style.PRIMARY, dirty && !saving);
+        }
+        if (updateButton == null) return;
+        boolean ready = Updater.readyVersion() != null;
+        if (checking) {
+            updateButton.set("Checking GitHub...", FlatButton.Style.PRIMARY, false);
+        } else {
+            updateButton.set(ready ? "Restart to update" : "Check for updates", FlatButton.Style.PRIMARY, true);
+        }
+        automaticButton.set("Update automatically: " + onOff(QuietRestartConfig.AUTO_UPDATE.get()),
+                FlatButton.Style.PLAIN, true);
+        soundButton.set("Sounds: " + onOff(GuiStyle.sounds), FlatButton.Style.PLAIN, true);
+        musicButton.set("Music: " + onOff(GuiStyle.music), FlatButton.Style.PLAIN, true);
+    }
+
+    private static String onOff(boolean on) {
+        return on ? "On" : "Off";
+    }
+
+    @Override
+    public boolean isPauseScreen() {
+        return false; // a paused single-player world would never answer
+    }
+
+    @Override
+    public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        renderBackground(g);
+        pixels.draw(g, width, height, 1f);
+        Theme t = GuiStyle.theme;
+        int left = px + PAD, right = px + WIDTH - PAD;
+        GuiStyle.box(g, px, py, WIDTH, panelH, t.panel, t.panel, t.line);
+        GuiStyle.header(g, font, left, py + 8);
+        ServerSetting hovered = null;
+        if (serverTab) hovered = drawServer(g, left, right, mouseX, mouseY);
+        else drawGame(g, left, right);
+        super.render(g, mouseX, mouseY, partialTick);
+        if (hovered != null) {
+            g.renderTooltip(font, font.split(Component.literal(hovered.description), 190), mouseX, mouseY);
+        }
+    }
+
+    private void drawGame(GuiGraphics g, int left, int right) {
+        Theme t = GuiStyle.theme;
+        g.drawString(font, "Version " + Updater.currentVersion(), left, gameY + 32, GuiStyle.TEXT, false);
+        String ready = Updater.readyVersion();
+        String line = checking ? "" : ready != null ? "Version " + ready + " is downloaded." : updateNote;
+        int color = ready != null ? t.accent : failed ? GuiStyle.DANGER : GuiStyle.SUBTEXT;
+        g.drawString(font, GuiStyle.ellipsize(font, line, right - left), left, gameY + 45, color, false);
+        g.drawString(font, "Theme", left, gameY + 138, GuiStyle.SUBTEXT, false);
+    }
+
+    /** Returns the setting whose name the mouse is on, or null. */
+    private ServerSetting drawServer(GuiGraphics g, int left, int right, int mouseX, int mouseY) {
+        Theme t = GuiStyle.theme;
+        ServerSetting hovered = null;
+        if (saved.isEmpty()) {
+            String line = waiting ? "Asking the server..." : denied ? "Only operators can change these." : note;
+            g.drawString(font, line, px + (WIDTH - font.width(line)) / 2, py + HEIGHT / 2 - 12, GuiStyle.SUBTEXT, false);
+        } else {
+            int y = py + TOP;
+            for (ServerSetting s : ServerSetting.values()) {
+                if (saved.containsKey(s)) {
+                    boolean changed = !edited.get(s).equals(saved.get(s));
+                    int color = !usable(s) ? GuiStyle.DISABLED_TEXT : changed ? t.accent : GuiStyle.TEXT;
+                    g.drawString(font, s.label, left, y + 4, color, false);
+                    if (s.kind != ServerSetting.Kind.SWITCH) {
+                        String value = s.format(edited.get(s));
+                        g.drawString(font, value, right - (CONTROL + font.width(value)) / 2, y + 4, color, false);
+                    }
+                    if (mouseX >= left && mouseX < right - CONTROL && mouseY >= y && mouseY < y + ROW) hovered = s;
+                }
+                y += ROW;
+            }
+        }
+        return hovered;
+    }
+
+    @Override
+    public void onClose() {
+        minecraft.setScreen(parent);
+    }
+}

@@ -49,9 +49,26 @@ public final class ModNetwork {
                 .decoder(S2CNowPlayingPacket::decode)
                 .consumerMainThread(S2CNowPlayingPacket::handle)
                 .add();
+
+        // New packets go last: other versions with the same protocol know the ones above by number.
+        CHANNEL.messageBuilder(C2SSettingsPacket.class, nextId(), NetworkDirection.PLAY_TO_SERVER)
+                .encoder(C2SSettingsPacket::encode)
+                .decoder(C2SSettingsPacket::decode)
+                .consumerMainThread(C2SSettingsPacket::handle)
+                .add();
+
+        CHANNEL.messageBuilder(S2CSettingsPacket.class, nextId(), NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(S2CSettingsPacket::encode)
+                .decoder(S2CSettingsPacket::decode)
+                .consumerMainThread(S2CSettingsPacket::handle)
+                .add();
     }
 
     public static void sendNowPlaying(ServerPlayer player, S2CNowPlayingPacket packet) {
+        CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), packet);
+    }
+
+    public static void sendSettings(ServerPlayer player, S2CSettingsPacket packet) {
         CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), packet);
     }
 

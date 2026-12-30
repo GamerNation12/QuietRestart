@@ -12,7 +12,7 @@ import net.minecraft.network.chat.Component;
  * is wrong, and they must be able to get past it.
  */
 public final class UpdatePopup extends Screen {
-    private static final int WIDTH = 250, HEIGHT = 128, PAD = 12; // width and rows match ModMenuScreen
+    private static final int WIDTH = 250, HEIGHT = 128, PAD = 12; // width and rows match SettingsScreen
     private static final float SLIDE_MS = 320f;
 
     private final Screen behind;

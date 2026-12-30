@@ -5,6 +5,7 @@ import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.quietrestart.network.ModNetwork;
+import com.quietrestart.network.S2CSettingsPacket;
 import com.quietrestart.network.S2CStatusPacket;
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
@@ -204,6 +205,31 @@ public final class RestartManager {
             return;
         }
         setVotingEnabled(player.getServer(), !enabled);
+    }
+
+    /** Changes the server's config for an operator, then sends back what is in it now. */
+    public static void changeSettings(ServerPlayer player, Map<String, Integer> changes) {
+        MinecraftServer server = player == null ? null : player.getServer();
+        if (server == null) return;
+        if (!player.hasPermissions(2)) {
+            ModNetwork.sendSettings(player, new S2CSettingsPacket(false, Map.of()));
+            return;
+        }
+        Map<ServerSetting, Integer> changed = ServerSetting.apply(changes);
+        if (!changed.isEmpty()) {
+            String list = changed.entrySet().stream()
+                    .map(e -> e.getKey().label + ": " + e.getKey().format(e.getValue()))
+                    .collect(java.util.stream.Collectors.joining(", "));
+            // Like a command, this also reaches the other operators and the console.
+            player.createCommandSourceStack().sendSuccess(
+                    () -> Component.literal("[QuietRestart] Settings changed. " + list), true);
+            if (restartCountdown < 0 && hasPlayerVote()
+                    && voters.size() >= requiredVotesFor(server.getPlayerCount())) {
+                startVoteCountdown(server); // fewer votes are needed now
+            }
+            markDirtyAndSync(server);
+        }
+        ModNetwork.sendSettings(player, new S2CSettingsPacket(true, ServerSetting.all()));
     }
 
     /** Pausing also stops empty-server restarts and drops any vote in progress. Lasts until the next start. */
