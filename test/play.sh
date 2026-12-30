@@ -75,7 +75,7 @@ click 284 60; save; check "console turned off" "$(code $U:8090/api/status)" 000
 click 284 60; save; check "console turned on again" "$(code $U:8090/api/status)" 200
 click 264 126; shot 08-removing; save; shot 09-removed
 check "removed token refused" "$(code -XPOST -H 'X-Admin-Token: TestToken123' "$U:8090/api/force?seconds=300")" 403
-click 211 39; click 284 128; shot 10-server-tab-edit; save
+click 211 39; click 284 111; shot 10-server-tab-edit; save
 check "server tab still saves" "$(grep -c 'enabled = false' config/quietrestart-common.toml)" 1
 xdotool key Escape; sleep 1; shot 11-back-in-game
 grep -E 'Exception|Error' "$clog" "$log" | grep -iE 'quietrestart' && bad "errors in the logs" || ok "no QuietRestart errors in the logs"
@@ -94,7 +94,7 @@ code -XPOST -H 'X-Admin-Token: OutsideToken1' $U:8085/api/cancel >/dev/null
 # Players who haven't updated yet, on an updated server
 git -C "$root" fetch -q --depth 1 origin main && git -C "$root" worktree add -q "$work/old" FETCH_HEAD
 start_client "$work/old"
-settings; shot 12-old-client; click 284 128; save
+settings; shot 12-old-client; click 284 111; save
 check "1.5.10 player can still change settings" "$(sed -n '/emptyServer/,/^$/p' config/quietrestart-common.toml | grep -c 'enabled = false')" 1
 check "and leaves the console alone" "$(code $U:8085/api/status)" 200
 stop_client; stop_server
