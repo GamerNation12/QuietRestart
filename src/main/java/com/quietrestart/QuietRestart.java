@@ -50,7 +50,7 @@ public final class QuietRestart {
     public void onServerStarted(ServerStartedEvent event) {
         RestartManager.resetForServerStart();
         FmLinks.load();
-        WebConsole.start(event.getServer());
+        WebConsole.refresh(event.getServer());
     }
 
     @SubscribeEvent

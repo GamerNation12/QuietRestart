@@ -14,6 +14,9 @@ public final class QuietRestartConfig {
     public static final ForgeConfigSpec.BooleanValue AUTO_UPDATE;
     public static final ForgeConfigSpec.BooleanValue UPDATE_RESTART;
     public static final ForgeConfigSpec.BooleanValue OFFLINE_SKINS;
+    public static final ForgeConfigSpec.BooleanValue WEB_ENABLED;
+    public static final ForgeConfigSpec.IntValue WEB_PORT;
+    public static final ForgeConfigSpec.ConfigValue<String> WEB_TOKEN;
 
     static {
         ForgeConfigSpec.Builder b = new ForgeConfigSpec.Builder();
@@ -44,6 +47,18 @@ public final class QuietRestartConfig {
         b.push("offlineMode");
         OFFLINE_SKINS = b.comment("With online-mode=false, show each player the skin of the Minecraft account with their name.")
                 .define("realSkins", true);
+        b.pop();
+        b.push("webConsole");
+        WEB_ENABLED = b.comment("Run the web console, a small status page. Dedicated servers only.")
+                .define("enabled", true);
+        WEB_PORT = b.comment(
+                        "The port of the web console.",
+                        "0 uses the QUIETRESTART_WEB_PORT environment variable, or 8080 without one.")
+                .defineInRange("port", 0, 0, 65535);
+        WEB_TOKEN = b.comment(
+                        "Lets the web console schedule and cancel restarts. Keep it secret.",
+                        "Empty uses the QUIETRESTART_ADMIN_TOKEN environment variable, if there is one.")
+                .define("adminToken", "");
         b.pop();
         SPEC = b.build();
     }

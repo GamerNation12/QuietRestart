@@ -62,6 +62,12 @@ public final class ModNetwork {
                 .decoder(S2CSettingsPacket::decode)
                 .consumerMainThread(S2CSettingsPacket::handle)
                 .add();
+
+        CHANNEL.messageBuilder(C2SWebTokenPacket.class, nextId(), NetworkDirection.PLAY_TO_SERVER)
+                .encoder(C2SWebTokenPacket::encode)
+                .decoder(C2SWebTokenPacket::decode)
+                .consumerMainThread(C2SWebTokenPacket::handle)
+                .add();
     }
 
     public static void sendNowPlaying(ServerPlayer player, S2CNowPlayingPacket packet) {

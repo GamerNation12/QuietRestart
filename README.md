@@ -75,7 +75,7 @@
 <details>
 <summary><b>Settings</b></summary>
 
-Operators can change the server's rules in the game: type `/qr settings` and pick **Server**. They are saved in `config/quietrestart-common.toml`.
+Operators can change the server's rules in the game: type `/qr settings` and pick **Server** or **Web**. They are saved in `config/quietrestart-common.toml`.
 
 | Setting | Default | Meaning |
 |---|---|---|
@@ -86,6 +86,9 @@ Operators can change the server's rules in the game: type `/qr settings` and pic
 | `emptyServer.afterSeconds` | 300 | How long it must be empty first |
 | `emptyServer.onlyAfterPlayersJoined` | true | Skip this if nobody has joined since the last start |
 | `updates.automatic` | true | Download new versions by itself |
+| `webConsole.enabled` | true | Run the web console |
+| `webConsole.port` | 0 | Its port. 0 means `QUIETRESTART_WEB_PORT`, or 8080 |
+| `webConsole.adminToken` | empty | Lets the web page schedule and cancel restarts |
 
 The server starts itself again after a restart. If your host already does that, start Java with `-Dquietrestart.autoRestart=false`.
 
@@ -94,7 +97,9 @@ The server starts itself again after a restart. If your host already does that, 
 <details>
 <summary><b>Web console</b></summary>
 
-The server also has a small status page on port 8080. Change the port with the `QUIETRESTART_WEB_PORT` environment variable. To schedule or cancel restarts from the page, set `QUIETRESTART_ADMIN_TOKEN` to a long secret and enter it there.
+The server also has a small status page on port 8080. Operators can turn it off, change the port and set an admin token in the game: type `/qr settings` and pick **Web**. To schedule or cancel restarts from the page, enter the admin token there.
+
+The `QUIETRESTART_WEB_PORT` and `QUIETRESTART_ADMIN_TOKEN` environment variables still work until you set these in the game.
 
 </details>
 

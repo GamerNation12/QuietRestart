@@ -5,6 +5,7 @@ import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.quietrestart.network.ModNetwork;
+import com.quietrestart.network.C2SWebTokenPacket;
 import com.quietrestart.network.S2CSettingsPacket;
 import com.quietrestart.network.S2CStatusPacket;
 import net.minecraft.ChatFormatting;
@@ -215,7 +216,17 @@ public final class RestartManager {
             ModNetwork.sendSettings(player, new S2CSettingsPacket(false, Map.of()));
             return;
         }
-        Map<ServerSetting, Integer> changed = ServerSetting.apply(changes);
+        boolean web = WebConsole.available(server);
+        boolean oldEnabled = QuietRestartConfig.WEB_ENABLED.get();
+        int oldPort = QuietRestartConfig.WEB_PORT.get(), badPort = 0;
+        Map<ServerSetting, Integer> changed = ServerSetting.apply(changes, web);
+        if (changed.keySet().stream().anyMatch(ServerSetting::isWeb) && !WebConsole.refresh(server)) {
+            badPort = WebConsole.port();
+            QuietRestartConfig.WEB_ENABLED.set(oldEnabled);
+            QuietRestartConfig.WEB_PORT.set(oldPort);
+            QuietRestartConfig.SPEC.save();
+            changed.keySet().removeIf(ServerSetting::isWeb);
+        }
         if (!changed.isEmpty()) {
             String list = changed.entrySet().stream()
                     .map(e -> e.getKey().label + ": " + e.getKey().format(e.getValue()))
@@ -229,7 +240,21 @@ public final class RestartManager {
             }
             markDirtyAndSync(server);
         }
-        ModNetwork.sendSettings(player, new S2CSettingsPacket(true, ServerSetting.all()));
+        Map<String, Integer> now = ServerSetting.all(web);
+        if (web) now.put(S2CSettingsPacket.TOKEN_STATE, WebConsole.tokenState());
+        if (badPort != 0) now.put(S2CSettingsPacket.BAD_PORT, badPort);
+        ModNetwork.sendSettings(player, new S2CSettingsPacket(true, now));
+    }
+
+    /** Sets the web console's admin token, or removes it when empty. Never shown in chat or the log. */
+    public static void changeWebToken(ServerPlayer player, String token) {
+        if (player == null || !player.hasPermissions(2) || !WebConsole.available(player.getServer())) return;
+        if (!token.isEmpty() && !C2SWebTokenPacket.isValid(token)) return;
+        if (token.equals(QuietRestartConfig.WEB_TOKEN.get())) return;
+        QuietRestartConfig.WEB_TOKEN.set(token);
+        QuietRestartConfig.SPEC.save();
+        player.createCommandSourceStack().sendSuccess(() -> Component.literal(
+                "[QuietRestart] Web console admin token " + (token.isEmpty() ? "removed." : "changed.")), true);
     }
 
     /** Pausing also stops empty-server restarts and drops any vote in progress. Lasts until the next start. */

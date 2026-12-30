@@ -31,9 +31,13 @@ public enum ServerSetting {
     UPDATE_RESTART(QuietRestartConfig.UPDATE_RESTART, SWITCH, "Restart to update",
             "Warn everyone and restart once an update has downloaded."),
     OFFLINE_SKINS(QuietRestartConfig.OFFLINE_SKINS, SWITCH, "Real skins",
-            "Only matters when online-mode is false in server.properties.");
+            "Only matters when online-mode is false in server.properties."),
+    WEB_ENABLED(QuietRestartConfig.WEB_ENABLED, SWITCH, "Web console",
+            "A small page that shows the server's restart status in a browser."),
+    WEB_PORT(QuietRestartConfig.WEB_PORT, PORT, "Port",
+            "1 to 65535. Your host has to allow this port too.");
 
-    public enum Kind { SWITCH, PERCENT, TIME }
+    public enum Kind { SWITCH, PERCENT, TIME, PORT }
 
     private final ForgeConfigSpec.ConfigValue<?> config;
     public final Kind kind;
@@ -64,6 +68,7 @@ public enum ServerSetting {
             case SWITCH -> value != 0 ? "On" : "Off";
             case PERCENT -> value + "%";
             case TIME -> time(value);
+            case PORT -> Integer.toString(value);
         };
     }
 
@@ -73,7 +78,13 @@ public enum ServerSetting {
         return s / 3600 + "h" + (s % 3600 / 60 == 0 ? "" : " " + s % 3600 / 60 + "m");
     }
 
+    /** Web console settings have their own page, and only exist where the console can run. */
+    public boolean isWeb() {
+        return this == WEB_ENABLED || this == WEB_PORT;
+    }
+
     private int current() {
+        if (this == WEB_PORT) return WebConsole.port(); // may come from outside the config
         Object v = config.get();
         return v instanceof Boolean b ? (b ? 1 : 0) : ((Number) v).intValue();
     }
@@ -82,24 +93,24 @@ public enum ServerSetting {
     private boolean change(int value) {
         Object v = kind == SWITCH ? (Object) (value != 0) : (Object) value;
         ForgeConfigSpec.ValueSpec spec = QuietRestartConfig.SPEC.getSpec().get(config.getPath());
-        if (value == current() || !spec.test(v)) return false;
+        if (value == current() || kind == Kind.PORT && value < 1 || !spec.test(v)) return false;
         ((ForgeConfigSpec.ConfigValue<Object>) config).set(v);
         return true;
     }
 
     /** By name, so versions with different settings still understand each other. */
-    static Map<String, Integer> all() {
+    static Map<String, Integer> all(boolean web) {
         Map<String, Integer> out = new LinkedHashMap<>();
-        for (ServerSetting s : values()) out.put(s.name(), s.current());
+        for (ServerSetting s : values()) if (web || !s.isWeb()) out.put(s.name(), s.current());
         return out;
     }
 
     /** Applies and saves what is valid. Returns only what really changed. */
-    static Map<ServerSetting, Integer> apply(Map<String, Integer> wanted) {
+    static Map<ServerSetting, Integer> apply(Map<String, Integer> wanted, boolean web) {
         Map<ServerSetting, Integer> changed = new EnumMap<>(ServerSetting.class);
         for (ServerSetting s : values()) {
             Integer value = wanted.get(s.name());
-            if (value != null && s.change(value)) changed.put(s, value);
+            if (value != null && (web || !s.isWeb()) && s.change(value)) changed.put(s, value);
         }
         if (!changed.isEmpty()) QuietRestartConfig.SPEC.save();
         return changed;

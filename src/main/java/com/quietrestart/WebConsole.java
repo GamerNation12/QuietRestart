@@ -9,6 +9,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -18,8 +19,9 @@ import java.util.function.Supplier;
 /**
  * Tiny built-in web console (JDK HttpServer, no dependencies).
  * Serves a live status page at http://localhost:&lt;port&gt;/ and JSON at
- * /api/status. Port: -Dquietrestart.webPort or QUIETRESTART_WEB_PORT (default 8080).
- * Cancel/Force require the QUIETRESTART_ADMIN_TOKEN env var as X-Admin-Token.
+ * /api/status. The port and admin token come from the config, which operators can edit in the game.
+ * Until they are set there, -Dquietrestart.webPort or QUIETRESTART_WEB_PORT (default 8080) and
+ * QUIETRESTART_ADMIN_TOKEN count. Cancel/Force need the token as X-Admin-Token.
  * Runs on dedicated servers by default; on integrated servers add -Dquietrestart.web=true.
  */
 public final class WebConsole {
@@ -29,43 +31,60 @@ public final class WebConsole {
 
     private WebConsole() {}
 
-    public static synchronized void start(MinecraftServer server) {
-        if (server == null || WebConsole.server != null) return;
-        if (!server.isDedicatedServer() && !Boolean.getBoolean("quietrestart.web")) return;
+    /** Whether this kind of server has a web console at all. */
+    static boolean available(MinecraftServer server) {
+        return server != null && (server.isDedicatedServer() || Boolean.getBoolean("quietrestart.web"));
+    }
 
-        int port = port();
-        try {
-            HttpServer http = HttpServer.create(new InetSocketAddress(port), 0);
-            http.createContext("/", WebConsole::handleRoot);
-            http.createContext("/api/status", WebConsole::handleStatus);
-            http.createContext("/api/vote", ex -> handleAction(ex, false, () -> {
-                String error = RestartManager.castWebVote(mcServer);
-                return error == null ? "{\"ok\":true}" : "{\"error\":\"" + error + "\"}";
-            }));
-            http.createContext("/api/cancel", ex -> handleAction(ex, true, () -> {
-                RestartManager.cancelRestart(mcServer, "Cancelled from web console");
-                return "{\"ok\":true}";
-            }));
-            http.createContext("/api/force", ex -> {
-                int seconds = secondsParam(ex, 10);
-                handleAction(ex, true, () -> {
-                    RestartManager.scheduleRestart(mcServer, seconds, "Scheduled from web console");
-                    return "{\"ok\":true}";
-                });
-            });
-            executor = Executors.newCachedThreadPool(r -> {
-                Thread t = new Thread(r, "quietrestart-web");
-                t.setDaemon(true);
-                return t;
-            });
-            http.setExecutor(executor);
-            http.start();
-            WebConsole.server = http;
-            mcServer = server;
-            System.out.println("[QuietRestart] Web console listening on http://localhost:" + port + "/");
-        } catch (IOException e) {
-            System.err.println("[QuietRestart] Web console failed to start on port " + port + ": " + e.getMessage());
+    /**
+     * Starts, moves or stops the console to match the config. Returns false when the port can't be used.
+     * A console that is already running then stays as it was.
+     */
+    public static synchronized boolean refresh(MinecraftServer server) {
+        if (!available(server)) return true;
+        if (!QuietRestartConfig.WEB_ENABLED.get()) {
+            if (WebConsole.server != null) System.out.println("[QuietRestart] Web console turned off");
+            stop();
+            return true;
         }
+        int port = port();
+        if (WebConsole.server != null && WebConsole.server.getAddress().getPort() == port) return true;
+        HttpServer http;
+        try {
+            http = HttpServer.create(new InetSocketAddress(port), 0);
+        } catch (IOException e) {
+            System.err.println("[QuietRestart] Web console can't use port " + port + ": " + e.getMessage());
+            return false;
+        }
+        stop();
+        http.createContext("/", WebConsole::handleRoot);
+        http.createContext("/api/status", WebConsole::handleStatus);
+        http.createContext("/api/vote", ex -> handleAction(ex, false, () -> {
+            String error = RestartManager.castWebVote(mcServer);
+            return error == null ? "{\"ok\":true}" : "{\"error\":\"" + error + "\"}";
+        }));
+        http.createContext("/api/cancel", ex -> handleAction(ex, true, () -> {
+            RestartManager.cancelRestart(mcServer, "Cancelled from web console");
+            return "{\"ok\":true}";
+        }));
+        http.createContext("/api/force", ex -> {
+            int seconds = secondsParam(ex, 10);
+            handleAction(ex, true, () -> {
+                RestartManager.scheduleRestart(mcServer, seconds, "Scheduled from web console");
+                return "{\"ok\":true}";
+            });
+        });
+        executor = Executors.newCachedThreadPool(r -> {
+            Thread t = new Thread(r, "quietrestart-web");
+            t.setDaemon(true);
+            return t;
+        });
+        http.setExecutor(executor);
+        mcServer = server;
+        http.start();
+        WebConsole.server = http;
+        System.out.println("[QuietRestart] Web console listening on http://localhost:" + port + "/");
+        return true;
     }
 
     public static synchronized void stop() {
@@ -80,7 +99,10 @@ public final class WebConsole {
         }
     }
 
-    private static int port() {
+    /** The port from the config, or else from outside it as before 1.5.11. */
+    static int port() {
+        int set = QuietRestartConfig.WEB_PORT.get();
+        if (set > 0) return set;
         String prop = System.getProperty("quietrestart.webPort");
         if (prop == null || prop.isBlank()) prop = System.getenv("QUIETRESTART_WEB_PORT");
         try {
@@ -89,6 +111,15 @@ public final class WebConsole {
         } catch (NumberFormatException e) {
             return 8080;
         }
+    }
+
+    static final int NO_TOKEN = 0, TOKEN_SET = 1, TOKEN_FROM_OUTSIDE = 2;
+
+    /** What players may know about the token. The token itself never leaves the server. */
+    static int tokenState() {
+        if (!QuietRestartConfig.WEB_TOKEN.get().isBlank()) return TOKEN_SET;
+        String outside = System.getenv("QUIETRESTART_ADMIN_TOKEN");
+        return outside == null || outside.isBlank() ? NO_TOKEN : TOKEN_FROM_OUTSIDE;
     }
 
     private static void handleRoot(HttpExchange ex) throws IOException {
@@ -119,7 +150,7 @@ public final class WebConsole {
         }
         if (adminOnly && !checkAdmin(ex)) {
             send(ex, 403, "application/json",
-                    "{\"error\":\"That needs the admin token set in QUIETRESTART_ADMIN_TOKEN on the server.\"}");
+                    "{\"error\":\"That needs the right admin token. Operators can set one in the game with /qr settings.\"}");
             return;
         }
         ex.getRequestBody().readAllBytes();
@@ -145,10 +176,12 @@ public final class WebConsole {
     }
 
     private static boolean checkAdmin(HttpExchange ex) {
-        String expected = System.getenv("QUIETRESTART_ADMIN_TOKEN");
+        String expected = QuietRestartConfig.WEB_TOKEN.get();
+        if (expected.isBlank()) expected = System.getenv("QUIETRESTART_ADMIN_TOKEN");
         if (expected == null || expected.isBlank()) return false;
         String given = ex.getRequestHeaders().getFirst("X-Admin-Token");
-        return expected.equals(given);
+        return given != null && MessageDigest.isEqual(expected.getBytes(StandardCharsets.UTF_8),
+                given.getBytes(StandardCharsets.UTF_8));
     }
 
     /** Runs work on the server thread and waits (briefly) for the result. */

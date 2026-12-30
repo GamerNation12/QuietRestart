@@ -2,6 +2,11 @@
 
 The section for each version becomes the description of its GitHub release.
 
+## 1.5.11
+
+### ✨ New
+- **Web console settings in the game:** `/qr settings` has a new **Web** page where operators can turn the web console on or off, change its port and set its admin token. Changes work right away, with no restart needed.
+
 ## 1.5.10
 
 ### 🐛 Fixed
