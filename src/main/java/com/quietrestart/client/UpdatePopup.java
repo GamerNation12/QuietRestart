@@ -12,12 +12,12 @@ import net.minecraft.network.chat.Component;
  * is wrong, and they must be able to get past it.
  */
 public final class UpdatePopup extends Screen {
-    private static final int WIDTH = 236, HEIGHT = 128, PAD = 14;
+    private static final int WIDTH = 250, HEIGHT = 128, PAD = 12; // width and rows match ModMenuScreen
     private static final float SLIDE_MS = 320f;
 
     private final Screen behind;
     private final DriftingPixels pixels = new DriftingPixels();
-    private final String versions = Updater.currentVersion() + "  >  " + Updater.readyVersion();
+    private final String versions = "Version " + Updater.currentVersion() + "  >  " + Updater.readyVersion();
     private final boolean required;
     private final boolean failedBefore = !isRequired();
     private final long openedAt = Util.getMillis();
@@ -41,15 +41,15 @@ public final class UpdatePopup extends Screen {
         px = (width - WIDTH) / 2;
         py = (height - HEIGHT) / 2;
         int left = px + PAD, inner = WIDTH - PAD * 2, half = (inner - 4) / 2;
-        addRenderableWidget(new FlatButton(left, py + 70, inner, 22, "Restart Minecraft",
+        addRenderableWidget(new FlatButton(left, py + 60, inner, 22, Relauncher.canReopen() ? "Restart Minecraft" : "Close Minecraft",
                 FlatButton.Style.PRIMARY, b -> {
             GuiStyle.setRestartedFor(Updater.readyVersion());
-            minecraft.stop();
+            Relauncher.restart();
         }));
-        addRenderableWidget(new FlatButton(left, py + 97, required ? inner : half, 18, "What's new",
-                FlatButton.Style.PLAIN, b -> Util.getPlatform().openUri(Updater.RELEASE_PAGE)));
+        addRenderableWidget(new FlatButton(left, py + 88, required ? inner : half, 18, "What's new",
+                FlatButton.Style.PLAIN, b -> minecraft.setScreen(new NotesScreen(this))));
         if (required) return;
-        addRenderableWidget(new FlatButton(left + inner - half, py + 97, half, 18, failedBefore ? "Continue" : "Back",
+        addRenderableWidget(new FlatButton(left + inner - half, py + 88, half, 18, failedBefore ? "Continue" : "Back",
                 FlatButton.Style.PLAIN, b -> onClose()));
     }
 
@@ -69,13 +69,15 @@ public final class UpdatePopup extends Screen {
         g.pose().translate(0f, (1f - ease) * (height - py), 0f);
 
         Theme theme = GuiStyle.theme;
-        GuiStyle.box(g, px, py, WIDTH, HEIGHT, theme.stageTop, theme.panel, theme.accent);
         int left = px + PAD;
-        GuiStyle.logo(g, left, py + 13, 32);
-        g.drawString(font, failedBefore ? "Update didn't load" : required ? "Update required" : "Update ready", left + 42, py + 15, GuiStyle.TEXT, false);
-        g.drawString(font, versions, left + 42, py + 30, theme.accent, false);
-        g.drawString(font, failedBefore ? "You restarted, but the old version" : "Minecraft closes. Open it again to", left, py + 49, GuiStyle.SUBTEXT, false);
-        g.drawString(font, failedBefore ? "is still running. You can try again." : "play on the new version.", left, py + 59, GuiStyle.SUBTEXT, false);
+        GuiStyle.box(g, px, py, WIDTH, HEIGHT, theme.panel, theme.panel, theme.line);
+        GuiStyle.header(g, font, left, py + 8);
+        g.drawString(font, versions, left, py + 32, GuiStyle.TEXT, false);
+        g.drawString(font, failedBefore ? "The update didn't load last time."
+                : required ? "Update required" : "Update ready", left, py + 45,
+                failedBefore ? GuiStyle.DANGER : theme.accent, false);
+        g.drawString(font, Relauncher.canReopen()
+                ? "Minecraft closes and opens again." : "Then open it again from your launcher.", left, py + 112, GuiStyle.SUBTEXT, false);
         super.render(g, mouseX, mouseY, partialTick);
         g.pose().popPose();
     }

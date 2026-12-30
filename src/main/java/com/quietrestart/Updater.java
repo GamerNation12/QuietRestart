@@ -48,7 +48,6 @@ public final class Updater {
     private static final String REPO = "GamerNation12/QuietRestart";
     private static final String LATEST = "https://api.github.com/repos/" + REPO + "/releases/latest";
     private static final String DOWNLOADS = "https://github.com/" + REPO + "/releases/download/";
-    public static final String RELEASE_PAGE = "https://github.com/" + REPO + "/releases/latest";
     private static final int CHECK_EVERY_HOURS = 6;
     private static final long MAX_BYTES = 20_000_000L;
 
@@ -62,6 +61,8 @@ public final class Updater {
             .connectTimeout(Duration.ofSeconds(10)).followRedirects(HttpClient.Redirect.NORMAL).build();
 
     private static volatile String readyVersion = null;
+    private static volatile String releaseNotes = "";
+    private static volatile Runnable afterCleanup = null;
 
     public enum Outcome { UP_TO_DATE, INSTALLED, FAILED }
 
@@ -82,6 +83,16 @@ public final class Updater {
         return readyVersion;
     }
 
+    /** What the newest release says about itself, as markdown. */
+    public static String releaseNotes() {
+        return releaseNotes;
+    }
+
+    /** Runs as the game closes, once the old jar is gone. Only has an effect when an update is ready. */
+    public static void afterCleanup(Runnable task) {
+        afterCleanup = task;
+    }
+
     /** Checks right away, even when automatic updates are off. */
     public static CompletableFuture<Result> check() {
         return CompletableFuture.supplyAsync(Updater::checkNow, THREAD);
@@ -98,8 +109,10 @@ public final class Updater {
             case INSTALLED -> {
                 if (readyVersion == null) {
                     // The running jar goes as the game closes. If Windows still holds it, the next start does it.
-                    Runtime.getRuntime().addShutdownHook(new Thread(
-                            () -> removeOlder(FMLPaths.MODSDIR.get(), readyVersion), "QuietRestart cleanup"));
+                    Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+                        removeOlder(FMLPaths.MODSDIR.get(), readyVersion);
+                        if (afterCleanup != null) afterCleanup.run();
+                    }, "QuietRestart cleanup"));
                 }
                 readyVersion = r.version;
                 LOGGER.info("QuietRestart {} is installed and starts with the next restart", r.version);
@@ -121,6 +134,9 @@ public final class Updater {
             String version = release.get("tag_name").getAsString().replaceFirst("^v", "");
             if (!version.matches("[0-9A-Za-z.+-]{1,40}")) return failed("odd version name");
             if (!isNewer(version, current)) return new Result(Outcome.UP_TO_DATE, current, "");
+
+            JsonElement body = release.get("body");
+            releaseNotes = body == null || body.isJsonNull() ? "" : body.getAsString();
 
             String fileName = QuietRestart.MOD_ID + "-" + version + ".jar";
             Path target = mods.resolve(fileName);

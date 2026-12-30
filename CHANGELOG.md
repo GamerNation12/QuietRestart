@@ -2,6 +2,15 @@
 
 The section for each version becomes the description of its GitHub release.
 
+## 1.5.4
+
+### ✨ New
+- **Restart Minecraft** in the update pop-up now opens the game again by itself.
+- **What's new** shows the release notes inside Minecraft.
+
+### 🔧 Improved
+- The update pop-up now says which mod is being updated, and matches the settings page.
+
 ## 1.5.3
 
 ### 🔧 Improved

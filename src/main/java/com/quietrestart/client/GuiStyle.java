@@ -115,6 +115,13 @@ final class GuiStyle {
         g.blit(LOGO, x, y, size, size, 0f, 0f, LOGO_SIZE, LOGO_SIZE, LOGO_SIZE, LOGO_SIZE);
     }
 
+    /** Logo, mod name and author, as shown at the top of the settings page and the update pop-up. */
+    static void header(GuiGraphics g, Font font, int x, int y) {
+        logo(g, x, y, 16);
+        g.drawString(font, "QuietRestart", x + 22, y + 4, TEXT, false);
+        g.drawString(font, "by GamerNation12", x + 26 + font.width("QuietRestart"), y + 4, SUBTEXT, false);
+    }
+
     /** A player's face, or a tile with their initial when the client has no skin for them. */
     static void head(GuiGraphics g, UUID uuid, String name, int x, int y, int size) {
         Minecraft mc = Minecraft.getInstance();

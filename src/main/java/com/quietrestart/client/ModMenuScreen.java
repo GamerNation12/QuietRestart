@@ -103,9 +103,7 @@ public final class ModMenuScreen extends Screen {
         Theme t = GuiStyle.theme;
         int left = px + PAD, right = px + WIDTH - PAD;
         GuiStyle.box(g, px, py, WIDTH, HEIGHT, t.panel, t.panel, t.line);
-        GuiStyle.logo(g, left, py + 8, 16);
-        g.drawString(font, "QuietRestart", left + 22, py + 12, GuiStyle.TEXT, false);
-        g.drawString(font, "by GamerNation12", left + 26 + font.width("QuietRestart"), py + 12, GuiStyle.SUBTEXT, false);
+        GuiStyle.header(g, font, left, py + 8);
 
         g.drawString(font, "Version " + Updater.currentVersion(), left, py + 32, GuiStyle.TEXT, false);
         String ready = Updater.readyVersion();
