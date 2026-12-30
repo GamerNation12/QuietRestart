@@ -9,20 +9,42 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-/** Writes and starts a script that runs this server again once this process has gone. */
+/** Runs this server again once it has stopped: through {@link ConsoleRelay} under a panel, otherwise with a script. */
 final class ServerRelaunch {
     private static final String NAME = "quietrestart-relaunch";
 
     private ServerRelaunch() {}
 
-    static Path start(Path gameDir) throws IOException {
+    /** Under a panel on Windows. Elsewhere, and in a normal terminal, the script does the job. */
+    static boolean wantsRelay() {
+        return isWindows() && System.console() == null;
+    }
+
+    private static boolean isWindows() {
+        return System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win");
+    }
+
+    /** Call right before stopping the server that runs on {@code serverThread}. */
+    static void start(Path gameDir, Thread serverThread, Runnable closeLogs) throws IOException {
         Path dir = gameDir.toAbsolutePath().normalize();
-        boolean windows = System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win");
+        boolean windows = isWindows();
+        boolean relay = ConsoleRelay.isInstalled();
         // Java reads its arguments from a file: Forge's are too long for a line in a batch file.
-        Files.writeString(dir.resolve(NAME + ".args"), argumentFile(ownArguments()), nativeCharset());
+        Files.writeString(dir.resolve(NAME + ".args"), argumentFile(ownArguments(relay)), nativeCharset());
 
         String java = ProcessHandle.current().info().command().orElse(
                 Path.of(System.getProperty("java.home"), "bin", windows ? "java.exe" : "java").toString());
+        if (relay) {
+            Path again = dir.resolve(NAME + ".again");
+            if (ConsoleRelay.isChild()) {
+                Files.writeString(again, ""); // the relay is waiting for this process to end
+            } else {
+                ConsoleRelay.takeOverAtExit(
+                        new ProcessBuilder(java, "@" + NAME + ".args").directory(dir.toFile()), again, closeLogs);
+            }
+            exitAfter(serverThread);
+            return;
+        }
         Path script = dir.resolve(NAME + (windows ? ".bat" : ".sh"));
         Files.writeString(script, windows ? batch(java) : shell(java), nativeCharset());
 
@@ -31,17 +53,34 @@ final class ServerRelaunch {
         builder.directory(dir.toFile()) // the scripts never need to spell out the folder
                 .redirectOutput(ProcessBuilder.Redirect.DISCARD)
                 .redirectError(ProcessBuilder.Redirect.DISCARD).start();
-        return script;
+    }
+
+    /** Some mods leave threads behind that would keep a stopped server's process open forever. */
+    private static void exitAfter(Thread serverThread) {
+        Thread t = new Thread(() -> {
+            try {
+                serverThread.join();
+                Thread.sleep(10_000);
+                System.exit(0);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }, "QuietRestart exit");
+        t.setDaemon(true);
+        t.start();
     }
 
     /**
      * Everything after "java" on this process's command line. ProcessHandle has no arguments on
      * Windows and sun.java.command leaves out the JVM flags, so it is put together from its parts.
      */
-    static List<String> ownArguments() {
+    static List<String> ownArguments(boolean relay) {
         List<String> out = new ArrayList<>();
+        String childFlag = "-D" + ConsoleRelay.CHILD_FLAG + "=";
+        if (relay) out.add(childFlag + "true");
         for (String flag : ManagementFactory.getRuntimeMXBean().getInputArguments()) {
-            if (!flag.startsWith("-Djava.class.path=") && !flag.startsWith("-agentlib:jdwp")) out.add(flag);
+            if (!flag.startsWith("-Djava.class.path=") && !flag.startsWith("-agentlib:jdwp")
+                    && !flag.startsWith(childFlag)) out.add(flag);
         }
         String main = System.getProperty("sun.java.command", "").strip();
         if (main.isEmpty()) throw new IllegalStateException("this Java doesn't say how it was started");

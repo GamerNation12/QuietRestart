@@ -479,12 +479,13 @@ public final class RestartManager {
     private static void restartServer(MinecraftServer server) {
         if (relaunchAllowed() && server.isDedicatedServer()) {
             try {
-                java.nio.file.Path script = ServerRelaunch.start(net.minecraftforge.fml.loading.FMLPaths.GAMEDIR.get());
+                ServerRelaunch.start(net.minecraftforge.fml.loading.FMLPaths.GAMEDIR.get(), server.getRunningThread(),
+                        org.apache.logging.log4j.LogManager::shutdown);
                 for (ServerPlayer p : new ArrayList<>(server.getPlayerList().getPlayers())) {
                     p.connection.disconnect(Component.literal(
                             "The server is restarting. Try joining again in about a minute."));
                 }
-                System.out.println("[QuietRestart] Restarting server via relaunch script: " + script);
+                System.out.println("[QuietRestart] The server is closing and starts again by itself.");
             } catch (Exception e) {
                 if (reason.startsWith(UPDATE_REASON)) { // nobody asked for this one, so stay up
                     System.err.println("[QuietRestart] Could not restart for the update: " + e);

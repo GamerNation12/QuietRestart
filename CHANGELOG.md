@@ -2,6 +2,11 @@
 
 The section for each version becomes the description of its GitHub release.
 
+## 1.5.7
+
+### 🐛 Fixed
+- **MCSS and other Windows server panels:** the server stays online in the panel after an automatic restart, and its console and Stop button keep working. Before, the panel said offline and pressing Start gave an error.
+
 ## 1.5.6
 
 ### ✨ New

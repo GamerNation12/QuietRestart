@@ -1,7 +1,10 @@
 package com.quietrestart;
 
 import com.quietrestart.network.ModNetwork;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraftforge.fml.loading.FMLEnvironment;
+import net.minecraftforge.server.ServerLifecycleHooks;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.RegisterCommandsEvent;
 import net.minecraftforge.event.TickEvent;
@@ -29,6 +32,12 @@ public final class QuietRestart {
                         (remote, isServer) -> ModNetwork.PROTOCOL.equals(remote)));
         FMLJavaModLoadingContext.get().getModEventBus().addListener((FMLLoadCompleteEvent e) -> Updater.start());
         MinecraftForge.EVENT_BUS.register(this);
+        if (FMLEnvironment.dist.isDedicatedServer() && ServerRelaunch.wantsRelay()) {
+            ConsoleRelay.install(() -> {
+                MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
+                if (server != null) server.halt(false); // the panel was closed, so don't linger unseen
+            });
+        }
     }
 
     @SubscribeEvent
