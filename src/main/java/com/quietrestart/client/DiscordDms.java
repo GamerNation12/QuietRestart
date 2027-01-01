@@ -29,7 +29,7 @@ import java.util.Map;
 @Mod.EventBusSubscriber(modid = QuietRestart.MOD_ID, value = Dist.CLIENT)
 final class DiscordDms {
     /** The number of the mod's own Discord app, which isn't a secret. Empty: players enter one themselves. */
-    static final String APP = "";
+    static final String APP = "1305377220881023006";
 
     enum State { NO_FILE, LOGGED_OUT, LOGGING_IN, CONNECTED }
 
