@@ -50,6 +50,7 @@ final class DiscordSdk {
     public interface Created extends Callback { void call(long id, Pointer user); }
     public interface Deleted extends Callback { void call(long id, long channel, Pointer user); }
     public interface Plain extends Callback { void call(Pointer user); }
+    public interface Snapshot extends Callback { void call(Pointer result, Pointer snapshot, Pointer user); }
     public interface Many extends Callback { void call(Pointer result, Span.ByValue items, Pointer user); }
 
     /** What Discord's side may still use, so it isn't cleaned up under it. */

@@ -33,7 +33,6 @@ import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -45,22 +44,19 @@ import java.util.function.BiConsumer;
  */
 @Mod.EventBusSubscriber(modid = QuietRestart.MOD_ID, value = Dist.CLIENT)
 final class ChatDms {
-    private static final int TAB_H = 13, MAX_W = 360, MAX_H = 200, PEOPLE = 104, ROW = 16, HEAD = 16, FOOT = 17, LINE = 10, FACE = 14, INDENT = 19, BUTTON = 13, CELL = 16, QUOTE = 80;
+    private static final int TAB_H = 13, MAX_W = 420, MAX_H = 230, PEOPLE = 118, ROW = 20, TOOLS = 32, HEAD = 16, FOOT = 17, LINE = 10, FACE = 14, INDENT = 19, BUTTON = 13, QUOTE = 80;
     private static final int ENTER = 257, ENTER_PAD = 335, ESCAPE = 256, LEFT = 0;
     private static final long SERVER = 0L, TOGETHER_MS = 300_000L;
     private static final String PORTAL = "https://discord.com/developers/applications";
 
     /**
-     * Discord's file has no answers or reactions for DMs, so both are messages that start with a quote. Here they look
-     * like the real thing, and on Discord like a quoted message.
+     * Discord's file has no answers for DMs, so they are messages that start with a quote. Here they look like the real
+     * thing, and on Discord like a quoted message. It has no reactions either, so those open Discord itself.
      */
-    private record Parsed(String quote, String body, String reaction) {}
-
-    private record Reaction(String emoji, int count, Message mine) {}
+    private record Parsed(String quote, String body) {}
 
     /** A message with all its lines. {@code first} says whether the picture and name are above it. */
-    private record Block(Message message, Parsed parsed, boolean first, String time, String quote, List<FormattedCharSequence> text,
-                         List<Reaction> reactions, int height) {}
+    private record Block(Message message, Parsed parsed, boolean first, String time, String quote, List<FormattedCharSequence> text, int height) {}
 
     private static ChatScreen screen = null;
     private static EditBox input = null;
@@ -71,10 +67,13 @@ final class ChatDms {
     private static int peopleScroll = 0, scroll = 0;
     private static List<Block> blocks = List.of();
     private static String blocksFor = "";
-    private static Message answering = null, choosing = null, deleting = null;
+    private static Message answering = null, deleting = null;
     /** The message under the mouse, and where its buttons are. */
     private static Block hovered = null;
-    private static int buttonsX, buttonsY, barX, barY;
+    private static int buttonsX, buttonsY;
+    /** The search box, and whether typing goes there. */
+    private static EditBox find = null;
+    private static boolean finding = false, onlineOnly = false, voice = false;
     /** What was being written to each person, and to the server. */
     private static final Map<Long, String> drafts = new HashMap<>();
 
@@ -153,7 +152,7 @@ final class ChatDms {
         open = dms;
         chosen = id;
         scroll = 0;
-        answering = choosing = deleting = null;
+        answering = deleting = null;
         input.setValue(drafts.getOrDefault(draftKey(), ""));
         if (open) DiscordDms.look();
         seen();
@@ -161,7 +160,7 @@ final class ChatDms {
     }
 
     private static void seen() {
-        Person p = active() ? person() : null;
+        Person p = active() && !voice ? person() : null;
         if (p == null) return;
         p.unread = 0;
         DiscordDms.history(p);
@@ -177,7 +176,7 @@ final class ChatDms {
     // ---- Coming in and going out ----
 
     static void onMessage(Person p, Message m) {
-        if (active() && chosen == p.id) return;
+        if (active() && !voice && chosen == p.id) return;
         p.unread++;
         Minecraft mc = Minecraft.getInstance();
         if (GuiStyle.sounds) mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.NOTE_BLOCK_CHIME.value(), 1.3f));
@@ -196,7 +195,6 @@ final class ChatDms {
 
     static void onFailed(Person p, String text, String why) {
         DiscordDms.problem = "Not sent: " + why;
-        if (!parse(new Message(0L, true, "", text, 0L)).reaction.isEmpty()) return; // nobody typed a reaction
         int quoteEnd = text.startsWith("> ") ? text.indexOf('\n') : -1;
         if (quoteEnd > 0) {
             String quote = text.substring(2, quoteEnd);
@@ -222,7 +220,7 @@ final class ChatDms {
             } else DiscordDms.problem = "That isn't an Application ID. It's a long number.";
             return;
         }
-        if (DiscordDms.state != State.CONNECTED) return;
+        if (DiscordDms.state != State.CONNECTED || voice) return;
         if (p == null) DiscordDms.problem = "Click someone on the left first.";
         else if (text.startsWith("/")) DiscordDms.problem = "Commands only work in the Server tab.";
         else {
@@ -323,8 +321,15 @@ final class ChatDms {
             Theme t = GuiStyle.theme;
             GuiStyle.box(g, 2, top(), w(), h(), t.panel, t.panel, t.line);
             if (DiscordDms.state == State.CONNECTED) {
-                drawPeople(g, mouseX, mouseY, partialTick);
-                drawMessages(g, mouseX, mouseY);
+                g.fill(2 + PEOPLE, top() + 1, 3 + PEOPLE, top() + h() - 1, t.line);
+                hovered = null;
+                if (voice) drawVoice(g, mouseX, mouseY);
+                else {
+                    drawPeople(g, mouseX, mouseY);
+                    drawMessages(g, mouseX, mouseY);
+                }
+                drawTools(g, mouseX, mouseY, partialTick);
+                drawFoot(g, mouseX, mouseY, partialTick);
             } else drawSetup(g, mouseX, mouseY, partialTick);
             if (answering != null) drawAnswering(g, mouseX, mouseY);
             if (input.getValue().isEmpty()) g.drawString(font(), hint(), 9, screen.height - 12, GuiStyle.DISABLED_TEXT, false);
@@ -335,39 +340,121 @@ final class ChatDms {
     private static String hint() {
         Person p = person();
         if (DiscordDms.state == State.LOGGED_OUT && DiscordDms.app().isEmpty()) return "Application ID";
-        return DiscordDms.state != State.CONNECTED ? "" : p == null ? "Choose someone first" : "Message " + p.name + " on Discord";
+        return DiscordDms.state != State.CONNECTED || voice ? "" : p == null ? "Choose someone first" : "Message " + p.name + " on Discord";
+    }
+
+    private static int listTop() {
+        return top() + 1 + (voice ? TOOLS / 2 : TOOLS);
     }
 
     private static int peopleRoom() {
-        return h() - FOOT - 2;
+        return top() + h() - FOOT - 1 - listTop();
     }
 
-    private static void avatar(GuiGraphics g, Person p, int x, int y, int size) {
-        CoverArt.request(p.avatar);
-        var picture = p.avatar.isEmpty() ? null : CoverArt.get(p.avatar);
-        if (picture != null) g.blit(picture, x, y, size, size, 0f, 0f, size, size, size, size);
-        else GuiStyle.initial(g, p.name, x, y, size);
+    /** Everyone who fits the search and the filter. */
+    private static List<Person> shown() {
+        String text = find == null ? "" : find.getValue().strip().toLowerCase(Locale.ROOT);
+        return DiscordDms.sorted.stream().filter(p -> (!onlineOnly || p.isOnline()) && p.name.toLowerCase(Locale.ROOT).contains(text)).toList();
     }
 
-    private static void drawPeople(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+    private static int statusColor(Person p) {
+        return switch (p.status) {
+            case DiscordDms.ONLINE -> 0xFF23A55A;
+            case DiscordDms.IDLE -> 0xFFF0B232;
+            case DiscordDms.BUSY -> 0xFFF23F43;
+            case DiscordDms.STREAMING -> 0xFF593695;
+            default -> 0xFF80848E;
+        };
+    }
+
+    private static String statusText(Person p) {
+        if (p.isOnline() && !p.game.isEmpty()) return "Playing " + p.game;
+        return switch (p.status) {
+            case DiscordDms.ONLINE -> "Online";
+            case DiscordDms.IDLE -> "Idle";
+            case DiscordDms.BUSY -> "Do not disturb";
+            case DiscordDms.STREAMING -> "Streaming";
+            default -> "Offline";
+        };
+    }
+
+    private static void dot(GuiGraphics g, int x, int y, int color, int around) {
+        g.fill(x - 1, y, x + 6, y + 5, around);
+        g.fill(x, y - 1, x + 5, y + 6, around);
+        g.fill(x, y + 1, x + 5, y + 4, color);
+        g.fill(x + 1, y, x + 4, y + 5, color);
+    }
+
+    private static void small(GuiGraphics g, String text, int x, int y, int room, int color) {
+        g.pose().pushPose();
+        g.pose().translate(x, y, 0f);
+        g.pose().scale(0.75f, 0.75f, 1f);
+        g.drawString(font(), GuiStyle.ellipsize(font(), text, (int) (room / 0.75f)), 0, 0, color, false);
+        g.pose().popPose();
+    }
+
+    private static void switchTo(boolean toVoice) {
+        voice = toVoice;
+        peopleScroll = scroll = 0;
+        finding = false;
+        answering = deleting = null;
+    }
+
+    /** Friends or voice, the search and the filter. */
+    private static void drawTools(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         Theme t = GuiStyle.theme;
-        int y0 = top() + 1, room = peopleRoom();
-        g.fill(2 + PEOPLE, y0, 3 + PEOPLE, top() + h() - 1, t.line);
-        peopleScroll = Mth.clamp(peopleScroll, 0, Math.max(0, DiscordDms.sorted.size() * ROW - room));
-        g.enableScissor(3, y0, 2 + PEOPLE, y0 + room);
-        for (int i = peopleScroll / ROW; i < DiscordDms.sorted.size() && i * ROW - peopleScroll < room; i++) {
-            Person p = DiscordDms.sorted.get(i);
-            int y = y0 + i * ROW - peopleScroll;
-            boolean on = p.id == chosen, lit = inside(mouseX, mouseY, 3, y, PEOPLE - 1, ROW) && mouseY < y0 + room;
-            if (on || lit) g.fill(3, y, 2 + PEOPLE, y + ROW, on ? t.button : GuiStyle.mix(t.panel, t.button, 0.5f));
-            if (on) g.fill(3, y, 4, y + ROW, t.accent);
-            avatar(g, p, 7, y + 2, 12);
-            g.drawString(font(), GuiStyle.ellipsize(font(), Emojis.asNames(p.name), PEOPLE - 24 - (p.unread > 0 ? 8 : 0)), 23, y + 4,
-                    on || p.unread > 0 ? GuiStyle.TEXT : GuiStyle.SUBTEXT, false);
-            if (p.unread > 0) g.fill(PEOPLE - 6, y + 6, PEOPLE - 2, y + 10, GuiStyle.DANGER);
+        int y = top() + 1, half = PEOPLE / 2;
+        for (int i = 0; i < 2; i++) {
+            boolean on = voice == (i == 1), lit = inside(mouseX, mouseY, 3 + i * half, y, half - 1, 15);
+            String label = i == 0 ? "Friends" : "Voice";
+            g.drawString(font(), label, 3 + i * half + (half - font().width(label)) / 2, y + 4, on ? t.accent : lit ? GuiStyle.TEXT : GuiStyle.SUBTEXT, false);
+            if (on) g.fill(5 + i * half, y + 14, 1 + (i + 1) * half, y + 15, t.accent);
         }
-        g.disableScissor();
-        if (DiscordDms.sorted.isEmpty()) g.drawString(font(), "No friends yet", 8, y0 + 5, GuiStyle.SUBTEXT, false);
+        if (voice) return;
+        y += 17;
+        long online = DiscordDms.sorted.stream().filter(Person::isOnline).count();
+        int onlineW = onlineWidth(online), findW = PEOPLE - onlineW - 7;
+        GuiStyle.box(g, 5, y, findW, 13, t.button, t.button, finding ? t.accent : t.line);
+        find.setX(8);
+        find.setY(y + 3);
+        find.setWidth(findW - 6);
+        find.setFocused(finding);
+        find.render(g, mouseX, mouseY, partialTick);
+        if (!finding && find.getValue().isEmpty()) g.drawString(font(), "Search", 8, y + 3, GuiStyle.DISABLED_TEXT, false);
+        int x = 1 + PEOPLE - onlineW;
+        boolean lit = inside(mouseX, mouseY, x, y, onlineW, 13);
+        GuiStyle.box(g, x, y, onlineW, 13, onlineOnly ? GuiStyle.mix(t.panel, t.accent, 0.25f) : t.button, onlineOnly ? GuiStyle.mix(t.panel, t.accent, 0.25f) : t.button, onlineOnly || lit ? t.accent : t.line);
+        dot(g, x + 4, y + 4, 0xFF23A55A, onlineOnly ? GuiStyle.mix(t.panel, t.accent, 0.25f) : t.button);
+        g.drawString(font(), Long.toString(online), x + 12, y + 3, GuiStyle.TEXT, false);
+        if (lit) g.renderTooltip(font(), Component.literal(onlineOnly ? "Show everyone" : "Only show who's online"), mouseX, mouseY);
+    }
+
+    private static int onlineWidth(long online) {
+        return 16 + font().width(Long.toString(online));
+    }
+
+    private static boolean clickedTools(double mx, double my) {
+        int y = top() + 1;
+        finding = false;
+        if (mx >= 2 + PEOPLE) return false;
+        if (my < y + 15) {
+            boolean toVoice = mx >= 3 + PEOPLE / 2;
+            if (toVoice != voice) switchTo(toVoice);
+        } else if (!voice && my < y + TOOLS - 1) {
+            int onlineW = onlineWidth(DiscordDms.sorted.stream().filter(Person::isOnline).count());
+            if (mx >= 1 + PEOPLE - onlineW) {
+                onlineOnly = !onlineOnly;
+                peopleScroll = 0;
+            } else {
+                finding = true;
+                return true;
+            }
+        } else return false;
+        ChatPicker.click();
+        return true;
+    }
+
+    private static void drawFoot(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         int foot = top() + h() - 15;
         profile.setPosition(4, foot);
         profile.setWidth(54);
@@ -379,6 +466,114 @@ final class ChatDms {
         if (profile.isMouseOver(mouseX, mouseY)) g.renderTooltip(font(), Component.literal("Show that you're playing on your Discord profile"), mouseX, mouseY);
     }
 
+    // ---- Voice ----
+
+    private static int channelHeight(DiscordVoice.Channel c) {
+        return 18 + (c.people.isEmpty() ? 0 : 9);
+    }
+
+    private static void drawVoice(GuiGraphics g, int mouseX, int mouseY) {
+        Theme t = GuiStyle.theme;
+        DiscordVoice.show();
+        int y0 = listTop(), room = peopleRoom();
+        peopleScroll = Mth.clamp(peopleScroll, 0, Math.max(0, DiscordVoice.servers.size() * 15 - room));
+        g.enableScissor(3, y0, 2 + PEOPLE, y0 + room);
+        for (int i = 0; i < DiscordVoice.servers.size(); i++) {
+            DiscordVoice.Server server = DiscordVoice.servers.get(i);
+            int y = y0 + i * 15 - peopleScroll;
+            boolean on = server == DiscordVoice.chosen, lit = inside(mouseX, mouseY, 3, y, PEOPLE - 1, 15) && mouseY >= y0 && mouseY < y0 + room;
+            if (on || lit) g.fill(3, y, 2 + PEOPLE, y + 15, on ? t.button : GuiStyle.mix(t.panel, t.button, 0.5f));
+            g.drawString(font(), GuiStyle.ellipsize(font(), Emojis.asNames(server.name()), PEOPLE - 12), 8, y + 4, on ? GuiStyle.TEXT : GuiStyle.SUBTEXT, false);
+        }
+        g.disableScissor();
+
+        int x = 2 + PEOPLE + 7, right = 2 + w() - 6, end = top() + h() - 3;
+        String title = DiscordVoice.in != 0L ? "In " + Emojis.asNames(DiscordVoice.inName) : DiscordVoice.chosen == null ? "Voice channels" : Emojis.asNames(DiscordVoice.chosen.name());
+        g.drawString(font(), GuiStyle.ellipsize(font(), title, right - x - 50), x, top() + 5, DiscordVoice.in != 0L ? 0xFF23A55A : GuiStyle.TEXT, false);
+        if (DiscordVoice.in != 0L) {
+            boolean lit = inside(mouseX, mouseY, right - 40, top() + 2, 40, 12);
+            g.drawString(font(), "Leave", right - font().width("Leave"), top() + 5, lit ? GuiStyle.TEXT : GuiStyle.DANGER, false);
+        }
+        g.fill(3 + PEOPLE, top() + HEAD - 1, 1 + w(), top() + HEAD, t.line);
+        if (!DiscordVoice.problem.isEmpty()) {
+            List<FormattedCharSequence> why = font().split(Component.literal(DiscordVoice.problem), right - x);
+            end -= why.size() * LINE + 2;
+            for (int i = 0; i < why.size(); i++) g.drawString(font(), why.get(i), x, end + 2 + i * LINE, GuiStyle.DANGER, false);
+        } else if (DiscordVoice.channels.isEmpty()) g.drawCenteredString(font(), DiscordVoice.note, (x + right) / 2, top() + h() / 2 - 4, GuiStyle.SUBTEXT);
+        int first = top() + HEAD + 2;
+        scroll = Mth.clamp(scroll, 0, Math.max(0, DiscordVoice.channels.stream().mapToInt(ChatDms::channelHeight).sum() - (end - first)));
+        g.enableScissor(3 + PEOPLE, first, 1 + w(), end);
+        int y = first - scroll;
+        for (DiscordVoice.Channel c : DiscordVoice.channels) {
+            boolean here = c.id == DiscordVoice.in, lit = mouseY >= first && mouseY < end && inside(mouseX, mouseY, right - 32, y + 2, 32, 13);
+            g.drawString(font(), GuiStyle.ellipsize(font(), Emojis.asNames(c.name), right - x - 40), x, y + 5, here ? 0xFF23A55A : GuiStyle.TEXT, false);
+            if (!here) {
+                GuiStyle.box(g, right - 32, y + 2, 32, 13, lit ? t.accent : t.button, lit ? t.accent : t.button, t.line);
+                g.drawCenteredString(font(), "Join", right - 16, y + 5, GuiStyle.TEXT);
+            }
+            if (!c.people.isEmpty()) small(g, Emojis.asNames(String.join(", ", c.people)), x + 4, y + 16, right - x - 8, GuiStyle.SUBTEXT);
+            y += channelHeight(c);
+        }
+        g.disableScissor();
+    }
+
+    private static void clickedVoice(double mx, double my) {
+        int y0 = listTop(), right = 2 + w() - 6, first = top() + HEAD + 2;
+        if (mx < 2 + PEOPLE) {
+            int i = (int) ((my - y0 + peopleScroll) / 15);
+            if (my < y0 || my >= y0 + peopleRoom() || i >= DiscordVoice.servers.size()) return;
+            scroll = 0;
+            DiscordVoice.choose(DiscordVoice.servers.get(i));
+            ChatPicker.click();
+            return;
+        }
+        if (DiscordVoice.in != 0L && inside(mx, my, right - 40, top() + 2, 40, 12)) {
+            DiscordVoice.leave();
+            ChatPicker.click();
+            return;
+        }
+        int y = first - scroll;
+        for (DiscordVoice.Channel c : DiscordVoice.channels) {
+            if (my >= first && c.id != DiscordVoice.in && inside(mx, my, right - 32, y + 2, 32, 13)) {
+                DiscordVoice.join(c);
+                ChatPicker.click();
+                return;
+            }
+            y += channelHeight(c);
+        }
+    }
+
+    private static void avatar(GuiGraphics g, Person p, int x, int y, int size) {
+        CoverArt.request(p.avatar);
+        var picture = p.avatar.isEmpty() ? null : CoverArt.get(p.avatar);
+        if (picture != null) g.blit(picture, x, y, size, size, 0f, 0f, size, size, size, size);
+        else GuiStyle.initial(g, p.name, x, y, size);
+    }
+
+    private static void drawPeople(GuiGraphics g, int mouseX, int mouseY) {
+        Theme t = GuiStyle.theme;
+        int y0 = listTop(), room = peopleRoom();
+        List<Person> list = shown();
+        peopleScroll = Mth.clamp(peopleScroll, 0, Math.max(0, list.size() * ROW - room));
+        g.enableScissor(3, y0, 2 + PEOPLE, y0 + room);
+        for (int i = peopleScroll / ROW; i < list.size() && i * ROW - peopleScroll < room; i++) {
+            Person p = list.get(i);
+            int y = y0 + i * ROW - peopleScroll;
+            boolean on = p.id == chosen, lit = inside(mouseX, mouseY, 3, y, PEOPLE - 1, ROW) && mouseY >= y0 && mouseY < y0 + room;
+            if (on || lit) g.fill(3, y, 2 + PEOPLE, y + ROW, on ? t.button : GuiStyle.mix(t.panel, t.button, 0.5f));
+            if (on) g.fill(3, y, 4, y + ROW, t.accent);
+            int back = on ? t.button : lit ? GuiStyle.mix(t.panel, t.button, 0.5f) : t.panel;
+            avatar(g, p, 7, y + 2, 16);
+            dot(g, 19, y + 14, statusColor(p), back);
+            g.drawString(font(), GuiStyle.ellipsize(font(), Emojis.asNames(p.name), PEOPLE - 32 - (p.unread > 0 ? 8 : 0)), 29, y + 3,
+                    on || p.unread > 0 ? GuiStyle.TEXT : GuiStyle.SUBTEXT, false);
+            small(g, statusText(p), 29, y + 12, PEOPLE - 32, p.isOnline() && !p.game.isEmpty() ? 0xFF23A55A : GuiStyle.DISABLED_TEXT);
+            if (p.unread > 0) g.fill(PEOPLE - 6, y + 8, PEOPLE - 2, y + 12, GuiStyle.DANGER);
+        }
+        g.disableScissor();
+        if (list.isEmpty()) g.drawString(font(), DiscordDms.sorted.isEmpty() ? "No friends yet" : "Nobody found", 8, y0 + 5, GuiStyle.SUBTEXT, false);
+    }
+
     private static Parsed parse(Message m) {
         String text = m.text(), quote = "";
         int end = text.indexOf('\n');
@@ -386,8 +581,7 @@ final class ChatDms {
             quote = text.substring(2, end).strip();
             text = text.substring(end + 1).strip();
         }
-        Emojis.Found emoji = quote.isEmpty() || text.isEmpty() ? null : Emojis.at(text, 0);
-        return new Parsed(quote, text, emoji != null && emoji.end() == text.length() ? text : "");
+        return new Parsed(quote, text);
     }
 
     /** The start of a message, on one line. */
@@ -404,14 +598,9 @@ final class ChatDms {
         List<Message> shown = new ArrayList<>();
         Map<String, Message> quotable = new HashMap<>();
         Map<Long, Message> answers = new HashMap<>();
-        Map<Long, Map<String, List<Message>>> reactions = new HashMap<>();
         for (Message m : p.messages) {
             Parsed parsed = parse(m);
             Message about = parsed.quote.isEmpty() ? null : quotable.get(parsed.quote);
-            if (about != null && !parsed.reaction.isEmpty()) {
-                reactions.computeIfAbsent(about.id(), k -> new LinkedHashMap<>()).computeIfAbsent(parsed.reaction, k -> new ArrayList<>()).add(m);
-                continue;
-            }
             if (about != null) answers.put(m.id(), about);
             shown.add(m);
             quotable.put(quoteOf(m), m);
@@ -424,20 +613,13 @@ final class ChatDms {
             Date at = new Date(m.at());
             Message about = answers.get(m.id());
             List<FormattedCharSequence> text = font().split(ChatMedia.withEmojis(Component.literal(GuiStyle.pictures ? parsed.body : Emojis.asNames(parsed.body))), width - INDENT);
-            List<Reaction> row = new ArrayList<>();
-            reactions.getOrDefault(m.id(), Map.of()).forEach((emoji, by) -> row.add(new Reaction(emoji, (int) by.stream().map(Message::mine).distinct().count(),
-                    by.stream().filter(Message::mine).findFirst().orElse(null))));
-            int height = text.size() * LINE + (first ? 16 : 0) + (parsed.quote.isEmpty() ? 0 : LINE) + (row.isEmpty() ? 0 : 12);
+            int height = text.size() * LINE + (first ? 16 : 0) + (parsed.quote.isEmpty() ? 0 : LINE);
             out.add(new Block(m, parsed, first, (date.format(at).equals(today) ? time : day).format(at),
-                    parsed.quote.isEmpty() ? "" : (about == null ? "" : about.name() + ": ") + parsed.quote, text, row, height));
+                    parsed.quote.isEmpty() ? "" : (about == null ? "" : about.name() + ": ") + parsed.quote, text, height));
             before = m;
         }
         blocksFor = key;
         return blocks = out;
-    }
-
-    private static int pillWidth(Reaction r) {
-        return 18 + font().width(Integer.toString(r.count));
     }
 
     private static void drawText(GuiGraphics g, FormattedCharSequence line, int x, int y) {
@@ -475,13 +657,6 @@ final class ChatDms {
             drawText(g, line, left, y);
             y += LINE;
         }
-        for (Reaction r : b.reactions) {
-            int w = pillWidth(r);
-            GuiStyle.box(g, left, y, w, 11, r.mine != null ? GuiStyle.mix(t.panel, t.accent, 0.25f) : t.button, r.mine != null ? GuiStyle.mix(t.panel, t.accent, 0.25f) : t.button, r.mine != null ? t.accent : t.line);
-            ChatActions.emoji(g, r.emoji, left + 3, y + 2, 7);
-            g.drawString(font(), Integer.toString(r.count), left + 13, y + 2, GuiStyle.TEXT, false);
-            left += w + 3;
-        }
     }
 
     /** Calls {@code each} for everything in view, with the top of it. */
@@ -507,7 +682,11 @@ final class ChatDms {
             g.drawCenteredString(font(), "Click someone to chat", (x + right) / 2, top() + h() / 2 - 4, GuiStyle.SUBTEXT);
             return;
         }
-        g.drawString(font(), GuiStyle.ellipsize(font(), Emojis.asNames(p.name), right - x), x, top() + 5, GuiStyle.TEXT, false);
+        String name = GuiStyle.ellipsize(font(), Emojis.asNames(p.name), (right - x) * 2 / 3);
+        g.drawString(font(), name, x, top() + 5, GuiStyle.TEXT, false);
+        int after = x + font().width(name) + 7;
+        dot(g, after, top() + 6, statusColor(p), t.panel);
+        small(g, statusText(p), after + 9, top() + 6, right - after - 9, GuiStyle.SUBTEXT);
         g.fill(3 + PEOPLE, top() + HEAD - 1, 1 + w(), top() + HEAD, t.line);
         int end = bottom;
         List<Block> all = blocks(p, right - x);
@@ -518,7 +697,7 @@ final class ChatDms {
             for (int i = 0; i < split.size(); i++) g.drawString(font(), split.get(i), x, y0 + 4 + i * LINE, GuiStyle.SUBTEXT, false);
             return;
         }
-        boolean free = !ChatPicker.covers(mouseX, mouseY) && !onBar(mouseX, mouseY) && mouseX > 2 + PEOPLE && mouseX < 1 + w() && mouseY >= y0 && mouseY < end;
+        boolean free = !ChatPicker.covers(mouseX, mouseY) && mouseX > 2 + PEOPLE && mouseX < 1 + w() && mouseY >= y0 && mouseY < end;
         g.enableScissor(3 + PEOPLE, y0, 1 + w(), end);
         place(all, y0, end, (b, y) -> {
             if (free && mouseY >= y && mouseY < y + b.height) {
@@ -532,25 +711,9 @@ final class ChatDms {
         g.disableScissor();
         if (hovered == null || hovered.message != deleting) deleting = null;
         if (hovered != null) drawButtons(g, mouseX, mouseY);
-        if (choosing != null) {
-            GuiStyle.box(g, barX, barY, barWidth(), CELL + 4, t.panel, t.panel, t.accent);
-            for (int i = 0; i < ChatActions.QUICK.size(); i++) {
-                int cx = barX + 2 + i * CELL;
-                boolean over = inside(mouseX, mouseY, cx, barY + 2, CELL, CELL);
-                if (over) g.fill(cx, barY + 2, cx + CELL, barY + 2 + CELL, t.button);
-                ChatActions.emoji(g, ChatActions.QUICK.get(i), cx + (over ? 1 : 2), barY + (over ? 3 : 4), over ? 14 : 12);
-            }
-        }
     }
 
-    private static int barWidth() {
-        return ChatActions.QUICK.size() * CELL + 4;
-    }
-
-    private static boolean onBar(double mx, double my) {
-        return choosing != null && inside(mx, my, barX, barY, barWidth(), CELL + 4);
-    }
-
+    private static final String SURE = "Click to delete";
     private static final String[] BIN = {"...XXX...", "XXXXXXXXX", ".........", ".XXXXXXX.", ".X.X.X.X.", ".X.X.X.X.", ".X.X.X.X.", ".X.X.X.X.", ".XXXXXXX."};
 
     private static void drawButtons(GuiGraphics g, int mouseX, int mouseY) {
@@ -560,8 +723,12 @@ final class ChatDms {
         if (on >= 0) g.fill(buttonsX + on * BUTTON + 1, buttonsY + 1, buttonsX + (on + 1) * BUTTON - 1, buttonsY + BUTTON - 1, t.button);
         ChatActions.arrow(g, buttonsX + 2, buttonsY + 3, on == 0 ? t.accent : GuiStyle.TEXT);
         ChatActions.face(g, buttonsX + BUTTON + 2, buttonsY + 2, on == 1 ? t.accent : GuiStyle.TEXT);
-        if (n == 3) ChatActions.pixels(g, BIN, buttonsX + 2 * BUTTON + 2, buttonsY + 2, on == 2 || deleting != null ? GuiStyle.DANGER : GuiStyle.TEXT);
-        if (on >= 0) g.renderTooltip(font(), Component.literal(on == 0 ? "Reply" : on == 1 ? "React" : deleting != null ? "Click again to delete it for both of you" : "Delete"), mouseX, mouseY);
+        if (n == 3) ChatActions.pixels(g, BIN, buttonsX + 2 * BUTTON + 2, buttonsY + 2, on == 2 ? GuiStyle.DANGER : GuiStyle.TEXT);
+        if (deleting != null) {
+            int w = font().width(SURE) + 10, x = buttonsX + n * BUTTON - w;
+            GuiStyle.box(g, x, buttonsY, w, BUTTON, GuiStyle.DANGER, GuiStyle.DANGER, GuiStyle.DANGER);
+            g.drawString(font(), SURE, x + 5, buttonsY + 3, 0xFFFFFFFF, false);
+        } else if (on >= 0) g.renderTooltip(font(), Component.literal(on == 0 ? "Reply" : on == 1 ? "React (opens it in Discord)" : "Delete for both of you"), mouseX, mouseY);
     }
 
     private static void drawAnswering(GuiGraphics g, int mouseX, int mouseY) {
@@ -573,63 +740,26 @@ final class ChatDms {
         g.drawString(font(), "x", right - 10, tabY() + 2, inside(mouseX, mouseY, right - 15, tabY(), 15, TAB_H) ? GuiStyle.DANGER : GuiStyle.TEXT, false);
     }
 
-    private static void react(Message m, String emoji) {
-        Person p = person();
-        if (p == null) return;
-        for (Block b : blocks) {
-            if (b.message != m) continue;
-            for (Reaction r : b.reactions) {
-                if (r.emoji.equals(emoji) && r.mine != null) {
-                    DiscordDms.delete(p, r.mine);
-                    return;
-                }
-            }
-        }
-        DiscordDms.send(p, "> " + quoteOf(m) + "\n" + emoji);
-    }
-
-    /** Buttons, reactions and the row of quick emojis. */
     private static boolean clickedMessages(double mx, double my, int button) {
-        if (onBar(mx, my)) {
-            react(choosing, ChatActions.QUICK.get(Mth.clamp((int) ((mx - barX - 2) / CELL), 0, ChatActions.QUICK.size() - 1)));
-            choosing = null;
-            ChatPicker.click();
-            return true;
-        }
-        choosing = null;
         Block b = hovered;
         Person p = person();
         if (b == null || p == null) return false;
+        if (button == LEFT && deleting == b.message && inside(mx, my, buttonsX + BUTTON * 3 - font().width(SURE) - 10, buttonsY, font().width(SURE) + 10, BUTTON)) {
+            DiscordDms.delete(p, b.message);
+            deleting = null;
+            ChatPicker.click();
+            return true;
+        }
         if (button == LEFT && inside(mx, my, buttonsX, buttonsY, BUTTON * (b.message.mine() ? 3 : 2), BUTTON)) {
             ChatPicker.click();
             int which = (int) ((mx - buttonsX) / BUTTON);
             if (which == 0) answering = b.message;
-            else if (which == 1) {
-                choosing = b.message;
-                barX = buttonsX + BUTTON * (b.message.mine() ? 3 : 2) - barWidth();
-                barY = buttonsY - CELL - 5 < top() ? buttonsY + BUTTON + 1 : buttonsY - CELL - 5;
-            } else if (deleting == b.message) {
-                DiscordDms.delete(p, b.message);
-                deleting = null;
-            } else deleting = b.message;
+            else if (which == 1) DiscordDms.openInDiscord(b.message);
+            else deleting = b.message;
             return true;
         }
-        int y0 = top() + HEAD + 1, end = top() + h() - 3 - (DiscordDms.problem.isEmpty() ? 0 : font().split(Component.literal(DiscordDms.problem), w() - PEOPLE - 13).size() * LINE + 2);
-        boolean[] took = {false};
-        place(blocks, y0, end, (other, y) -> {
-            if (other != b || b.reactions.isEmpty() || button != LEFT || my < y + b.height - 12) return;
-            int x = 2 + PEOPLE + 7 + INDENT;
-            for (Reaction r : b.reactions) {
-                if (mx >= x && mx < x + pillWidth(r)) {
-                    react(b.message, r.emoji);
-                    took[0] = true;
-                    return;
-                }
-                x += pillWidth(r) + 3;
-            }
-        });
-        if (took[0]) ChatPicker.click();
-        else if (button == 1) answering = b.message;
+        deleting = null;
+        if (button == 1) answering = b.message;
         return true;
     }
 
@@ -657,15 +787,22 @@ final class ChatDms {
             if (!main.mouseClicked(mx, my, button)) second.mouseClicked(mx, my, button);
             return true;
         }
+        finding = false;
         if (profile.mouseClicked(mx, my, button) || leave.mouseClicked(mx, my, button)) return true;
+        if (button == LEFT && clickedTools(mx, my)) return true;
+        if (voice) {
+            if (button == LEFT) clickedVoice(mx, my);
+            return true;
+        }
         if (mx >= 2 + PEOPLE) {
             clickedMessages(mx, my, button);
             return true;
         }
-        int y0 = top() + 1, i = (int) ((my - y0 + peopleScroll) / ROW);
-        if (button == LEFT && mx < 2 + PEOPLE && my >= y0 && my < y0 + peopleRoom() && i < DiscordDms.sorted.size()) {
+        List<Person> list = shown();
+        int y0 = listTop(), i = (int) ((my - y0 + peopleScroll) / ROW);
+        if (button == LEFT && mx < 2 + PEOPLE && my >= y0 && my < y0 + peopleRoom() && i < list.size()) {
             DiscordDms.problem = "";
-            go(true, DiscordDms.sorted.get(i).id);
+            go(true, list.get(i).id);
             ChatPicker.click();
         }
         return true;
@@ -677,12 +814,20 @@ final class ChatDms {
         EditBox box = event.getListenersList().stream().filter(EditBox.class::isInstance).map(EditBox.class::cast).findFirst().orElse(null);
         if (box == null) return;
         boolean opened = screen != chat;
-        choosing = null;
         screen = chat;
         input = box;
+        if (find == null) {
+            find = new EditBox(font(), 0, 0, 60, 9, Component.literal("Search"));
+            find.setBordered(false);
+            find.setMaxLength(40);
+            find.setResponder(text -> peopleScroll = 0);
+        }
         if (!opened) return; // only the window's size changed
         drafts.remove(SERVER);
         open = startHere; // otherwise always the server, so a message never goes to the wrong place
+        finding = false;
+        find.setValue("");
+        if (startHere) voice = false;
         startHere = false;
         if (open) {
             DiscordDms.look();
@@ -724,15 +869,33 @@ final class ChatDms {
     /** After the picker, which has its own Enter. */
     @SubscribeEvent(priority = EventPriority.LOW)
     public static void onKey(ScreenEvent.KeyPressed.Pre event) {
-        if (active() && event.getKeyCode() == ESCAPE && (answering != null || choosing != null)) {
-            if (choosing != null) choosing = null;
-            else answering = null;
+        if (active() && finding) {
+            event.setCanceled(true);
+            List<Person> list = shown();
+            if (event.getKeyCode() == ESCAPE) {
+                finding = false;
+                find.setValue("");
+            } else if (event.getKeyCode() == ENTER || event.getKeyCode() == ENTER_PAD) {
+                finding = false;
+                if (!list.isEmpty()) go(true, list.get(0).id);
+            } else find.keyPressed(event.getKeyCode(), event.getScanCode(), event.getModifiers());
+            return;
+        }
+        if (active() && event.getKeyCode() == ESCAPE && answering != null) {
+            answering = null;
             event.setCanceled(true);
             return;
         }
         if (!active() || event.getKeyCode() != ENTER && event.getKeyCode() != ENTER_PAD) return;
         event.setCanceled(true);
         send(input.getValue());
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOW)
+    public static void onType(ScreenEvent.CharacterTyped.Pre event) {
+        if (!active() || !finding) return;
+        find.charTyped(event.getCodePoint(), event.getModifiers());
+        event.setCanceled(true);
     }
 
     /** In case another mod sends the message itself. */
@@ -751,7 +914,7 @@ final class ChatDms {
             DiscordDms.showing(false);
         }
         open = false;
-        answering = choosing = deleting = null;
+        answering = deleting = null;
         hovered = null;
         screen = null;
         input = null;

@@ -41,10 +41,18 @@ final class DiscordDms {
         /** The newest message, which also says how recent it is. */
         long last = 0L;
         int unread = 0;
+        /** Discord's number for online, idle and so on. */
+        int status = OFFLINE;
+        /** What they're playing, or "". */
+        String game = "";
         boolean asked = false;
         /** Why there are no older messages, or "". */
         String note = "";
         final List<Message> messages = new ArrayList<>();
+
+        boolean isOnline() {
+            return status == ONLINE || status == IDLE || status == BUSY || status == STREAMING;
+        }
 
         Person(long id) {
             this.id = id;
@@ -53,6 +61,7 @@ final class DiscordDms {
     }
 
     private static final Logger LOGGER = LogUtils.getLogger();
+    static final int ONLINE = 0, OFFLINE = 1, IDLE = 3, BUSY = 4, STREAMING = 6;
     private static final int FRIEND = 1, BEARER = 1, READY = 3, DISCONNECTED = 0, PNG = 2, HISTORY = 100, KEEP = 200;
 
     private static DiscordSdk sdk = null;
@@ -69,6 +78,7 @@ final class DiscordDms {
     /** Whether the saved login is being used, which needs nothing from the player. */
     static boolean resuming = false;
     private static boolean started = false;
+    private static long nextLook = 0L;
     private static final Map<Long, Person> people = new HashMap<>();
     /** Newest conversation first, then friends by name. */
     static List<Person> sorted = List.of();
@@ -116,6 +126,10 @@ final class DiscordDms {
             sdk.call("Client_SetMessageUpdatedCallback", sdk.client, sdk.always((DiscordSdk.Created) (id, user) -> onEdit(id)), null, null);
             sdk.call("Client_SetTokenExpirationCallback", sdk.client, sdk.always((DiscordSdk.Plain) user -> renew()), null, null);
             sdk.call("Client_SetMessageCreatedCallback", sdk.client, sdk.always((DiscordSdk.Created) (id, user) -> onMessage(id)), null, null);
+            sdk.call("Client_SetUserUpdatedCallback", sdk.client, sdk.always((DiscordSdk.Created) (id, user) -> {
+                if (people.containsKey(id)) about(person(id));
+            }), null, null);
+            DiscordVoice.listen(sdk);
             state = State.LOGGED_OUT;
         } catch (IOException | LinkageError e) {
             LOGGER.warn("[QuietRestart] Could not load {}: {}", DiscordSdk.FILE, e.toString());
@@ -204,6 +218,7 @@ final class DiscordDms {
         resuming = false;
         problem = "";
         people.clear();
+        DiscordVoice.reset();
         sorted = List.of();
     }
 
@@ -262,7 +277,21 @@ final class DiscordDms {
         if (!sdk.test("Client_GetUser", sdk.client, p.id, user)) return;
         p.name = sdk.read("UserHandle_DisplayName", user);
         p.avatar = sdk.read("UserHandle_AvatarUrl", user, PNG, PNG);
+        p.status = sdk.number("UserHandle_Status", user);
+        Pointer activity = sdk.handle();
+        p.game = "";
+        if (sdk.test("UserHandle_GameActivity", user, activity)) {
+            p.game = sdk.read("Activity_Name", activity);
+            sdk.call("Activity_Drop", activity);
+        }
         sdk.call("UserHandle_Drop", user);
+    }
+
+    /** In case Discord didn't say that someone came online. */
+    private static void lookAround() {
+        if (state != State.CONNECTED || !ChatDms.active() || Util.getMillis() < nextLook) return;
+        nextLook = Util.getMillis() + 10_000L;
+        people.values().forEach(DiscordDms::about);
     }
 
     static void sort() {
@@ -343,6 +372,19 @@ final class DiscordDms {
         }), null, null);
     }
 
+    /** Shows a message in the Discord app, which is the only place that can react to it. */
+    static void openInDiscord(Message m) {
+        if (state != State.CONNECTED || sdk == null) return;
+        problem = "";
+        if (!sdk.test("Client_CanOpenMessageInDiscord", sdk.client, m.id)) {
+            problem = "Discord can't open that message.";
+            return;
+        }
+        sdk.call("Client_OpenMessageInDiscord", sdk.client, m.id, sdk.once((DiscordSdk.Plain) u -> {}), null, null, sdk.once((DiscordSdk.Done) (r, u) -> {
+            if (!sdk.worked(r)) problem = "Discord didn't open it: " + sdk.problem(r);
+        }), null, null);
+    }
+
     static void receive(Person p, Message m) {
         add(p, m);
         p.last = Math.max(p.last, m.id);
@@ -372,6 +414,8 @@ final class DiscordDms {
             started = true;
             start();
         }
-        if (sdk != null) sdk.call("RunCallbacks");
+        if (sdk == null) return;
+        sdk.call("RunCallbacks");
+        lookAround();
     }
 }
