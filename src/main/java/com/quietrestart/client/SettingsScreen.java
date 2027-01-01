@@ -40,7 +40,7 @@ public final class SettingsScreen extends Screen {
     private FlatButton saveButton; // only on the operator tabs
     private EditBox portBox; // only on the web tab
     private String portText = "";
-    private FlatButton updateButton, automaticButton, soundButton, musicButton, headsButton, picturesButton; // only on the other one
+    private FlatButton updateButton, automaticButton, soundButton, musicButton, headsButton, picturesButton, barButton; // only on the other one
     private Tab tab;
     private boolean hasTabs;
     private boolean checking = false, failed = false;
@@ -74,7 +74,7 @@ public final class SettingsScreen extends Screen {
         gameY = py + (hasTabs ? TABS : 0);
         int left = px + PAD, right = px + WIDTH - PAD, half = (right - left - 4) / 2;
         refreshers.clear();
-        saveButton = updateButton = automaticButton = soundButton = musicButton = headsButton = picturesButton = null;
+        saveButton = updateButton = automaticButton = soundButton = musicButton = headsButton = picturesButton = barButton = null;
         portBox = null;
 
         if (hasTabs) {
@@ -224,9 +224,14 @@ public final class SettingsScreen extends Screen {
             GuiStyle.setPictures(!GuiStyle.pictures);
             refresh();
         }));
+        barButton = addRenderableWidget(new FlatButton(left, gameY + 154, half, 18, "",
+                FlatButton.Style.PLAIN, b -> {
+            GuiStyle.setBar(!GuiStyle.bar);
+            refresh();
+        }));
         Theme[] themes = Theme.values();
         for (int i = 0; i < themes.length; i++) {
-            addRenderableWidget(new ThemeSwatch(right - (themes.length - i) * 15 + 2, gameY + 157, 13, themes[i]));
+            addRenderableWidget(new ThemeSwatch(right - (themes.length - i) * 15 + 2, gameY + 156, 13, themes[i]));
         }
     }
 
@@ -352,6 +357,7 @@ public final class SettingsScreen extends Screen {
         soundButton.set("Sounds: " + onOff(GuiStyle.sounds), FlatButton.Style.PLAIN, true);
         headsButton.set("Chat heads: " + onOff(GuiStyle.chatHeads), FlatButton.Style.PLAIN, true);
         picturesButton.set("Chat pictures: " + onOff(GuiStyle.pictures), FlatButton.Style.PLAIN, true);
+        barButton.set("Restart bar: " + onOff(GuiStyle.bar), FlatButton.Style.PLAIN, true);
         musicButton.set("Music: " + onOff(GuiStyle.musicOn()), FlatButton.Style.PLAIN, true);
     }
 
@@ -390,7 +396,7 @@ public final class SettingsScreen extends Screen {
         String line = checking ? "" : ready != null ? "Version " + ready + " is downloaded." : updateNote;
         int color = ready != null ? t.accent : failed ? GuiStyle.DANGER : GuiStyle.SUBTEXT;
         g.drawString(font, GuiStyle.ellipsize(font, line, right - left), left, gameY + 45, color, false);
-        g.drawString(font, "Theme", left, gameY + 160, GuiStyle.SUBTEXT, false);
+        g.drawString(font, "Theme", right - (right - left - 4) / 2 + 4, gameY + 159, GuiStyle.SUBTEXT, false);
     }
 
     private ServerSetting drawWeb(GuiGraphics g, int left, int right, int mouseX, int mouseY) {

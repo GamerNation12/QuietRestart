@@ -2,6 +2,11 @@
 
 The section for each version becomes the description of its GitHub release.
 
+## 1.5.20
+
+### ✨ New
+- **Hide the restart bar:** turn off **Restart bar** in `/qr settings` > **My game** to hide the bar at the top and the large last seconds. It only changes your own game, and the chat still warns you before a restart.
+
 ## 1.5.19
 
 ### ✨ New

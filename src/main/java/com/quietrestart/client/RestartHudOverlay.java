@@ -47,7 +47,7 @@ public final class RestartHudOverlay {
         boolean active = live != null && (live.restartCountdown() >= 0 || live.voteSecondsRemaining() > 0);
         if (active) shown = live;
         // The full screen already shows all of this.
-        boolean visible = active && !(mc.screen instanceof QuietRestartScreen);
+        boolean visible = active && GuiStyle.bar && !(mc.screen instanceof QuietRestartScreen);
         slide = GuiStyle.clamp(slide + (visible ? step : -step));
         if (slide <= 0f || shown == null) return;
 

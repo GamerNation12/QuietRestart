@@ -34,6 +34,8 @@ final class GuiStyle {
     static boolean chatHeads = true;
     /** Pictures, GIFs and emojis in the chat. */
     static boolean pictures = true;
+    /** The bar at the top and the large last seconds. */
+    static boolean bar = true;
     /** The last version this player restarted for. */
     static String restartedFor = "";
     private static boolean loaded = false;
@@ -54,6 +56,7 @@ final class GuiStyle {
             music = !"false".equals(props.getProperty("music"));
             chatHeads = !"false".equals(props.getProperty("chatHeads"));
             pictures = !"false".equals(props.getProperty("pictures"));
+            bar = !"false".equals(props.getProperty("restartBar"));
             sounds = !"false".equals(props.getProperty("sounds"));
             theme = Theme.valueOf(props.getProperty("theme", "SPOTIFY").trim().toUpperCase(Locale.ROOT));
         } catch (Exception ignored) {
@@ -97,6 +100,11 @@ final class GuiStyle {
         save();
     }
 
+    static void setBar(boolean on) {
+        bar = on;
+        save();
+    }
+
     static void setSounds(boolean on) {
         sounds = on;
         save();
@@ -112,6 +120,7 @@ final class GuiStyle {
             props.setProperty("music", Boolean.toString(music));
             props.setProperty("chatHeads", Boolean.toString(chatHeads));
             props.setProperty("pictures", Boolean.toString(pictures));
+            props.setProperty("restartBar", Boolean.toString(bar));
             props.setProperty("sounds", Boolean.toString(sounds));
             try (var out = Files.newOutputStream(p)) {
                 props.store(out, "QuietRestart client settings");

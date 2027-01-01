@@ -70,7 +70,7 @@ The operator who does this is the only one who sees the Discord settings. To cha
 
 ### Settings for you and your server
 
-Everyone picks their own theme, music and sounds. Operators also get the server's settings.
+Everyone picks their own theme, music and sounds, and can hide the restart bar. Operators also get the server's settings.
 
 <div align="center"><img src="preview/quietrestart-settings.png" width="820" alt="The My game and Server tabs of the settings"></div>
 
