@@ -15,7 +15,7 @@ import net.minecraftforge.fml.common.Mod;
 final class DiscordProfile {
     private static final String ICON = "https://raw.githubusercontent.com/GamerNation12/QuietRestart/main/src/main/resources/logo.png";
     private static final long AGAIN_MS = 60_000L;
-    private static final int PLAYING = 0;
+    private static final int PLAYING = 0, DESKTOP = 1;
     private static final long STARTED = System.currentTimeMillis();
 
     /** What the profile says now, or "" when it has to be sent again. */
@@ -40,11 +40,12 @@ final class DiscordProfile {
         DiscordSdk sdk = DiscordDms.sdk();
         if (event.phase != TickEvent.Phase.END || sdk == null || Util.getMillis() < notBefore) return;
         if (DiscordDms.state != DiscordDms.State.CONNECTED) return;
-        String now = GuiStyle.gameIcon ? where() : "off";
+        String party = DiscordCall.party();
+        String now = GuiStyle.gameIcon || !party.isEmpty() ? where() + party : "off";
         if (now.equals(shown)) return;
         shown = now;
         notBefore = Util.getMillis() + 5_000L; // Discord only takes a few changes a minute
-        if (!GuiStyle.gameIcon) {
+        if (now.equals("off")) {
             sdk.call("Client_ClearRichPresence", sdk.client);
             return;
         }
@@ -53,7 +54,7 @@ final class DiscordProfile {
         sdk.call("Activity_SetType", activity, PLAYING);
         sdk.call("Activity_SetName", activity, sdk.text("Minecraft " + SharedConstants.getCurrentVersion().getName()));
         sdk.call("Activity_SetDetails", activity, sdk.pointerTo("With QuietRestart"));
-        sdk.call("Activity_SetState", activity, sdk.pointerTo(now));
+        sdk.call("Activity_SetState", activity, sdk.pointerTo(where()));
         sdk.call("ActivityAssets_Init", assets);
         sdk.call("ActivityAssets_SetLargeImage", assets, sdk.pointerTo(ICON));
         sdk.call("ActivityAssets_SetLargeText", assets, sdk.pointerTo("QuietRestart"));
@@ -61,7 +62,23 @@ final class DiscordProfile {
         sdk.call("ActivityTimestamps_Init", times);
         sdk.call("ActivityTimestamps_SetStart", times, STARTED);
         sdk.call("Activity_SetTimestamps", activity, times);
+        if (!party.isEmpty()) { // an invite takes these from the profile; strangers can't see the secret
+            Pointer group = sdk.handle(), secrets = sdk.handle();
+            sdk.call("ActivityParty_Init", group);
+            sdk.call("ActivityParty_SetId", group, sdk.text(Integer.toHexString(party.hashCode())));
+            sdk.call("ActivityParty_SetCurrentSize", group, 1);
+            sdk.call("ActivityParty_SetMaxSize", group, 2);
+            sdk.call("ActivityParty_SetPrivacy", group, 0);
+            sdk.call("Activity_SetParty", activity, group);
+            sdk.call("ActivitySecrets_Init", secrets);
+            sdk.call("ActivitySecrets_SetJoin", secrets, sdk.text(party));
+            sdk.call("Activity_SetSecrets", activity, secrets);
+            sdk.call("Activity_SetSupportedPlatforms", activity, DESKTOP);
+            sdk.call("ActivitySecrets_Drop", secrets);
+            sdk.call("ActivityParty_Drop", group);
+        }
         sdk.call("Client_UpdateRichPresence", sdk.client, activity, sdk.once((DiscordSdk.Done) (r, u) -> {
+            if (!party.isEmpty() && party.equals(DiscordCall.party())) DiscordCall.onProfile(sdk.worked(r), sdk.worked(r) ? "" : sdk.problem(r));
             if (sdk.worked(r)) return;
             DiscordDms.problem = "The game icon didn't work: " + sdk.problem(r);
             shown = "";

@@ -124,6 +124,18 @@ public final class ModNetwork {
                 .decoder(S2CReactionsPacket::decode)
                 .consumerMainThread(S2CReactionsPacket::handle)
                 .add();
+
+        CHANNEL.messageBuilder(C2SRoomPacket.class, nextId(), NetworkDirection.PLAY_TO_SERVER)
+                .encoder(C2SRoomPacket::encode)
+                .decoder(C2SRoomPacket::decode)
+                .consumerMainThread(C2SRoomPacket::handle)
+                .add();
+
+        CHANNEL.messageBuilder(S2CRoomPacket.class, nextId(), NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(S2CRoomPacket::encode)
+                .decoder(S2CRoomPacket::decode)
+                .consumerMainThread(S2CRoomPacket::handle)
+                .add();
     }
 
     public static void sendNowPlaying(ServerPlayer player, S2CNowPlayingPacket packet) {
@@ -147,6 +159,10 @@ public final class ModNetwork {
     }
 
     public static void sendReactions(ServerPlayer player, S2CReactionsPacket packet) {
+        CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), packet);
+    }
+
+    public static void sendRoom(ServerPlayer player, S2CRoomPacket packet) {
         CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), packet);
     }
 

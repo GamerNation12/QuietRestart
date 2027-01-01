@@ -57,6 +57,10 @@ final class ChatImages {
     /** Least recently shown first. Only touched by the game's own thread, like the sets below. */
     private static final Map<String, Image> IMAGES = new LinkedHashMap<>(16, 0.75f, true);
     private static final Set<String> LOADING = new HashSet<>(), FAILED = new HashSet<>();
+    /** How tall each picture is for its width, also after it was let go. */
+    private static final Map<String, Double> TALL = new java.util.HashMap<>();
+    /** Goes up when a picture arrives or turns out not to work. */
+    static int version = 0;
     private static long kept = 0;
     private static int nextId = 0, session = 0;
 
@@ -86,6 +90,11 @@ final class ChatImages {
         Image image = IMAGES.get(url);
         int tall = image == null ? h : Math.max(h, (int) Math.round(w * image.tall)), from = (tall - h) / 2;
         draw(g, url, "", maxW, maxH, x, y, w, tall, from, from + h);
+    }
+
+    /** Null until it was there once. */
+    static Double tall(String url) {
+        return TALL.get(url);
     }
 
     static boolean failed(String url, String still) {
@@ -120,6 +129,7 @@ final class ChatImages {
                 return;
             }
             LOADING.remove(url);
+            version++;
             if (frames == null) {
                 FAILED.add(url);
                 return;
@@ -131,6 +141,7 @@ final class ChatImages {
             long pixels = (long) frames.sheet.getWidth() * frames.sheet.getHeight();
             IMAGES.put(url, new Image(id, frames.columns, frames.rows, frames.ends, pixels,
                     (double) frames.sheet.getHeight() / frames.rows * frames.columns / frames.sheet.getWidth()));
+            TALL.put(url, IMAGES.get(url).tall);
             kept += pixels;
             var oldest = IMAGES.values().iterator();
             while (kept > MAX_KEPT && IMAGES.size() > 1) { // it's downloaded again if someone scrolls back to it

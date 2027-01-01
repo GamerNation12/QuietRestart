@@ -13,6 +13,10 @@ The section for each version becomes the description of its GitHub release.
 - **Favorite emojis:** right-click an emoji in the picker, in the game or on the web page. Favorites come first.
 - **More for connected Discord accounts:** what you write on Discord shows your player's name and head. Private messages reach you on Discord while you're away, and you can answer there. You can log in to the web page with Discord, and `/vote` on Discord counts as your vote while you're playing.
 - **Discord DMs in the chat (test):** open the chat and press **DMs** to read and write your Discord DMs from your own account. See who's online and what they're playing, search your friends, reply, and delete your own messages. To react, a button opens the message in Discord. The **Voice** page joins voice channels on your Discord servers through your Discord app, and you stay logged in until you press **Log out**. The server never sees them. Discord only gives games the last 3 days of messages. This only works on Windows for now.
+- **Hide friends (test):** point at a friend in the DMs tab and press the **x**. They disappear from the list, and you get no messages or calls from them in Minecraft. They won't know. **Hide all** hides everyone, so you can bring back only the people you want. Nothing changes on Discord.
+- **GIFs and pictures in DMs (test):** GIFs from Tenor, GIPHY and KLIPY, and links to pictures on Discord, show right in the chat. Discord doesn't give uploaded photos to games, so those get a button that opens them in Discord.
+- **Calls with a friend (test):** press **Call** in a DM to talk with your microphone. Your friend needs QuietRestart too, and has to be logged in to the DMs tab. A sign stays on your screen for as long as the call lasts.
+- **Discord channels in the game (test):** the **Servers** page of the DMs tab shows more channels from your Discord server, with pictures and GIFs, and you can write in them. Whoever manages the server's Discord bot picks them under `/qr settings` > **Discord** > **Bot and channel**. Everyone on the Minecraft server can read and write in those channels.
 - **Game icon (test):** while you're logged in there, your Discord profile shows that you're playing Minecraft with QuietRestart. It never says which server, and **Icon** in the DMs tab turns it off.
 - **Wiki:** the web page explains every feature and command, and you can search it.
 - **Choose your features:** `/qr features` lets you turn off what you don't want, like Discord DMs or the chat features, in your own game. Operators can do the same for the whole server, including the Discord bot, `/fm` and the web page. **Restarts only** turns off everything else at once.
@@ -20,6 +24,7 @@ The section for each version becomes the description of its GitHub release.
 
 ### 🔧 Improved
 - **Emoji picker:** larger emojis, and a preview with the name of the one you point at.
+- **DMs tab:** a new look, with round profile pictures, unread counts, a line between days, smooth scrolling and clearer buttons.
 
 ## 1.5.23
 

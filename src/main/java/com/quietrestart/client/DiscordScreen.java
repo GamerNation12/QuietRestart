@@ -145,8 +145,17 @@ final class DiscordScreen extends Screen {
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         S2CDiscordPacket.Channel c = button == 0 && waitingFor == null ? channelAt(mouseX, mouseY) : null;
         if (c == null) return super.mouseClicked(mouseX, mouseY, button);
+        if (onMore(c, mouseX)) {
+            ask(Action.MORE, c.id());
+            return true;
+        }
         if (!c.id().equals(now.channel())) ask(Action.CHANNEL, c.id());
         return true;
+    }
+
+    /** The little box at the end of a row, for the Servers page. */
+    private boolean onMore(S2CDiscordPacket.Channel c, double mouseX) {
+        return c != null && now.more() != null && !c.id().equals(now.channel()) && mouseX >= px + WIDTH - PAD - 19;
     }
 
     @Override
@@ -209,12 +218,19 @@ final class DiscordScreen extends Screen {
             if (chosen) g.fill(left + 1, y, right - 1, y + ROW, t.accent);
             else if (c == hovered) g.fill(left + 1, y, right - 1, y + ROW, t.button);
             String server = GuiStyle.ellipsize(font, c.server(), 80);
-            int serverX = right - 8 - font.width(server);
+            if (now.more() != null && !chosen) {
+                boolean on = now.more().contains(c.id());
+                GuiStyle.box(g, right - 16, y + 2, 10, 10, on ? t.accent : t.panel, on ? t.accent : t.panel, c == hovered && onMore(c, mouseX) ? t.accent : t.line);
+                if (on) g.drawCenteredString(font, "+", right - 11, y + 3, t.onAccent);
+            }
+            int serverX = right - (now.more() == null ? 8 : 21) - font.width(server);
             g.drawString(font, server, serverX, y + 3, chosen ? t.onAccent : GuiStyle.SUBTEXT, false);
             g.drawString(font, GuiStyle.ellipsize(font, "#" + c.name(), serverX - left - 12), left + 6, y + 3,
                     chosen ? t.onAccent : GuiStyle.TEXT, false);
         }
         g.disableScissor();
+        if (onMore(hovered, mouseX)) g.renderTooltip(font, font.split(Component.literal(now.more().contains(hovered.id()) ? "Take it off the Servers page"
+                : "Add it to the Servers page of the DMs tab. Everyone on this Minecraft server can then read it and write in it."), 180), mouseX, mouseY);
         if (maxScroll() > 0) {
             int view = listBottom() - listTop() - 2, bar = Math.max(8, view * view / (channels.size() * ROW));
             int y = listTop() + 1 + (view - bar) * scroll / maxScroll();
@@ -227,12 +243,13 @@ final class DiscordScreen extends Screen {
         String text;
         if (waitingFor == Action.TOKEN) text = "Checking the token with Discord...";
         else if (waitingFor == Action.CHANNEL) text = "Connecting the channel...";
+        else if (waitingFor == Action.MORE) text = "Checking the channel...";
         else if (!note.isEmpty()) {
             text = note;
             color = GuiStyle.DANGER;
         } else if (now == null) text = "";
         else if (now.state() == S2CSettingsPacket.DISCORD_LINKED) {
-            text = "The chat is connected.";
+            text = now.more() == null ? "The chat is connected." : "Connected. Tick others for the Servers page.";
             color = GuiStyle.theme.accent;
         } else if (now.state() == S2CSettingsPacket.DISCORD_NO_CHANNEL) text = "Click the channel for the game's chat.";
         else if (!now.encrypted()) text = "This server is in offline mode, so what you send isn't encrypted. Avoid public Wi-Fi.";

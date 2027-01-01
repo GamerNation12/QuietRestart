@@ -114,7 +114,7 @@ You only do this once. After that, the mod updates itself.
 | `/qr pause`, `/qr resume` | Turns voting off or on | Operators |
 | `/qr update` | Checks for a new version now | Operators |
 | `/qr discord`, `/qr discord off` | Connects the chat to a Discord channel, or stops it | The operator who connected it |
-| `/qr dms [name]` | Opens your own Discord DMs in the chat (test, Windows only). The server never sees them | Everyone |
+| `/qr dms [name]` | Opens your own Discord DMs in the chat, with calls, voice channels and GIFs (test, Windows only). The server never sees your DMs | Everyone |
 | `/msg <name> <text>` | Writes to one person in the game, on the web page, or on Discord if they connected it and are away | Everyone |
 | `/fm login`, `/fm logout` | Links your music with a click, or unlinks it | Everyone |
 | `/fm link <name>` | Links a Last.fm or DJ Scratch name by hand | Everyone |

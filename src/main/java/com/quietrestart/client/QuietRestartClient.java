@@ -107,6 +107,10 @@ public final class QuietRestartClient {
         ChatActions.onReactions(packet);
     }
 
+    public static void applyRoom(com.quietrestart.network.S2CRoomPacket packet) {
+        ServerRooms.onAnswer(packet);
+    }
+
     public static void applyPicker(S2CPickerPacket packet) {
         ChatPicker.onInfo(packet);
     }

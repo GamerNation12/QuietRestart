@@ -16,9 +16,10 @@ import java.util.function.Supplier;
  * @param encrypted whether what this player sends is encrypted
  * @param note    what went wrong, or an empty text
  * @param channel the id of the connected channel, or an empty text
+ * @param more    the ids for the Servers page, or null from a server that is too old for it
  */
 public record S2CDiscordPacket(int state, boolean encrypted, String botName, String inviteUrl, String note, String channel,
-                               List<Channel> channels) {
+                               List<Channel> channels, List<String> more) {
     public record Channel(String id, String name, String server) {}
 
     public static void encode(S2CDiscordPacket p, FriendlyByteBuf buf) {
@@ -33,11 +34,13 @@ public record S2CDiscordPacket(int state, boolean encrypted, String botName, Str
             b.writeUtf(c.name);
             b.writeUtf(c.server);
         });
+        buf.writeCollection(p.more, FriendlyByteBuf::writeUtf);
     }
 
     public static S2CDiscordPacket decode(FriendlyByteBuf buf) {
         return new S2CDiscordPacket(buf.readVarInt(), buf.readBoolean(), buf.readUtf(), buf.readUtf(), buf.readUtf(), buf.readUtf(),
-                buf.readList(b -> new Channel(b.readUtf(), b.readUtf(), b.readUtf())));
+                buf.readList(b -> new Channel(b.readUtf(), b.readUtf(), b.readUtf())),
+                buf.isReadable() ? buf.readList(FriendlyByteBuf::readUtf) : null);
     }
 
     public static void handle(S2CDiscordPacket msg, Supplier<NetworkEvent.Context> ctx) {

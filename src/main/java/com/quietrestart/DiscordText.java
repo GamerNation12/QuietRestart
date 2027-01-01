@@ -51,16 +51,21 @@ final class DiscordText {
 
     /** Null when there is nothing the game could show. */
     static Message toGame(JsonObject d) {
+        return toGame(d, true);
+    }
+
+    /** {@code known}: whether players can ping these people in the chat. */
+    static Message toGame(JsonObject d, boolean known) {
         JsonObject author = d.getAsJsonObject("author");
         JsonObject member = d.has("member") && d.get("member").isJsonObject() ? d.getAsJsonObject("member") : null;
         String name = nameOf(member, author);
-        Mentions.remember(member, author);
+        if (known) Mentions.remember(member, author);
 
         String text = DiscordBridge.text(d, "content");
         for (JsonElement e : array(d, "mentions")) {
             JsonObject u = e.getAsJsonObject();
             JsonObject there = u.has("member") && u.get("member").isJsonObject() ? u.getAsJsonObject("member") : null;
-            Mentions.remember(there, u);
+            if (known) Mentions.remember(there, u);
             String player = DiscordLinks.playerOf(DiscordBridge.text(u, "id")), called = player == null ? nameOf(there, u) : player; // rings in their game
             text = text.replaceAll("<@!?" + Pattern.quote(DiscordBridge.text(u, "id")) + ">", Matcher.quoteReplacement("@" + called));
         }

@@ -1,6 +1,7 @@
 package com.quietrestart.client;
 
 import com.mojang.logging.LogUtils;
+import com.quietrestart.ChatPicture;
 import com.quietrestart.QuietRestart;
 import com.sun.jna.Pointer;
 import net.minecraft.Util;
@@ -33,7 +34,12 @@ final class DiscordDms {
 
     enum State { NO_FILE, LOGGED_OUT, LOGGING_IN, CONNECTED }
 
-    record Message(long id, boolean mine, String name, String text, long at) {}
+    /** {@code extra} says what else is in it that only Discord can show. The last two are only used for channels. */
+    record Message(long id, boolean mine, String name, String text, long at, String extra, String avatar, ChatPicture picture) {
+        Message(long id, boolean mine, String name, String text, long at) {
+            this(id, mine, name, text, at, "", "", null);
+        }
+    }
 
     static final class Person {
         final long id;
@@ -130,6 +136,7 @@ final class DiscordDms {
                 if (people.containsKey(id)) about(person(id));
             }), null, null);
             DiscordVoice.listen(sdk);
+            DiscordCall.listen(sdk);
             state = State.LOGGED_OUT;
         } catch (IOException | LinkageError e) {
             LOGGER.warn("[QuietRestart] Could not load {}: {}", DiscordSdk.FILE, e.toString());
@@ -209,6 +216,7 @@ final class DiscordDms {
     /** Also gives up on a login that was never finished in the browser. */
     static void logOut() {
         if (sdk == null) return;
+        DiscordCall.end("");
         if (state == State.LOGGING_IN) sdk.call("Client_AbortAuthorize", sdk.client);
         if (!refreshToken.isEmpty()) sdk.call("Client_RevokeToken", sdk.client, app, sdk.text(refreshToken), sdk.once((DiscordSdk.Done) (r, u) -> {}), null, null);
         refreshToken = "";
@@ -226,6 +234,7 @@ final class DiscordDms {
     private static void pause() {
         started = false;
         if (sdk == null || state == State.NO_FILE) return;
+        DiscordCall.end("");
         if (state == State.LOGGING_IN) sdk.call("Client_AbortAuthorize", sdk.client);
         if (state == State.CONNECTED) sdk.call("Client_ClearRichPresence", sdk.client);
         state = State.LOGGED_OUT;
@@ -245,6 +254,7 @@ final class DiscordDms {
             DiscordProfile.refresh();
             load();
         } else if (status == DISCONNECTED && state != State.LOGGED_OUT) {
+            DiscordCall.end("");
             state = State.LOGGED_OUT;
             problem = error == 0 ? "" : "Discord closed the connection (error " + error + ", " + detail + ").";
         }
@@ -317,14 +327,32 @@ final class DiscordDms {
     }
 
     static int unread() {
-        return sorted.stream().mapToInt(p -> p.unread).sum();
+        return sorted.stream().filter(p -> !HiddenFriends.has(p.id)).mapToInt(p -> p.unread).sum();
     }
 
     private static Message message(Pointer m) {
         long from = sdk.id("MessageHandle_AuthorId", m);
-        String text = sdk.read("MessageHandle_Content", m).strip();
+        String text = sdk.read("MessageHandle_Content", m).strip(), extra = extra(m, text);
         return new Message(sdk.id("MessageHandle_Id", m), from == me, from == me ? self.name : person(from).name,
-                text.isEmpty() ? "(something to see on Discord)" : text, sdk.id("MessageHandle_SentTimestamp", m));
+                text, sdk.id("MessageHandle_SentTimestamp", m), text.isEmpty() && extra.isEmpty() ? "Something to see on Discord" : extra, "", null);
+    }
+
+    /** Discord only says that there is a photo, and never gives it to a game. */
+    private static String extra(Pointer m, String text) {
+        Pointer more = sdk.handle();
+        if (!sdk.test("MessageHandle_AdditionalContent", m, more)) return "";
+        int count = sdk.number("AdditionalContent_Count", more) & 0xFF;
+        String what = switch (sdk.number("AdditionalContent_Type", more)) {
+            case 1 -> count > 1 ? count + " photos or files" : "Photo or file";
+            case 2 -> "Poll";
+            case 3 -> "Voice message";
+            case 4 -> "Thread";
+            case 5 -> text.contains("http") ? "" : "Preview"; // the link is right there
+            case 6 -> "Sticker";
+            default -> "Something to see on Discord";
+        };
+        sdk.call("AdditionalContent_Drop", more);
+        return what;
     }
 
     /** Discord only gives the last three days. */
@@ -438,5 +466,6 @@ final class DiscordDms {
         if (sdk == null) return;
         sdk.call("RunCallbacks");
         lookAround();
+        DiscordCall.tick();
     }
 }

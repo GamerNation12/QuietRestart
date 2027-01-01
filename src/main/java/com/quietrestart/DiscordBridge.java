@@ -173,7 +173,7 @@ final class DiscordBridge {
     }
 
     static void setManager(String name) {
-        settings = new DiscordSettings(settings.token(), settings.channel(), name);
+        settings = new DiscordSettings(settings.token(), settings.channel(), name, settings.more());
         settings.save();
     }
 
@@ -254,7 +254,7 @@ final class DiscordBridge {
 
     static void saveToken(String token) {
         // Not used until refresh() reads it.
-        new DiscordSettings(token, settings.channel(), settings.manager()).save();
+        new DiscordSettings(token, settings.channel(), settings.manager(), settings.more()).save();
     }
 
     /** Every text channel of the servers the bot is in, in Discord's order. */
@@ -302,12 +302,34 @@ final class DiscordBridge {
             if (call("POST", "/channels/" + channel + "/messages", hello, true).statusCode() >= 300) {
                 return "The bot can't write in #" + name + ". Allow Send Messages and Embed Links for it there.";
             }
-            use(new DiscordSettings(settings.token(), channel, settings.manager()));
+            use(settings.withChannel(channel));
             channelName = name;
             moveTo(text(found, "guild_id"));
             saidOnline = true;
             if (isReady()) problem = "";
             return webhook().isEmpty() ? NO_WEBHOOKS : "";
+        });
+    }
+
+    static List<String> more() {
+        return settings.more();
+    }
+
+    /** Adds or takes away a channel for the Servers page. Gives what's wrong, or an empty text. */
+    static CompletableFuture<String> toggleMore(String channel) {
+        return ask(() -> {
+            List<String> now = new ArrayList<>(settings.more());
+            if (!now.remove(channel)) {
+                if (!channel.matches("\\d{5,25}") || channel.equals(settings.channel())) return "That's already the chat's channel.";
+                if (now.size() >= DiscordSettings.MAX_MORE) return "That's the most channels there can be.";
+                if (call("GET", "/channels/" + channel + "/messages?limit=1", null, true).statusCode() != 200) {
+                    return "The bot can't read that channel. Allow View Channel and Read Message History for it there.";
+                }
+                now.add(channel);
+            }
+            settings = settings.withMore(now);
+            settings.save();
+            return "";
         });
     }
 
@@ -381,7 +403,7 @@ final class DiscordBridge {
     static boolean unlink() {
         if (settings.channel().isEmpty()) return false;
         moveTo("");
-        use(new DiscordSettings(settings.token(), "", settings.manager()));
+        use(settings.withChannel(""));
         return true;
     }
 
@@ -460,7 +482,7 @@ final class DiscordBridge {
     }
 
     /** Only the people whose names were written get a ping. */
-    private static void allow(JsonObject body, Mentions.Ready ready) {
+    static void allow(JsonObject body, Mentions.Ready ready) {
         JsonArray users = new JsonArray();
         ready.ids().forEach(users::add);
         if (!users.isEmpty()) body.getAsJsonObject("allowed_mentions").add("users", users);
@@ -533,11 +555,11 @@ final class DiscordBridge {
         return res.body();
     }
 
-    private interface Task {
+    interface Task {
         void run() throws Exception;
     }
 
-    private static void post(Task task) {
+    static void post(Task task) {
         if (waiting.incrementAndGet() > MAX_WAITING) { // Discord is down: old chat is worth nothing later
             waiting.decrementAndGet();
             return;
@@ -559,29 +581,34 @@ final class DiscordBridge {
     private static String webhook() throws Exception {
         String known = webhook;
         if (known != null && (!known.isEmpty() || System.currentTimeMillis() < webhookAgainAt)) return known;
-        String path = "/channels/" + settings.channel() + "/webhooks";
+        String made = makeHook(settings.channel());
+        if (made == null) {
+            if (known == null) System.out.println("[QuietRestart] Discord: " + NO_WEBHOOKS);
+            webhookAgainAt = System.currentTimeMillis() + 60_000L; // someone may allow it later
+            return webhook = "";
+        }
+        if (!made.isEmpty()) webhook = made;
+        return made;
+    }
+
+    /** Finds or makes it. Null if the bot isn't allowed to, and "" if Discord didn't answer. */
+    static String makeHook(String channel) throws Exception {
+        String path = "/channels/" + channel + "/webhooks";
         HttpResponse<String> res = call("GET", path, null, true);
         if (res.statusCode() == 200) {
             for (JsonElement e : JsonParser.parseString(res.body()).getAsJsonArray()) {
                 JsonObject o = e.getAsJsonObject();
-                if (WEBHOOK_NAME.equals(text(o, "name")) && !text(o, "token").isEmpty()) {
-                    return webhook = text(o, "id") + "/" + text(o, "token");
-                }
+                if (WEBHOOK_NAME.equals(text(o, "name")) && !text(o, "token").isEmpty()) return text(o, "id") + "/" + text(o, "token");
             }
             JsonObject body = new JsonObject();
             body.addProperty("name", WEBHOOK_NAME);
             res = call("POST", path, body, true);
             if (res.statusCode() < 300) {
                 JsonObject o = JsonParser.parseString(res.body()).getAsJsonObject();
-                return webhook = text(o, "id") + "/" + text(o, "token");
+                return text(o, "id") + "/" + text(o, "token");
             }
         }
-        if (res.statusCode() == 403) {
-            if (known == null) System.out.println("[QuietRestart] Discord: " + NO_WEBHOOKS);
-            webhookAgainAt = System.currentTimeMillis() + 60_000L; // someone may allow it later
-            return webhook = "";
-        }
-        return "";
+        return res.statusCode() == 403 ? null : "";
     }
 
     /** Answers a command. {@code icon} may be null; the message shows it as attachment://icon.png. */
@@ -910,6 +937,7 @@ final class DiscordBridge {
                     if (text(o, "t").equals("READY")) ready(d);
                     else if (text(o, "t").equals("MESSAGE_CREATE")) message(d);
                     else if (text(o, "t").equals("MESSAGE_UPDATE")) updated(d);
+                    else if (text(o, "t").equals("MESSAGE_DELETE")) DiscordRooms.remove(text(d, "channel_id"), text(d, "id"));
                     else if (text(o, "t").startsWith("MESSAGE_REACTION_")) reacted(text(o, "t").substring(17), d);
                     else if (text(o, "t").equals("GUILD_EMOJIS_UPDATE")) useEmojis(text(d, "guild_id"), d.getAsJsonArray("emojis"));
                     else if (text(o, "t").equals("GUILD_CREATE") && d.has("emojis")) useEmojis(text(d, "id"), d.getAsJsonArray("emojis"));
@@ -987,10 +1015,12 @@ final class DiscordBridge {
             redirects = null;
             redirectsAgainAt = 0L;
             loadRedirects();
+            DiscordRooms.forget(); // messages may have been missed
             settled.complete(null);
         }
 
         private void message(JsonObject d) throws Exception {
+            DiscordRooms.add(d);
             JsonObject author = d.getAsJsonObject("author");
             if (author == null || d.has("webhook_id") || author.has("bot") && author.get("bot").getAsBoolean()) return;
             if (text(d, "guild_id").isEmpty()) {
@@ -1022,6 +1052,7 @@ final class DiscordBridge {
 
         /** Discord adds the picture of a link a moment after the message. */
         private void updated(JsonObject d) {
+            DiscordRooms.add(d);
             if (!d.has("embeds") || !d.get("embeds").isJsonArray() || d.getAsJsonArray("embeds").isEmpty()) return;
             JsonObject waited = expecting.remove(text(d, "id"));
             if (waited == null) return;
@@ -1052,7 +1083,7 @@ final class DiscordBridge {
         }
 
         private void linkTo(String channel) throws Exception {
-            use(new DiscordSettings(settings.token(), channel, settings.manager()));
+            use(settings.withChannel(channel));
             saidOnline = true;
             readChannelName();
             event(null, null, "Connected to Minecraft. Everything you write here shows in the game.", GREEN);
