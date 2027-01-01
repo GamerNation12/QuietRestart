@@ -12,6 +12,8 @@ The section for each version becomes the description of its GitHub release.
 - **Missed pings:** if someone pings you while you're away, you see it when you join.
 - **Favorite emojis:** right-click an emoji in the picker, in the game or on the web page. Favorites come first.
 - **More for connected Discord accounts:** what you write on Discord shows your player's name and head. Private messages reach you on Discord while you're away, and you can answer there. You can log in to the web page with Discord, and `/vote` on Discord counts as your vote while you're playing.
+- **Discord DMs in the chat (test):** open the chat and press **DMs** to read and write your Discord DMs from your own account. You can reply, react and delete your own messages, and you stay logged in until you press **Log out**. The server never sees them. Discord only gives games the last 3 days of messages. This needs Windows and a one-time setup for now.
+- **Game icon (test):** while you're logged in there, your Discord profile shows that you're playing Minecraft with QuietRestart. It never says which server, and **Icon** in the DMs tab turns it off.
 - **Wiki:** the web page explains every feature and command, and you can search it.
 - **Update channel:** choose **Beta** in `/qr settings` to get test versions early. **Stable** only gets finished ones. The server and every player choose their own.
 

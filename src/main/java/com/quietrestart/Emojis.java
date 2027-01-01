@@ -147,7 +147,7 @@ public final class Emojis {
     }
 
     /** Turns ":name:" into the emoji. */
-    static String finish(String text) {
+    public static String finish(String text) {
         Matcher m = PARTS.matcher(text);
         StringBuilder out = new StringBuilder();
         while (m.find()) {

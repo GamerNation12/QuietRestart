@@ -1,0 +1,74 @@
+package com.quietrestart.client;
+
+import com.quietrestart.QuietRestart;
+import com.sun.jna.Pointer;
+import net.minecraft.SharedConstants;
+import net.minecraft.Util;
+import net.minecraft.client.Minecraft;
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
+
+/** Shows the game on the player's Discord profile. Never which server they are on. */
+@Mod.EventBusSubscriber(modid = QuietRestart.MOD_ID, value = Dist.CLIENT)
+final class DiscordProfile {
+    private static final String ICON = "https://raw.githubusercontent.com/GamerNation12/QuietRestart/main/src/main/resources/logo.png";
+    private static final long AGAIN_MS = 60_000L;
+    private static final int PLAYING = 0;
+    private static final long STARTED = System.currentTimeMillis();
+
+    /** What the profile says now, or "" when it has to be sent again. */
+    private static String shown = "";
+    private static long notBefore = 0L;
+
+    private DiscordProfile() {}
+
+    /** After logging in, as Discord forgets it then, and when the setting changes. */
+    static void refresh() {
+        shown = "";
+        notBefore = 0L;
+    }
+
+    private static String where() {
+        Minecraft mc = Minecraft.getInstance();
+        return mc.level == null ? "In the menu" : mc.hasSingleplayerServer() ? "In their own world" : "On a server";
+    }
+
+    @SubscribeEvent
+    public static void onTick(TickEvent.ClientTickEvent event) {
+        DiscordSdk sdk = DiscordDms.sdk();
+        if (event.phase != TickEvent.Phase.END || sdk == null || Util.getMillis() < notBefore) return;
+        if (DiscordDms.state != DiscordDms.State.CONNECTED) return;
+        String now = GuiStyle.gameIcon ? where() : "off";
+        if (now.equals(shown)) return;
+        shown = now;
+        notBefore = Util.getMillis() + 5_000L; // Discord only takes a few changes a minute
+        if (!GuiStyle.gameIcon) {
+            sdk.call("Client_ClearRichPresence", sdk.client);
+            return;
+        }
+        Pointer activity = sdk.handle(), assets = sdk.handle(), times = sdk.handle();
+        sdk.call("Activity_Init", activity);
+        sdk.call("Activity_SetType", activity, PLAYING);
+        sdk.call("Activity_SetName", activity, sdk.text("Minecraft " + SharedConstants.getCurrentVersion().getName()));
+        sdk.call("Activity_SetDetails", activity, sdk.pointerTo("With QuietRestart"));
+        sdk.call("Activity_SetState", activity, sdk.pointerTo(now));
+        sdk.call("ActivityAssets_Init", assets);
+        sdk.call("ActivityAssets_SetLargeImage", assets, sdk.pointerTo(ICON));
+        sdk.call("ActivityAssets_SetLargeText", assets, sdk.pointerTo("QuietRestart"));
+        sdk.call("Activity_SetAssets", activity, assets);
+        sdk.call("ActivityTimestamps_Init", times);
+        sdk.call("ActivityTimestamps_SetStart", times, STARTED);
+        sdk.call("Activity_SetTimestamps", activity, times);
+        sdk.call("Client_UpdateRichPresence", sdk.client, activity, sdk.once((DiscordSdk.Done) (r, u) -> {
+            if (sdk.worked(r)) return;
+            DiscordDms.problem = "The game icon didn't work: " + sdk.problem(r);
+            shown = "";
+            notBefore = Util.getMillis() + AGAIN_MS;
+        }), null, null);
+        sdk.call("ActivityTimestamps_Drop", times);
+        sdk.call("ActivityAssets_Drop", assets);
+        sdk.call("Activity_Drop", activity);
+    }
+}

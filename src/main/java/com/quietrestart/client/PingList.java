@@ -68,7 +68,7 @@ final class PingList {
 
     /** What is being typed after an "@", or null. */
     private static String typing() {
-        if (input == null || !input.isFocused()) return null;
+        if (input == null || !input.isFocused() || ChatDms.active()) return null;
         String before = input.getValue().substring(0, Math.min(input.getCursorPosition(), input.getValue().length()));
         if (before.startsWith("/")) return null; // "@" means something else in commands
         Matcher m = TYPING.matcher(before);

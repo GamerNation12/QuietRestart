@@ -1,0 +1,356 @@
+package com.quietrestart.client;
+
+import com.mojang.logging.LogUtils;
+import com.quietrestart.QuietRestart;
+import com.sun.jna.Pointer;
+import net.minecraft.Util;
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.loading.FMLPaths;
+import org.slf4j.Logger;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * The player's own Discord DMs, straight between this game and Discord: the Minecraft server never sees them.
+ * Messages are never written to a file or the log. The login is kept encrypted, see {@link DiscordLogin}.
+ */
+@Mod.EventBusSubscriber(modid = QuietRestart.MOD_ID, value = Dist.CLIENT)
+final class DiscordDms {
+    enum State { NO_FILE, LOGGED_OUT, LOGGING_IN, CONNECTED }
+
+    record Message(long id, boolean mine, String name, String text, long at) {}
+
+    static final class Person {
+        final long id;
+        String name, avatar = "";
+        /** The newest message, which also says how recent it is. */
+        long last = 0L;
+        int unread = 0;
+        boolean asked = false;
+        /** Why there are no older messages, or "". */
+        String note = "";
+        final List<Message> messages = new ArrayList<>();
+
+        Person(long id) {
+            this.id = id;
+            name = "Discord user " + Long.toUnsignedString(id).replaceFirst("^.*(?=.{4}$)", "");
+        }
+    }
+
+    private static final Logger LOGGER = LogUtils.getLogger();
+    private static final int FRIEND = 1, BEARER = 1, READY = 3, DISCONNECTED = 0, PNG = 2, HISTORY = 100, KEEP = 200;
+
+    private static DiscordSdk sdk = null;
+    static State state = State.NO_FILE;
+    /** What went wrong, in words for the player. */
+    static String problem = "";
+    private static long me = 0L;
+    /** The player, for their picture. */
+    static Person self = new Person(0L);
+    /** Goes up with every change to a message. */
+    static int version = 0;
+    private static long app = 0L;
+    private static String refreshToken = "";
+    /** Whether the saved login is being used, which needs nothing from the player. */
+    static boolean resuming = false;
+    private static boolean started = false;
+    private static final Map<Long, Person> people = new HashMap<>();
+    /** Newest conversation first, then friends by name. */
+    static List<Person> sorted = List.of();
+
+    private DiscordDms() {}
+
+    static DiscordSdk sdk() {
+        return sdk;
+    }
+
+    static Path folder() {
+        return FMLPaths.CONFIGDIR.get().resolve("quietrestart-dms");
+    }
+
+    /** Looks for Discord's file again. */
+    static void look() {
+        if (sdk != null) return;
+        problem = "";
+        if (Util.getPlatform() != Util.OS.WINDOWS) {
+            problem = "This only works on Windows for now.";
+            return;
+        }
+        Path file = folder().resolve(DiscordSdk.FILE);
+        if (!Files.isRegularFile(file)) return;
+        try {
+            sdk = new DiscordSdk(file);
+            sdk.call("Client_SetStatusChangedCallback", sdk.client, sdk.always((DiscordSdk.Status) DiscordDms::onStatus), null, null);
+            sdk.call("Client_SetMessageDeletedCallback", sdk.client, sdk.always((DiscordSdk.Deleted) (id, channel, user) -> remove(id)), null, null);
+            sdk.call("Client_SetMessageUpdatedCallback", sdk.client, sdk.always((DiscordSdk.Created) (id, user) -> onEdit(id)), null, null);
+            sdk.call("Client_SetTokenExpirationCallback", sdk.client, sdk.always((DiscordSdk.Plain) user -> renew()), null, null);
+            sdk.call("Client_SetMessageCreatedCallback", sdk.client, sdk.always((DiscordSdk.Created) (id, user) -> onMessage(id)), null, null);
+            state = State.LOGGED_OUT;
+        } catch (IOException | LinkageError e) {
+            LOGGER.warn("[QuietRestart] Could not load {}: {}", DiscordSdk.FILE, e.toString());
+            problem = "That file didn't load: " + e.getMessage();
+        }
+    }
+
+    // ---- Logging in ----
+
+    /** When the game starts, with the login from last time. */
+    private static void start() {
+        GuiStyle.ensureLoaded();
+        if (GuiStyle.discordApp.isEmpty() || !DiscordLogin.exists()) return;
+        look();
+        if (state == State.LOGGED_OUT) resume(Long.parseUnsignedLong(GuiStyle.discordApp));
+    }
+
+    private static boolean resume(long id) {
+        refreshToken = DiscordLogin.read();
+        if (refreshToken.isEmpty()) return false;
+        app = id;
+        state = State.LOGGING_IN;
+        resuming = true;
+        problem = "";
+        sdk.call("Client_SetApplicationId", sdk.client, app);
+        renew();
+        return true;
+    }
+
+    /** A login lasts a week, and this makes it last longer. */
+    private static void renew() {
+        if (refreshToken.isEmpty()) return;
+        sdk.call("Client_RefreshToken", sdk.client, app, sdk.text(refreshToken), sdk.once((DiscordSdk.Token) DiscordDms::onToken), null, null);
+    }
+
+    private static void onToken(Pointer r, DiscordSdk.Span.ByValue access, DiscordSdk.Span.ByValue refresh, int type, int seconds,
+                                DiscordSdk.Span.ByValue scopes, Pointer user) {
+        if (state == State.LOGGED_OUT) return;
+        if (state == State.CONNECTED ? !sdk.worked(r) : failed(r)) return;
+        refreshToken = refresh.text();
+        DiscordLogin.save(refreshToken);
+        sdk.call("Client_UpdateToken", sdk.client, BEARER, sdk.text(access.text()), sdk.once((DiscordSdk.Done) (r2, u2) -> {
+            if (state == State.LOGGING_IN && !failed(r2)) sdk.call("Client_Connect", sdk.client);
+        }), null, null);
+    }
+
+    static void logIn(long id) {
+        if (state != State.LOGGED_OUT) return;
+        if (!resuming && DiscordLogin.exists() && resume(id)) return; // after losing the connection
+        resuming = false;
+        app = id;
+        state = State.LOGGING_IN;
+        problem = "";
+        sdk.call("Client_SetApplicationId", sdk.client, app);
+        Pointer verifier = sdk.handle(), challenge = sdk.handle(), args = sdk.handle();
+        sdk.call("Client_CreateAuthorizationCodeVerifier", sdk.client, verifier);
+        sdk.call("AuthorizationCodeVerifier_Challenge", verifier, challenge);
+        String secret = sdk.read("AuthorizationCodeVerifier_Verifier", verifier);
+        sdk.call("AuthorizationArgs_Init", args);
+        sdk.call("AuthorizationArgs_SetClientId", args, app);
+        sdk.call("AuthorizationArgs_SetScopes", args, sdk.text(sdk.read("Client_GetDefaultCommunicationScopes")));
+        sdk.call("AuthorizationArgs_SetCodeChallenge", args, challenge);
+        sdk.call("Client_Authorize", sdk.client, args, sdk.once((DiscordSdk.Authorized) (r, code, redirect, u) -> {
+            if (state != State.LOGGING_IN || failed(r)) return;
+            sdk.call("Client_GetToken", sdk.client, app, sdk.text(code.text()), sdk.text(secret), sdk.text(redirect.text()),
+                    sdk.once((DiscordSdk.Token) DiscordDms::onToken), null, null);
+        }), null, null);
+    }
+
+    private static boolean failed(Pointer result) {
+        if (sdk.worked(result)) return false;
+        state = State.LOGGED_OUT;
+        problem = resuming ? "Your saved login didn't work, so log in again. Discord said: " + sdk.problem(result) : "Discord said: " + sdk.problem(result);
+        return true;
+    }
+
+    /** Also gives up on a login that was never finished in the browser. */
+    static void logOut() {
+        if (sdk == null) return;
+        if (state == State.LOGGING_IN) sdk.call("Client_AbortAuthorize", sdk.client);
+        if (!refreshToken.isEmpty()) sdk.call("Client_RevokeToken", sdk.client, app, sdk.text(refreshToken), sdk.once((DiscordSdk.Done) (r, u) -> {}), null, null);
+        refreshToken = "";
+        DiscordLogin.forget();
+        sdk.call("Client_Disconnect", sdk.client);
+        state = State.LOGGED_OUT;
+        resuming = false;
+        problem = "";
+        people.clear();
+        sorted = List.of();
+    }
+
+    private static void onStatus(int status, int error, int detail, Pointer user) {
+        if (status == READY && state != State.LOGGED_OUT) {
+            state = State.CONNECTED;
+            problem = "";
+            resuming = false;
+            DiscordProfile.refresh();
+            load();
+        } else if (status == DISCONNECTED && state != State.LOGGED_OUT) {
+            state = State.LOGGED_OUT;
+            problem = error == 0 ? "" : "Discord closed the connection (error " + error + ", " + detail + ").";
+        }
+    }
+
+    // ---- People and messages ----
+
+    private static void load() {
+        Pointer user = sdk.handle();
+        if (sdk.test("Client_GetCurrentUserV2", sdk.client, user)) {
+            self = new Person(me = sdk.id("UserHandle_Id", user));
+            self.name = sdk.read("UserHandle_DisplayName", user);
+            self.avatar = sdk.read("UserHandle_AvatarUrl", user, PNG, PNG);
+            sdk.call("UserHandle_Drop", user);
+        }
+        DiscordSdk.Span all = new DiscordSdk.Span();
+        sdk.call("Client_GetRelationships", sdk.client, all);
+        all.read();
+        for (int i = 0; i < all.size; i++) {
+            Pointer one = all.at(i);
+            if (sdk.number("RelationshipHandle_DiscordRelationshipType", one) == FRIEND) about(person(sdk.id("RelationshipHandle_Id", one)));
+            sdk.call("RelationshipHandle_Drop", one);
+        }
+        sdk.free(all);
+        sort();
+        sdk.call("Client_GetUserMessageSummaries", sdk.client, sdk.once((DiscordSdk.Many) (r, items, u) -> {
+            if (!sdk.worked(r)) problem = "Your conversations didn't load: " + sdk.problem(r);
+            for (int i = 0; i < items.size; i++) {
+                Person p = person(sdk.id("UserMessageSummary_UserId", items.at(i)));
+                p.last = Math.max(p.last, sdk.id("UserMessageSummary_LastMessageId", items.at(i)));
+                about(p);
+                sdk.call("UserMessageSummary_Drop", items.at(i));
+            }
+            sdk.free(items);
+            sort();
+        }), null, null);
+    }
+
+    static Person person(long id) {
+        return people.computeIfAbsent(id, Person::new);
+    }
+
+    private static void about(Person p) {
+        Pointer user = sdk.handle();
+        if (!sdk.test("Client_GetUser", sdk.client, p.id, user)) return;
+        p.name = sdk.read("UserHandle_DisplayName", user);
+        p.avatar = sdk.read("UserHandle_AvatarUrl", user, PNG, PNG);
+        sdk.call("UserHandle_Drop", user);
+    }
+
+    static void sort() {
+        List<Person> all = new ArrayList<>(people.values());
+        all.removeIf(p -> p.id == me);
+        all.sort(Comparator.<Person>comparingLong(p -> -p.last).thenComparing(p -> p.name, String.CASE_INSENSITIVE_ORDER));
+        sorted = all;
+    }
+
+    static int unread() {
+        return sorted.stream().mapToInt(p -> p.unread).sum();
+    }
+
+    private static Message message(Pointer m) {
+        long from = sdk.id("MessageHandle_AuthorId", m);
+        String text = sdk.read("MessageHandle_Content", m).strip();
+        return new Message(sdk.id("MessageHandle_Id", m), from == me, from == me ? self.name : person(from).name,
+                text.isEmpty() ? "(something to see on Discord)" : text, sdk.id("MessageHandle_SentTimestamp", m));
+    }
+
+    /** Discord only gives the last three days. */
+    static void history(Person p) {
+        if (p.asked || state != State.CONNECTED || sdk == null) return;
+        p.asked = true;
+        sdk.call("Client_GetUserMessagesWithLimit", sdk.client, p.id, HISTORY, sdk.once((DiscordSdk.Many) (r, items, u) -> {
+            if (sdk.worked(r)) {
+                for (int i = 0; i < items.size; i++) {
+                    add(p, message(items.at(i)));
+                    sdk.call("MessageHandle_Drop", items.at(i));
+                }
+                p.note = p.messages.isEmpty() ? "No messages in the last 3 days." : "";
+            } else if (p.messages.isEmpty()) p.note = "Discord has no earlier messages for this app.";
+            sdk.free(items);
+        }), null, null);
+    }
+
+    private static void add(Person p, Message m) {
+        if (p.messages.stream().anyMatch(o -> o.id == m.id)) return;
+        version++;
+        p.messages.add(m);
+        p.messages.sort(Comparator.comparingLong(Message::id));
+        if (p.messages.size() > KEEP) p.messages.remove(0);
+    }
+
+    private static void onMessage(long id) {
+        Pointer m = sdk.handle();
+        if (!sdk.test("Client_GetMessageHandle", sdk.client, id, m)) return;
+        long from = sdk.id("MessageHandle_AuthorId", m), to = sdk.id("MessageHandle_RecipientId", m), other = from == me ? to : from;
+        if (other != 0L && !sdk.test("MessageHandle_Lobby", m, sdk.handle())) {
+            Person p = person(other);
+            about(p);
+            receive(p, message(m));
+        }
+        sdk.call("MessageHandle_Drop", m);
+    }
+
+    private static void onEdit(long id) {
+        Pointer m = sdk.handle();
+        if (!sdk.test("Client_GetMessageHandle", sdk.client, id, m)) return;
+        Message now = message(m);
+        sdk.call("MessageHandle_Drop", m);
+        people.values().forEach(p -> p.messages.replaceAll(old -> old.id == id ? now : old));
+        version++;
+    }
+
+    static void remove(long id) {
+        people.values().forEach(p -> p.messages.removeIf(m -> m.id == id));
+        version++;
+    }
+
+    /** Takes one of the player's own messages away for both people. */
+    static void delete(Person p, Message m) {
+        if (state != State.CONNECTED || sdk == null || !m.mine) return;
+        problem = "";
+        sdk.call("Client_DeleteUserMessage", sdk.client, p.id, m.id, sdk.once((DiscordSdk.Done) (r, u) -> {
+            if (sdk.worked(r)) remove(m.id);
+            else problem = "Not deleted: " + sdk.problem(r);
+        }), null, null);
+    }
+
+    static void receive(Person p, Message m) {
+        add(p, m);
+        p.last = Math.max(p.last, m.id);
+        p.note = "";
+        sort();
+        if (!m.mine) ChatDms.onMessage(p, m);
+    }
+
+    /** Always because the player pressed Enter, never by itself. */
+    static void send(Person p, String text) {
+        if (state != State.CONNECTED || sdk == null) return;
+        problem = "";
+        sdk.call("Client_SendUserMessage", sdk.client, p.id, sdk.text(text), sdk.once((DiscordSdk.Sent) (r, id, u) -> {
+            if (!sdk.worked(r)) ChatDms.onFailed(p, text, sdk.problem(r));
+        }), null, null);
+    }
+
+    /** Discord stays quiet about messages that are on screen here. */
+    static void showing(boolean shown) {
+        if (sdk != null && state == State.CONNECTED) sdk.call("Client_SetShowingChat", sdk.client, shown ? 1 : 0);
+    }
+
+    @SubscribeEvent
+    public static void onTick(TickEvent.ClientTickEvent event) {
+        if (event.phase != TickEvent.Phase.END) return;
+        if (!started) {
+            started = true;
+            start();
+        }
+        if (sdk != null) sdk.call("RunCallbacks");
+    }
+}

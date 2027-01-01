@@ -423,6 +423,12 @@ final class ChatPicker {
     }
 
     private void send(ChatPicture gif) {
+        if (ChatDms.active()) {
+            ChatDms.send(gif.link());
+            click();
+            close();
+            return;
+        }
         JsonObject o = new JsonObject();
         o.addProperty("link", gif.link());
         o.addProperty("show", gif.show());

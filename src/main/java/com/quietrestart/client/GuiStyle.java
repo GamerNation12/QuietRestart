@@ -41,6 +41,9 @@ final class GuiStyle {
     /** What the emoji picker shows first, with spaces between. */
     static String recentEmojis = "";
     static String favoriteEmojis = "";
+    /** The Discord app that DMs and the profile go through. Its number isn't secret. */
+    static String discordApp = "";
+    static boolean gameIcon = true;
     private static boolean loaded = false;
 
     private GuiStyle() {}
@@ -58,6 +61,8 @@ final class GuiStyle {
             restartedFor = props.getProperty("restartedFor", "");
             recentEmojis = props.getProperty("recentEmojis", "");
             favoriteEmojis = props.getProperty("favoriteEmojis", "");
+            discordApp = props.getProperty("discordApp", "").replaceAll("\\D", "");
+            gameIcon = !"false".equals(props.getProperty("gameIcon"));
             music = !"false".equals(props.getProperty("music"));
             chatHeads = !"false".equals(props.getProperty("chatHeads"));
             pictures = !"false".equals(props.getProperty("pictures"));
@@ -86,6 +91,16 @@ final class GuiStyle {
 
     static void setFavoriteEmojis(String list) {
         favoriteEmojis = list;
+        save();
+    }
+
+    static void setDiscordApp(String id) {
+        discordApp = id;
+        save();
+    }
+
+    static void setGameIcon(boolean on) {
+        gameIcon = on;
         save();
     }
 
@@ -134,6 +149,8 @@ final class GuiStyle {
             props.setProperty("restartedFor", restartedFor);
             props.setProperty("recentEmojis", recentEmojis);
             props.setProperty("favoriteEmojis", favoriteEmojis);
+            props.setProperty("discordApp", discordApp);
+            props.setProperty("gameIcon", Boolean.toString(gameIcon));
             props.setProperty("music", Boolean.toString(music));
             props.setProperty("chatHeads", Boolean.toString(chatHeads));
             props.setProperty("pictures", Boolean.toString(pictures));

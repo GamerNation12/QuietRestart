@@ -35,7 +35,7 @@ import java.util.Map;
 @Mod.EventBusSubscriber(modid = QuietRestart.MOD_ID, value = Dist.CLIENT)
 final class ChatActions {
     private static final String QUOTE = "quietrestart:quote:", REACTION = "quietrestart:reaction:";
-    private static final List<String> QUICK = List.of("\ud83d\udc4d", "\u2764\ufe0f", "\ud83d\ude02", "\ud83d\ude2e", "\ud83d\ude22", "\ud83c\udf89");
+    static final List<String> QUICK = List.of("\ud83d\udc4d", "\u2764\ufe0f", "\ud83d\ude02", "\ud83d\ude2e", "\ud83d\ude22", "\ud83c\udf89");
     private static final int SPACE = 4, KEEP = 300, ESCAPE = 256, BUTTON = 13, CELL = 16, GOLD = 0xFFFFC83D;
     private static final float SMALL = 0.75f;
 
@@ -244,7 +244,7 @@ final class ChatActions {
         Font font = Minecraft.getInstance().font;
         g.pose().pushPose();
         g.pose().translate(0f, 0f, 280f);
-        ChatPainter.Hit hit = ChatPicker.covers(mouseX, mouseY) || onBar(mouseX, mouseY) ? null : ChatPainter.at(mouseX, mouseY);
+        ChatPainter.Hit hit = ChatDms.active() || ChatPicker.covers(mouseX, mouseY) || onBar(mouseX, mouseY) ? null : ChatPainter.at(mouseX, mouseY);
         if (entryOf(hit) != null) {
             g.fill(hit.left(), hit.top(), hit.right(), hit.bottom(), 0x16FFFFFF);
             int x = buttonsX(hit), y = buttonsY(hit);
@@ -268,13 +268,13 @@ final class ChatActions {
                 }
             }
         }
-        if (answering != null) {
-            int y = bannerY(), right = bannerRight();
-            GuiStyle.box(g, 2, y, right - 2, 13, GuiStyle.theme.panel, GuiStyle.theme.panel, GuiStyle.theme.line);
-            g.fill(2, y, 4, y + 13, GuiStyle.theme.accent);
+        if (answering != null && !ChatDms.active()) {
+            int y = bannerY(), left = ChatDms.tabsRight(), right = bannerRight();
+            GuiStyle.box(g, left, y, right - left, 13, GuiStyle.theme.panel, GuiStyle.theme.panel, GuiStyle.theme.line);
+            g.fill(left, y, left + 2, y + 13, GuiStyle.theme.accent);
             String start = "Replying to ", name = answering.name, text = Emojis.asNames(answering.text);
-            g.drawString(font, start, 8, y + 3, GuiStyle.SUBTEXT, false);
-            int x = 8 + font.width(start);
+            g.drawString(font, start, left + 6, y + 3, GuiStyle.SUBTEXT, false);
+            int x = left + 6 + font.width(start);
             g.drawString(font, name, x, y + 3, GuiStyle.theme.accent, false);
             x += font.width(name) + 6;
             g.drawString(font, GuiStyle.ellipsize(font, text, right - 18 - x), x, y + 3, GuiStyle.SUBTEXT, false);
@@ -288,20 +288,20 @@ final class ChatActions {
     }
 
     private static int bannerRight() {
-        return Math.min(screen.width - 2, 330);
+        return Math.min(screen.width - 2, 400);
     }
 
-    private static void arrow(GuiGraphics g, int x, int y, int color) {
+    static void arrow(GuiGraphics g, int x, int y, int color) {
         String[] rows = {"...X.....", "..XX.....", ".XXXXXX..", "..XX...X.", "...X....X", "........X", "........X"};
         pixels(g, rows, x, y, color);
     }
 
-    private static void face(GuiGraphics g, int x, int y, int color) {
+    static void face(GuiGraphics g, int x, int y, int color) {
         String[] rows = {"..XXXXX..", ".X.....X.", "X..X.X..X", "X..X.X..X", "X.......X", "X.X...X.X", "X..XXX..X", ".X.....X.", "..XXXXX.."};
         pixels(g, rows, x, y, color);
     }
 
-    private static void pixels(GuiGraphics g, String[] rows, int x, int y, int color) {
+    static void pixels(GuiGraphics g, String[] rows, int x, int y, int color) {
         for (int row = 0; row < rows.length; row++) {
             for (int i = 0; i < rows[row].length(); i++) if (rows[row].charAt(i) == 'X') g.fill(x + i, y + row, x + i + 1, y + row + 1, color);
         }
@@ -320,6 +320,7 @@ final class ChatActions {
     }
 
     private static boolean clicked(double mx, double my, int button) {
+        if (ChatDms.active()) return false;
         if (answering != null && button == 0 && inside(mx, my, bannerRight() - 15, bannerY(), 15, 13)) {
             answering = null;
             ChatPicker.click();

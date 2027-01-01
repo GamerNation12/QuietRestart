@@ -11,6 +11,7 @@ import com.quietrestart.network.S2CSettingsPacket;
 import com.quietrestart.network.S2CStatusPacket;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.commands.Commands;
+import com.mojang.brigadier.arguments.LongArgumentType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.toasts.SystemToast;
 import net.minecraft.client.gui.screens.DisconnectedScreen;
@@ -179,8 +180,15 @@ public final class QuietRestartClient {
                 event.getDispatcher().register(Commands.literal(name)
                         .then(Commands.literal("settings").executes(ctx -> open(
                                 () -> new SettingsScreen(null, lastStatus != null && lastStatus.isOp()))))
+                        .then(Commands.literal("dms").executes(ctx -> dms(0L))
+                                .then(Commands.argument("person", LongArgumentType.longArg(0L)).executes(ctx -> dms(LongArgumentType.getLong(ctx, "person")))))
                         .then(Commands.literal("changelog").executes(ctx -> open(() -> new NotesScreen(null)))));
             }
+        }
+
+        private static int dms(long person) {
+            Minecraft.getInstance().tell(() -> ChatDms.openWith(person));
+            return 1;
         }
 
         private static int open(java.util.function.Supplier<net.minecraft.client.gui.screens.Screen> screen) {
