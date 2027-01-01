@@ -219,6 +219,11 @@ public final class Mentions {
         if (exact.size() == 1) ids = exact;
         // Two people with this name: pinging the wrong one would be worse than nobody.
         String id = ids.size() == 1 ? ids.iterator().next() : "";
+        for (DiscordLinks.Link l : DiscordLinks.all().values()) { // a player's own account beats someone with the same name
+            if (l.player().length() < longest || !isAtStart(rest, l.player())) continue;
+            longest = l.player().length();
+            id = l.id();
+        }
         for (String name : players) {
             if (name.length() <= longest || !isAtStart(rest, name)) continue;
             longest = name.length();

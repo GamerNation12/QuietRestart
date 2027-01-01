@@ -84,6 +84,7 @@ public final class WebConsole {
             setKey(ex, "", 0);
             send(ex, 200, JSON, OK);
         });
+        http.createContext("/api/discord", WebConsole::handleDiscord);
         http.createContext("/api/say", ex -> {
             if (isOwnPost(ex)) act(ex, false, (user, text) -> text.stripLeading().startsWith("/")
                     ? WebCommands.run(mcServer, user, text) : WebChat.say(mcServer, user, text));
@@ -205,16 +206,48 @@ public final class WebConsole {
         tag(out, "og:site_name", "QuietRestart");
         tag(out, "og:title", text[0]);
         tag(out, "og:description", text[1]);
-        String site = address(), host = ex.getRequestHeaders().getFirst("Host");
-        if (site.isEmpty() && host != null && host.matches("[A-Za-z0-9.\\-]{1,253}(:\\d{1,5})?")) { // anyone can send anything here
-            site = (isHttps(ex) ? "https://" : "http://") + host;
-        }
+        String site = address().isEmpty() ? siteOf(ex) : address();
         if (!site.isEmpty()) {
             tag(out, "og:url", site + "/");
             tag(out, "og:image", site + "/logo.png");
             tag(out, "og:image:alt", "QuietRestart logo");
         }
         return out.toString();
+    }
+
+    /** The address this browser uses, or an empty text. */
+    private static String siteOf(HttpExchange ex) {
+        String host = ex.getRequestHeaders().getFirst("Host");
+        return host != null && host.matches("[A-Za-z0-9.\\-]{1,253}(:\\d{1,5})?") // anyone can send anything here
+                ? (isHttps(ex) ? "https://" : "http://") + host : "";
+    }
+
+    /** Connects the player's own Discord account with what Discord gave their browser, or disconnects it if that's empty. */
+    private static void handleDiscord(HttpExchange ex) throws IOException {
+        if (!isOwnPost(ex)) return;
+        if (!WebLogins.mayTry(visitor(ex).getHostAddress())) {
+            sendError(ex, 429, "Too many tries. Wait a minute.");
+            return;
+        }
+        String login = body(ex).strip(), key = key(ex);
+        WebLogins.User[] found = {null};
+        if (runOnServer(() -> {
+            found[0] = WebLogins.user(mcServer, key);
+            return "";
+        }) == null) {
+            sendError(ex, 503, "The server did not respond in time.");
+            return;
+        }
+        WebLogins.User user = found[0];
+        if (user == null) {
+            sendError(ex, 403, "Log in first.");
+            return;
+        }
+        String error = null;
+        if (login.isEmpty()) DiscordLinks.disconnect(user.id());
+        else error = DiscordBridge.connectAccount(user.id(), user.name(), login);
+        if (error != null) sendError(ex, 403, error);
+        else send(ex, 200, JSON, OK);
     }
 
     /** The first line of the text in the multiplayer list, without its colours. */
@@ -327,6 +360,7 @@ public final class WebConsole {
     private static void handleChat(HttpExchange ex) throws IOException {
         if (!isGet(ex)) return;
         String query = ex.getRequestURI().getQuery(), key = key(ex);
+        String site = siteOf(ex);
         long after = query != null && query.matches("after=\\d{1,18}") ? Long.parseLong(query.substring(6)) : 0L;
         String json = runOnServer(() -> {
             WebLogins.User user = WebLogins.user(mcServer, key);
@@ -341,6 +375,8 @@ public final class WebConsole {
             me.addProperty("operator", user.operator());
             if (MonthlyPlayers.maySee(mcServer, user.name(), user.operator())) me.addProperty("monthly", MonthlyPlayers.count(mcServer));
             me.addProperty("inGame", user.inGame() != null);
+            JsonObject discord = DiscordBridge.accountFor(user.id(), site + "/", DiscordCommand.mayManage(user.name(), user.operator()));
+            if (discord != null) me.add("discord", discord);
             out.add("me", me);
             return out.toString();
         });

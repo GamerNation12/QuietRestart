@@ -58,7 +58,10 @@ final class DiscordText {
             JsonObject u = e.getAsJsonObject();
             JsonObject there = u.has("member") && u.get("member").isJsonObject() ? u.getAsJsonObject("member") : null;
             Mentions.remember(there, u);
-            String called = nameOf(there, u);
+            String player = DiscordLinks.playerOf(DiscordBridge.text(u, "id")), called = player == null ? nameOf(there, u) : player; // rings in their game
+            boolean repliedTo = player != null && d.has("referenced_message") && d.get("referenced_message").isJsonObject()
+                    && DiscordBridge.text(u, "id").equals(DiscordBridge.text(d.getAsJsonObject("referenced_message").getAsJsonObject("author"), "id"));
+            if (repliedTo && !text.matches("(?s).*<@!?" + DiscordBridge.text(u, "id") + ">.*")) text = "@" + called + " " + text; // a reply pings too
             text = text.replaceAll("<@!?" + Pattern.quote(DiscordBridge.text(u, "id")) + ">", Matcher.quoteReplacement("@" + called));
         }
         text = text.replaceAll("<#\\d+>", "#channel").replaceAll("<@&\\d+>", "@role");

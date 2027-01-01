@@ -564,6 +564,71 @@ final class DiscordBridge {
                 .header("Authorization", "Bot " + settings.token()).build(), HttpResponse.BodyHandlers.ofString());
     }
 
+    // ---- Connecting players' own accounts ----
+
+    /** Addresses this bot may send people back to after they log in with Discord. Null while unknown. */
+    private static volatile List<String> redirects = null;
+    private static volatile long redirectsAgainAt = 0L;
+
+    private static void loadRedirects() {
+        post(() -> {
+            HttpResponse<String> res = call("GET", "/applications/@me", null, true);
+            if (res.statusCode() != 200) return;
+            List<String> found = new java.util.ArrayList<>();
+            JsonObject app = JsonParser.parseString(res.body()).getAsJsonObject();
+            if (app.has("redirect_uris") && app.get("redirect_uris").isJsonArray()) app.getAsJsonArray("redirect_uris").forEach(e -> found.add(e.getAsString()));
+            redirects = found;
+        });
+    }
+
+    /** Whether players can connect their accounts on the web page right now. */
+    static boolean canConnect() {
+        List<String> ready = redirects;
+        String site = WebConsole.address();
+        return socket != null && isLinked() && WebConsole.isRunning() && ready != null && (site.isEmpty() ? !ready.isEmpty() : ready.contains(site + "/"));
+    }
+
+    /** Null when no bot is running. Looks again now and then while {@code manager} is setting it up. */
+    static JsonObject accountFor(UUID player, String site, boolean manager) {
+        Socket s = socket;
+        if (s == null || !s.ready || !isLinked() || botId.isEmpty()) return null;
+        boolean ready = redirects != null && redirects.contains(site);
+        long now = System.currentTimeMillis();
+        if (!ready && now > redirectsAgainAt && (manager || redirects == null)) {
+            redirectsAgainAt = now + 10_000L;
+            loadRedirects();
+        }
+        DiscordLinks.Link link = DiscordLinks.all().get(player);
+        JsonObject out = new JsonObject();
+        out.addProperty("app", botId);
+        out.addProperty("ready", ready);
+        if (link != null) out.addProperty("user", link.user());
+        if (manager && !ready && redirects != null) out.addProperty("setUp", true);
+        return out;
+    }
+
+    /** Asks Discord whose login this is. Returns what went wrong, or null. The login is used once and not kept. */
+    static String connectAccount(UUID player, String name, String login) {
+        if (!login.matches("[\\w.\\-]{10,400}") || botId.isEmpty()) return "Discord's answer could not be read. Try again.";
+        try {
+            HttpResponse<String> res = HTTP.send(HttpRequest.newBuilder(URI.create(API + "/oauth2/@me")).timeout(Duration.ofSeconds(8))
+                    .header("User-Agent", AGENT).header("Authorization", "Bearer " + login).build(), HttpResponse.BodyHandlers.ofString());
+            if (res.statusCode() != 200) return "Discord didn't accept that login. Try again.";
+            JsonObject o = JsonParser.parseString(res.body()).getAsJsonObject(), user = o.getAsJsonObject("user");
+            // A login made for another app could have been taken from someone there.
+            if (!botId.equals(text(o.getAsJsonObject("application"), "id")) || user == null) return "That login is for another app.";
+            String id = text(user, "id");
+            if (!id.matches("\\d{5,21}")) return "Discord didn't say who you are. Try again.";
+            DiscordLinks.connect(player, new DiscordLinks.Link(name, id, DiscordText.nameOf(new JsonObject(), user)));
+            return null;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return "The server is stopping.";
+        } catch (Exception e) {
+            return "Could not reach Discord. Try again in a moment.";
+        }
+    }
+
     // ---- From Discord to the game ----
 
     private static void connect() {
@@ -748,6 +813,9 @@ final class DiscordBridge {
             System.out.println("[QuietRestart] Discord bot " + botName + " is connected"
                     + (isLinked() ? " to " + channelName() : ". Type /qr discord to choose a channel") + ".");
             showPlayers();
+            redirects = null;
+            redirectsAgainAt = 0L;
+            loadRedirects();
             settled.complete(null);
         }
 

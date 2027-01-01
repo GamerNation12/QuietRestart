@@ -212,6 +212,8 @@ public final class WebChat {
     public static void onJoin(PlayerEvent.PlayerLoggedInEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer p)) return;
         WebSkins.remember(p.getGameProfile());
+        DiscordLinks.joined(p.getUUID(), p.getGameProfile().getName());
+        DiscordLinks.invite(p);
         DiscordBridge.joined(p.getUUID(), p.getGameProfile().getName(), happened(p, p.getGameProfile().getName() + " joined the game"));
     }
 

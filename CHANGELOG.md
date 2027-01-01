@@ -2,6 +2,11 @@
 
 The section for each version becomes the description of its GitHub release.
 
+## 1.5.23
+
+### ✨ New
+- **Connect your Discord account:** type `/qr login`, open the link and press **Connect Discord**. When someone pings you or replies to you in the connected channel, you hear a bell in Minecraft and your name lights up. It works the other way too: `@` and your Minecraft name pings you on Discord. The person who set up the bot adds one address to it first, and the web page shows them which. After that, players who haven't connected get a message about it when they join, three times at most.
+
 ## 1.5.22
 
 ### ✨ New

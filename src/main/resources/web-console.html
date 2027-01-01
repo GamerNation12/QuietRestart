@@ -220,6 +220,10 @@
   .toast{padding:11px 16px;border-radius:8px;background:#23262b;border:1px solid var(--strong);border-left:3px solid var(--accent);box-shadow:0 8px 28px #000a;animation:arrive .3s var(--ease)}
   .toast.bad{border-left-color:var(--danger)}
   .toast.bye{opacity:0;transition:opacity .3s}
+  #discord p,#discordSetUp p{margin:-4px 0 14px;color:var(--sub);font-size:14px}
+  #discord[hidden],#discord [hidden]{display:none}
+  #discord button,#portal{width:100%;justify-content:center}
+  #redirect{width:100%;margin:0 0 10px;font-size:14px}
   #get p{margin:-4px 0 14px;color:var(--sub);font-size:14px}
   #get div{display:flex;align-items:center;gap:16px}
   .button{display:inline-flex;align-items:center;gap:8px;min-height:42px;padding:0 16px;border-radius:6px;border:1px solid var(--accent);background:var(--accent);color:var(--on-accent);font-weight:600;text-decoration:none;transition:background-color .15s,transform .15s var(--ease)}
@@ -248,6 +252,10 @@
       <section class="card" id="ops" hidden><h2>Restart the server in</h2>
         <div class="row"><button data-s="10">10s</button><button data-s="60">1m</button><button data-s="300">5m</button><button data-s="900">15m</button></div>
         <button id="cancel">Cancel restart</button></section>
+      <section class="card" id="discord" hidden><h2>Discord</h2><p id="discordText"></p>
+        <div id="discordSetUp" hidden><p>One time only: open your bot on Discord and go to <b>OAuth2</b>. Under <b>Redirects</b>, add this address and save. This page notices by itself.</p>
+          <input id="redirect" readonly aria-label="Address to add on Discord"><a class="button" id="portal" target="_blank" rel="noopener">Open my bot on Discord</a></div>
+        <button id="connect" class="main">Connect Discord</button><button id="disconnect">Disconnect</button></section>
       <section class="card" id="people"><h2>Players <span id="count"></span></h2><ul class="heads" id="players"></ul><p id="month" hidden></p></section>
       <section class="card" id="get"><h2>Play here <span>QuietRestart {{version}}</span></h2>
         <p>You need this mod to join. Put it in your mods folder for Minecraft 1.20.1 with Forge.</p>
@@ -424,6 +432,12 @@
     $('say').disabled=!online;$('sayForm').querySelectorAll(':scope>button').forEach(b=>b.disabled=!online);$('openGifs').hidden=!chatOn;if(!write||!online||!chatOn&&picking==='gifs')closePicker();
     $('month').hidden=!me||me.monthly==null;if(me&&me.monthly!=null)set('month',me.monthly+(me.monthly===1?' player':' different players')+' in the last 30 days. Only you see this.');
     const empty=$('log').querySelector('.empty');if(empty)empty.textContent=chatOn?'No messages yet':'Chat is turned off on this page';
+    const d=online&&me&&me.discord;$('discord').hidden=!d||!d.ready&&!d.setUp&&!d.user;
+    if(d){
+      set('discordText',d.user?'Connected as '+d.user+'. When someone pings you there, you hear it in Minecraft.':'Connect your account, so you hear it in Minecraft when someone pings you on Discord.');
+      $('discordSetUp').hidden=!d.setUp;$('connect').hidden=!!d.user||!d.ready;$('disconnect').hidden=!d.user;
+      if(d.setUp){$('redirect').value=location.origin+'/';$('portal').href='https://discord.com/developers/applications/'+d.app+'/oauth2';}
+    }
     const ops=!!me&&me.operator;
     if($('tabSettings').hidden===ops){$('tabSettings').hidden=!ops;if(!ops&&tab==='settings')open('chat');mark();}
   }
@@ -790,6 +804,25 @@
   };
   addEventListener('resize',mark);mark();
   addEventListener('beforeunload',e=>{if(Object.keys(edits).length)e.preventDefault();});
+
+  // Discord asks the player, and sends them back here with a login that only says who they are.
+  $('connect').onclick=()=>{
+    const state=[...crypto.getRandomValues(new Uint8Array(16))].map(b=>b.toString(16).padStart(2,'0')).join('');
+    try{sessionStorage.setItem('discord',state);}catch(e){toast('Your browser blocks storage, so this can\'t work here.',true);return;}
+    location.href='https://discord.com/oauth2/authorize?'+new URLSearchParams({response_type:'token',client_id:me.discord.app,scope:'identify',state,redirect_uri:location.origin+'/'});
+  };
+  $('disconnect').onclick=async()=>{if(await post('/api/discord',''))toast('Your Discord account is disconnected.');};
+  $('redirect').onfocus=()=>$('redirect').select();
+  async function fromDiscord(){
+    const p=new URLSearchParams(location.hash.slice(1)||location.search),state=p.get('state');
+    if(!state||!p.get('access_token')&&!p.get('error'))return;
+    history.replaceState(null,'','/');
+    let mine=null;try{mine=sessionStorage.getItem('discord');sessionStorage.removeItem('discord');}catch(e){}
+    if(state!==mine){toast('That came from somewhere else. Press Connect Discord again.',true);return;} // not started by this player
+    if(p.get('error')){toast('Discord wasn\'t connected.',true);return;}
+    if(await post('/api/discord',p.get('access_token')))toast('Discord is connected'+(me&&me.discord&&me.discord.user?' as '+me.discord.user:'')+'.');
+  }
+  fromDiscord();
 
   // The link from the game brings the code along. It isn't used until the player presses Log in.
   function takeCode(){

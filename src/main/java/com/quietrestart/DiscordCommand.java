@@ -39,9 +39,12 @@ final class DiscordCommand {
 
     /** The operator who connected the bot, or any operator until someone has. */
     static boolean mayManage(ServerPlayer player) {
+        return WebConsole.available(player.getServer()) && mayManage(player.getGameProfile().getName(), player.hasPermissions(2));
+    }
+
+    static boolean mayManage(String name, boolean operator) {
         String manager = DiscordBridge.manager();
-        return player.hasPermissions(2) && WebConsole.available(player.getServer())
-                && (manager.isEmpty() || manager.equalsIgnoreCase(player.getGameProfile().getName()));
+        return operator && (manager.isEmpty() || manager.equalsIgnoreCase(name));
     }
 
     /** Also the server's own console, but not command blocks. */
