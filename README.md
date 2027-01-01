@@ -28,7 +28,7 @@
 | 💬 **Better chat** | Every message shows the player's head and name. |
 | 🎵 **Your song in chat** | `/fm` posts what you're listening to, with its cover. |
 | 🤖 **Discord chat** | Your own bot connects the game's chat to a Discord channel, both ways. |
-| 🌐 **Web page** | Chat, vote, run commands and change settings from any browser. |
+| 🌐 **Web page** | Chat, vote, run commands, change settings and download the mod from any browser. |
 | ⚙️ **Settings in the game** | Operators change the server's rules with `/qr settings`. |
 | ⬆️ **Updates itself** | New versions download from this page, on the server and for every player. |
 

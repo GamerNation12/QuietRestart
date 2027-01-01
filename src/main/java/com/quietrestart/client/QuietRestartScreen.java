@@ -261,9 +261,7 @@ public class QuietRestartScreen extends Screen {
         Theme t = GuiStyle.theme;
         boolean counting = countingDown();
         boolean voting = status != null && !counting && status.voteSecondsRemaining() > 0;
-        boolean urgent = counting && status.restartCountdown() <= 10;
-        GuiStyle.box(g, x, y, w, STAGE_H, t.stageTop, t.stageBottom, urgent ? GuiStyle.mix(GuiStyle.DANGER_LINE, GuiStyle.DANGER,
-                0.5f + 0.5f * (float) Math.sin(System.currentTimeMillis() / 160.0)) : t.line);
+        GuiStyle.box(g, x, y, w, STAGE_H, t.stageTop, t.stageBottom, status == null ? t.line : CountdownFx.frame(status));
 
         int tx = x + 11;
         int textW = w - 22;
@@ -275,7 +273,7 @@ public class QuietRestartScreen extends Screen {
         int needed = status.requiredVotes();
         if (counting) {
             figure(g, GuiStyle.clock(status.restartCountdown()), "until restart", status.reason(),
-                    urgent ? GuiStyle.DANGER : t.accent, tx, y, textW);
+                    CountdownFx.color(status), tx, y, textW);
             if (status.voterUuids().isEmpty()) {
                 g.drawString(font, GuiStyle.ellipsize(font, "Finish up and get somewhere safe.", textW),
                         tx, rowY + 4, GuiStyle.SUBTEXT, false);
@@ -295,14 +293,7 @@ public class QuietRestartScreen extends Screen {
             drawSlots(g, needed, tx, rowY, textW, mouseX, mouseY);
         }
 
-        if (counting || voting) {
-            int remaining = counting ? status.restartCountdown() : status.voteSecondsRemaining();
-            float smooth = remaining - GuiStyle.clamp((System.currentTimeMillis() - QuietRestartClient.lastStatusAt) / 1000f);
-            float ratio = GuiStyle.clamp(smooth / Math.max(1, status.phaseTotalSeconds()));
-            g.fill(x + 1, y + STAGE_H - 4, x + w - 1, y + STAGE_H - 1, t.button);
-            g.fill(x + 1, y + STAGE_H - 4, x + 1 + Math.round((w - 2) * ratio), y + STAGE_H - 1,
-                    urgent ? GuiStyle.DANGER : t.accent);
-        }
+        if (counting || voting) CountdownFx.bar(g, status, x + 1, y + STAGE_H - 5, w - 2, 4);
     }
 
     /** Words-only state: a double-size line with an explanation under it. */
@@ -313,7 +304,7 @@ public class QuietRestartScreen extends Screen {
 
     /** Number-led state: a triple-size figure with two lines beside it. */
     private void figure(GuiGraphics g, String number, String title, String detail, int color, int x, int y, int w) {
-        figureText.draw(g, font, number, x, y + 18, 3, color);
+        CountdownFx.number(g, font, figureText, status, number, x, y + 18, 3, color);
         int tx = x + font.width(number) * 3 + 8;
         int avail = x + w - tx;
         g.drawString(font, GuiStyle.ellipsize(font, title, avail), tx, y + 19, GuiStyle.TEXT, false);

@@ -7,10 +7,12 @@ The section for each version becomes the description of its GitHub release.
 ### ✨ New
 - **Pictures and GIFs from Discord:** they show right in Minecraft's chat and on the web page, and GIFs move. That includes stickers and Discord's GIF button. Click one to open it. Pictures marked as spoilers stay hidden behind a link.
 - **Emojis:** Discord's emojis show in color in Minecraft and on the web page, including your own server's and moving ones. Players can write them by name too, like `:fire:` or `:your_emoji:`, and they also work on Discord.
+- **Download button on the web page:** new players get the same version of the mod the server uses.
 - **Chat pictures** in `/qr settings` > **My game** turns all of this off for you.
 
 ### 🔧 Improved
 - **Better `/status` on Discord:** it shows who is playing, how fast the server runs, its memory and icon, and a countdown that keeps counting before a restart. **Refresh** brings it up to date.
+- **New countdown, in the game and on the web page:** a smooth bar that turns from green to amber to red. The last ten seconds go out one by one, and the last five show large in the middle of the screen while you play.
 - **Links on the web page** can be clicked.
 
 ## 1.5.18

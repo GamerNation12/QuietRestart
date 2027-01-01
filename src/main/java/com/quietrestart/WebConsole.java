@@ -168,7 +168,7 @@ public final class WebConsole {
                 + "script-src 'nonce-" + nonce + "'; style-src 'nonce-" + nonce + "'; base-uri 'none'; "
                 + "form-action 'none'; frame-ancestors 'none'");
         ex.getResponseHeaders().set("Referrer-Policy", "no-referrer");
-        send(ex, 200, "text/html; charset=utf-8", loadPage().replace("{{nonce}}", nonce).replace("{{preview}}", preview(ex)));
+        send(ex, 200, "text/html; charset=utf-8", loadPage().replace("{{nonce}}", nonce).replace("{{version}}", Updater.currentVersion()).replace("{{preview}}", preview(ex)));
     }
 
     /** What Discord and others show when someone posts the link. */

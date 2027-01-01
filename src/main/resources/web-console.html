@@ -41,25 +41,48 @@
   .cols{flex:1;display:grid;grid-template-columns:360px minmax(0,1fr);gap:16px;align-items:start}
   .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:20px;animation:rise .45s var(--ease) both}
   .side{display:grid;gap:16px}
-  .side .card:nth-child(2){animation-delay:.06s}.side .card:nth-child(3){animation-delay:.12s}.talk{animation-delay:.09s}
+  .side .card:nth-child(2){animation-delay:.06s}.side .card:nth-child(3){animation-delay:.12s}.side .card:nth-child(4){animation-delay:.18s}.talk{animation-delay:.09s}
   @keyframes rise{from{opacity:0;transform:translateY(12px)}}
   h2{font-size:14px;font-weight:600;margin:0 0 12px;display:flex;justify-content:space-between}
   h2 span{color:var(--sub);font-weight:400}
 
   .status{text-align:center;transition:border-color .3s}
   .status.urgent{border-color:var(--danger-line)}
-  .ring{position:relative;width:176px;height:176px;margin:4px auto 14px}
-  .ring svg{width:100%;height:100%;transform:rotate(-90deg)}
-  .ring circle{fill:none;stroke:var(--line);stroke-width:8}
-  #arc{stroke:var(--accent);stroke-linecap:round;stroke-dasharray:100;stroke-dashoffset:100;transition:stroke-dashoffset 1s linear,stroke .3s}
-  .urgent #arc{stroke:var(--danger)}
-  .down #arc{stroke:#f2b33d}
-  .down.wait .ring svg{animation:spin 1.6s linear infinite}
-  @keyframes spin{to{transform:rotate(270deg)}}
-  #figure{position:absolute;inset:0;display:grid;place-items:center;font-size:44px;font-weight:700;font-variant-numeric:tabular-nums}
-  #figure.long{font-size:30px}
+  .status{--tone:var(--accent)}
+  .status.soon{--tone:#f2b33d}
+  .status.urgent{--tone:var(--danger)}
+  .down{--tone:#f2b33d}
+  #figure{display:grid;place-items:center;height:96px;font-size:68px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums;transition:color .6s}
+  #figure:empty{display:none}
+  #bar{position:relative;height:12px;margin:10px 0 18px;border-radius:4px;background:var(--line)}
+  #fill{position:absolute;inset:0;border-radius:4px;overflow:hidden;background:var(--tone);transform-origin:0 50%;width:0;transition:width .8s var(--ease),background-color .6s;box-shadow:0 0 12px color-mix(in srgb,var(--tone) 40%,transparent)}
+  .live #fill{transition:background-color .6s}
+  /* A shine that runs along the bar, and its bright end. */
+  #fill::before{content:'';position:absolute;inset:0 auto 0 0;width:90px;background:linear-gradient(90deg,transparent,#ffffff70,transparent);transform:translateX(-90px);opacity:0}
+  .live #fill::before{opacity:1;animation:shine 2.6s linear infinite}
+  @keyframes shine{to{transform:translateX(340px)}}
+  .live #fill::after{content:'';position:absolute;inset:0 0 0 auto;width:4px;background:#ffffffb0}
+  .down.wait #fill{animation:wait 1.5s ease-in-out infinite alternate}
+  @keyframes wait{from{left:0}to{left:70%}}
+  /* One piece for each of the last ten seconds. */
+  #pieces{position:absolute;inset:0;display:none;grid-template-columns:repeat(10,1fr);gap:4px}
+  #pieces i{border-radius:3px;background:var(--danger);transition:opacity .35s,transform .45s var(--ease)}
+  #pieces .gone{opacity:.13;transform:scaleY(.5)}
+  .urgent #bar{background:none}.urgent #fill{display:none}.urgent #pieces{display:grid}
+  .status.beat{animation:flash .9s ease-out}
+  @keyframes flash{from{border-color:var(--danger);box-shadow:0 0 26px #ff7a7a50}}
+  #figure.long{font-size:44px}
   #figure span{display:block}
-  .urgent #figure{color:var(--danger)}
+  .soon #figure,.urgent #figure{color:var(--tone)}
+  #figure .digits{display:flex}
+  .digit{position:relative;overflow:hidden;line-height:1.15}
+  #figure .digit .old{position:absolute;inset:0;animation:out .42s var(--ease) both}
+  .digit .in{animation:in .42s var(--ease)}
+  @keyframes in{from{transform:translateY(100%);opacity:0}}
+  @keyframes out{to{transform:translateY(-100%);opacity:0}}
+  #figure.last{font-size:92px}
+  #figure.last .pop{animation:beat .5s var(--ease)}
+  @keyframes beat{from{opacity:.2;transform:scale(1.55)}}
   .pop{animation:pop .3s var(--ease)}
   @keyframes pop{from{opacity:.3;transform:translateY(-8px) scale(.94)}}
   #title{font-size:19px;font-weight:600}
@@ -143,6 +166,14 @@
   .toast{padding:11px 16px;border-radius:8px;background:#23262b;border:1px solid var(--strong);border-left:3px solid var(--accent);box-shadow:0 8px 28px #000a;animation:arrive .3s var(--ease)}
   .toast.bad{border-left-color:var(--danger)}
   .toast.bye{opacity:0;transition:opacity .3s}
+  #get p{margin:-4px 0 14px;color:var(--sub);font-size:14px}
+  #get div{display:flex;align-items:center;gap:16px}
+  .button{display:inline-flex;align-items:center;gap:8px;min-height:42px;padding:0 16px;border-radius:6px;border:1px solid var(--accent);background:var(--accent);color:var(--on-accent);font-weight:600;text-decoration:none;transition:background-color .15s,transform .15s var(--ease)}
+  .button:hover{background:#3be477}.button:active{transform:scale(.97)}
+  .button svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  .button:hover svg path:first-child{animation:drop .5s var(--ease)}
+  @keyframes drop{50%{transform:translateY(3px)}}
+  #get a:not(.button){color:var(--sub);font-size:14px}#get a:not(.button):hover{color:var(--text)}
   @media(max-width:860px){.cols{grid-template-columns:minmax(0,1fr)}.talk{position:relative;top:0;height:560px}}
   @media(max-width:520px){.page{padding:0 12px 16px}header{flex-wrap:wrap}#state{order:2}#me{order:3;width:100%}#me .small{margin-left:auto}.card{padding:16px}.talk{padding:0}
     #log li.output{margin-left:20px}#settings{padding:4px 16px}}
@@ -155,7 +186,7 @@
   <main class="cols">
     <div class="side">
       <section class="card status down wait" id="stage" aria-label="Restart status">
-        <div class="ring"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="45"/><circle id="arc" cx="50" cy="50" r="45" pathLength="100"/></svg><div id="figure"></div></div>
+        <div id="figure"></div><div id="bar" aria-hidden="true"><div id="fill"></div><div id="pieces"></div></div>
         <div id="title">Connecting</div><div id="detail"></div>
         <ul class="heads" id="slots" aria-label="Votes"></ul>
         <button id="vote" class="main" hidden></button>
@@ -164,6 +195,10 @@
         <div class="row"><button data-s="10">10s</button><button data-s="60">1m</button><button data-s="300">5m</button><button data-s="900">15m</button></div>
         <button id="cancel">Cancel restart</button></section>
       <section class="card" id="people"><h2>Players <span id="count"></span></h2><ul class="heads" id="players"></ul></section>
+      <section class="card" id="get"><h2>Play here <span>QuietRestart {{version}}</span></h2>
+        <p>You need this mod to join. Put it in your mods folder for Minecraft 1.20.1 with Forge.</p>
+        <div><a class="button" href="https://github.com/GamerNation12/QuietRestart/releases/download/v{{version}}/quietrestart-{{version}}.jar" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-5-5 5 5 5-5"/><path d="M5 20h14"/></svg>Download the mod</a>
+          <a href="https://github.com/GamerNation12/QuietRestart/releases" target="_blank" rel="noopener">All versions</a></div></section>
     </div>
     <section class="card talk">
       <div class="tabs" role="tablist"><button role="tab" id="tabChat" aria-selected="true" aria-controls="chatView">Chat</button><button role="tab" id="tabSettings" aria-selected="false" aria-controls="settingsView" hidden>Settings</button><i id="mark"></i></div>
@@ -233,12 +268,45 @@
   let downSince=0,restarting=false,tab='chat',unread=0;
   function disarm(){if(armed)armed.classList.remove('armed');armed=null;clearTimeout(armTimer);}
 
-  function show(figure,title,detail,part,look){
-    const f=$('figure');
-    if(f.dataset.text!==figure){f.dataset.text=figure;f.classList.toggle('long',figure.length>5);f.replaceChildren(el('span','pop',figure));}
-    set('title',title);set('detail',detail);
-    $('arc').style.strokeDashoffset=100-Math.max(0,Math.min(100,part));
-    $('stage').className='card status '+(look||'');
+  for(let i=0;i<10;i++)$('pieces').append(el('i'));
+  // Clocks roll digit by digit; everything else swaps as a whole.
+  function figure(text,last){
+    const f=$('figure'),before=f.dataset.text||'';
+    if(before===text)return;
+    f.dataset.text=text;f.classList.toggle('long',text.length>5);f.classList.toggle('last',!!last);
+    const row=f.firstChild,rolls=/^[\d:]+$/;
+    if(!last&&rolls.test(text)&&rolls.test(before)&&before.length===text.length&&row&&row.className==='digits'){
+      [...text].forEach((c,i)=>{if(c!==before[i])row.children[i].replaceChildren(el('span','old',before[i]),el('span','in',c));});
+      return;
+    }
+    if(!last&&rolls.test(text)&&text.includes(':')){
+      const d=el('span','digits');for(const c of text){const s=el('span','digit');s.append(el('span','',c));d.append(s);}f.replaceChildren(d);
+    }else f.replaceChildren(...(text?[el('span','pop',text)]:[]));
+  }
+  function show(text,title,detail,part,look){
+    live=null;figure(text);set('title',title);set('detail',detail);bar(part);
+    $('stage').dataset.look='';$('stage').className='card status '+(look||'');
+  }
+  function bar(part){$('fill').style.width=Math.max(0,Math.min(100,part))+'%';}
+  // A countdown runs on this page's own clock between the server's answers, so it never stutters.
+  let live=null;
+  function run(kind,left,total,text,title,detail){
+    const end=Date.now()+left*1000;
+    if(live&&live.kind===kind&&Math.abs(live.end-end)<1400)Object.assign(live,{total,text});
+    else live={kind,end,total,text};
+    set('title',title);set('detail',detail);frame();
+    if(!live.going){const mine=live;mine.going=true;requestAnimationFrame(function next(){if(live!==mine)return;frame();requestAnimationFrame(next);});}
+  }
+  function frame(){
+    const left=Math.max(0,(live.end-Date.now())/1000),seconds=Math.ceil(left),restart=live.kind==='restart',last=restart&&seconds<=10;
+    const look='card status live'+(last?' urgent':restart&&seconds<=30?' soon':'');
+    if($('stage').dataset.look!==look){$('stage').dataset.look=look;$('stage').className=look;}
+    figure(restart?last?String(seconds):clock(seconds):live.text,last);
+    bar(100*left/Math.max(1,live.total));
+    if(!last||live.beat===seconds)return;
+    live.beat=seconds;
+    [...$('pieces').children].forEach((p,i)=>p.classList.toggle('gone',i>=seconds));
+    $('stage').classList.remove('beat');void $('stage').offsetWidth;$('stage').classList.add('beat'); // starts the flash again
   }
   function slots(total,voters){
     fill($('slots'),[total,voters],()=>{
@@ -264,11 +332,11 @@
     if(!online){if(downSince)renderDown();title();return;}
     const counting=s.restartCountdown>=0,voting=!counting&&s.voteSecondsRemaining>0;
     const voters=s.voterHeads||[],players=s.players||[];
-    const left=counting?s.restartCountdown:voting?s.voteSecondsRemaining:0,part=s.phaseTotalSeconds?100*left/s.phaseTotalSeconds:0;
+    const left=counting?s.restartCountdown:voting?s.voteSecondsRemaining:0;
     const up=dur(s.uptimeSeconds<60?s.uptimeSeconds:s.uptimeSeconds-s.uptimeSeconds%60);
     const empty=!s.emptyLimitSeconds?'':s.emptySeconds>0?' Empty for '+dur(s.emptySeconds)+', restarts at '+dur(s.emptyLimitSeconds)+'.':'';
-    if(counting){show(clock(left),'Restarting soon',s.reason,part,left<=10?'urgent':'');slots(voters.length,voters);}
-    else if(voting){show(s.votes+'/'+s.requiredVotes,'Vote to restart',dur(left)+' left to vote',part);slots(s.requiredVotes,voters);}
+    if(counting){run('restart',left,s.phaseTotalSeconds,'','Restarting soon',s.reason);slots(voters.length,voters);}
+    else if(voting){run('vote',left,s.phaseTotalSeconds,s.votes+'/'+s.requiredVotes,'Vote to restart',dur(left)+' left to vote');slots(s.requiredVotes,voters);}
     else if(!s.enabled){show(up,'Voting is paused','An operator has to resume it.',100);slots(0,[]);}
     else{show(up,'Up and running',s.onlinePlayers?'A restart needs '+s.requiredVotes+(s.requiredVotes===1?' vote.':' votes.'):'Nobody is playing right now.'+empty,100);slots(0,[]);}
     const voted=me&&voters.some(v=>v.id===me.id);

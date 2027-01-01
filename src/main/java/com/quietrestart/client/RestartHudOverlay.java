@@ -56,8 +56,7 @@ public final class RestartHudOverlay {
         Theme t = GuiStyle.theme;
         boolean counting = s.restartCountdown() >= 0;
         int seconds = counting ? s.restartCountdown() : s.voteSecondsRemaining();
-        boolean urgent = counting && seconds <= 10;
-        int accent = urgent ? GuiStyle.DANGER : t.accent;
+        if (visible && counting) CountdownFx.big(g, font, s, screenW, screenH);
 
         int height = counting ? HEIGHT : HEIGHT + HEADS_ROW;
         int x = (screenW - WIDTH) / 2;
@@ -65,14 +64,14 @@ public final class RestartHudOverlay {
         float ease = 1f - (1f - slide) * (1f - slide);
         int y = Math.round(-height - 2 + (restY + height + 2) * ease);
 
-        GuiStyle.box(g, x, y, WIDTH, height, t.stageTop, t.stageBottom, urgent ? GuiStyle.DANGER_LINE : t.line);
+        GuiStyle.box(g, x, y, WIDTH, height, t.stageTop, t.stageBottom, CountdownFx.frame(s));
         GuiStyle.logo(g, x + 7, y + 6, 18);
         if (!counting) drawVoters(g, font, s, x + 8, y + HEIGHT - 3, WIDTH - 16);
 
         int tx = x + 32;
         String time = GuiStyle.clock(seconds);
         int timeX = x + WIDTH - 8 - font.width(time) * 2;
-        CLOCK.draw(g, font, time, timeX, y + 8, 2, urgent ? GuiStyle.DANGER : GuiStyle.TEXT);
+        CountdownFx.number(g, font, CLOCK, s, time, timeX, y + 8, 2, counting && seconds <= 30 ? CountdownFx.color(s) : GuiStyle.TEXT);
 
         String title, detail;
         if (counting) {
@@ -87,10 +86,7 @@ public final class RestartHudOverlay {
         g.drawString(font, GuiStyle.ellipsize(font, title, avail), tx, y + 7, GuiStyle.TEXT, false);
         g.drawString(font, GuiStyle.ellipsize(font, detail, avail), tx, y + 18, GuiStyle.SUBTEXT, false);
 
-        float smooth = seconds - GuiStyle.clamp((now - QuietRestartClient.lastStatusAt) / 1000f);
-        float ratio = GuiStyle.clamp(smooth / Math.max(1, s.phaseTotalSeconds()));
-        g.fill(x + 1, y + height - 3, x + WIDTH - 1, y + height - 1, t.button);
-        g.fill(x + 1, y + height - 3, x + 1 + Math.round((WIDTH - 2) * ratio), y + height - 1, accent);
+        CountdownFx.bar(g, s, x + 1, y + height - 4, WIDTH - 2, 3);
     };
 
     /** Head and name of everyone who voted, then an empty slot for each vote still needed. */
