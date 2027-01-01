@@ -28,6 +28,8 @@ public final class QuietRestartConfig {
     public static final ForgeConfigSpec.BooleanValue DISCORD_STATUS;
     public static final ForgeConfigSpec.BooleanValue DISCORD_COMMANDS;
 
+    public static final ForgeConfigSpec.ConfigValue<String> KLIPY_KEY;
+
     /** Everything operators can change while the server runs. */
     static final List<ForgeConfigSpec.ConfigValue<?>> ALL;
 
@@ -94,10 +96,15 @@ public final class QuietRestartConfig {
                         "/restart and /cancel for people who may manage the Discord server.")
                 .define("commands", true);
         b.pop();
+        b.push("gifs");
+        KLIPY_KEY = b.comment("Your key from https://partner.klipy.com for the GIF picker. Players' games and browsers use it to search,",
+                        "so they can see it. An operator can also paste it in the picker. Empty turns GIF search off.")
+                .define("klipyKey", "");
+        b.pop();
         SPEC = b.build();
         ALL = List.of(VOTE_PERCENT, VOTE_WINDOW_SECONDS, VOTE_COUNTDOWN_SECONDS, EMPTY_RESTART, EMPTY_LIMIT_SECONDS,
                 EMPTY_NEEDS_VISIT, AUTO_UPDATE, UPDATE_RESTART, OFFLINE_SKINS, HOST_RESTART, WEB_ENABLED, WEB_PORT, WEB_CHAT, WEB_COMMANDS, WEB_ADDRESS,
-                DISCORD_CHAT, DISCORD_IN_GAME, DISCORD_EVENTS, DISCORD_STATUS, DISCORD_COMMANDS);
+                DISCORD_CHAT, DISCORD_IN_GAME, DISCORD_EVENTS, DISCORD_STATUS, DISCORD_COMMANDS, KLIPY_KEY);
     }
 
     private QuietRestartConfig() {}

@@ -2,6 +2,13 @@
 
 The section for each version becomes the description of its GitHub release.
 
+## 1.5.21
+
+### ✨ New
+- **Emoji picker:** click the smiley next to the chat's text box, in Minecraft or on the web page. Search by name, or browse the groups, your recent ones and your own Discord server's emojis. Hold Shift to pick more than one.
+- **GIF picker:** click **GIF** next to it to search KLIPY and send a GIF. It shows in Minecraft, on the web page and on Discord. It needs a free key from KLIPY first: an operator clicks **GIF** in Minecraft and follows the steps there.
+- **A secure web page:** the web page can now use https, so browsers stop calling it "Not secure". It's free: make a name on [duckdns.org](https://www.duckdns.org), then open `/qr settings` > **Web** > **Secure with https**. The certificate renews itself, and old links still work.
+
 ## 1.5.20
 
 ### ✨ New

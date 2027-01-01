@@ -76,6 +76,30 @@ public final class ModNetwork {
                 .decoder(S2CDiscordPacket::decode)
                 .consumerMainThread(S2CDiscordPacket::handle)
                 .add();
+
+        CHANNEL.messageBuilder(C2SPickerPacket.class, nextId(), NetworkDirection.PLAY_TO_SERVER)
+                .encoder(C2SPickerPacket::encode)
+                .decoder(C2SPickerPacket::decode)
+                .consumerMainThread(C2SPickerPacket::handle)
+                .add();
+
+        CHANNEL.messageBuilder(S2CPickerPacket.class, nextId(), NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(S2CPickerPacket::encode)
+                .decoder(S2CPickerPacket::decode)
+                .consumerMainThread(S2CPickerPacket::handle)
+                .add();
+
+        CHANNEL.messageBuilder(C2SHttpsPacket.class, nextId(), NetworkDirection.PLAY_TO_SERVER)
+                .encoder(C2SHttpsPacket::encode)
+                .decoder(C2SHttpsPacket::decode)
+                .consumerMainThread(C2SHttpsPacket::handle)
+                .add();
+
+        CHANNEL.messageBuilder(S2CHttpsPacket.class, nextId(), NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(S2CHttpsPacket::encode)
+                .decoder(S2CHttpsPacket::decode)
+                .consumerMainThread(S2CHttpsPacket::handle)
+                .add();
     }
 
     public static void sendNowPlaying(ServerPlayer player, S2CNowPlayingPacket packet) {
@@ -87,6 +111,14 @@ public final class ModNetwork {
     }
 
     public static void sendDiscord(ServerPlayer player, S2CDiscordPacket packet) {
+        CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), packet);
+    }
+
+    public static void sendPicker(ServerPlayer player, S2CPickerPacket packet) {
+        CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), packet);
+    }
+
+    public static void sendHttps(ServerPlayer player, S2CHttpsPacket packet) {
         CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), packet);
     }
 

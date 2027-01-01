@@ -38,6 +38,8 @@ final class GuiStyle {
     static boolean bar = true;
     /** The last version this player restarted for. */
     static String restartedFor = "";
+    /** What the emoji picker shows first, with spaces between. */
+    static String recentEmojis = "";
     private static boolean loaded = false;
 
     private GuiStyle() {}
@@ -53,6 +55,7 @@ final class GuiStyle {
                 props.load(in);
             }
             restartedFor = props.getProperty("restartedFor", "");
+            recentEmojis = props.getProperty("recentEmojis", "");
             music = !"false".equals(props.getProperty("music"));
             chatHeads = !"false".equals(props.getProperty("chatHeads"));
             pictures = !"false".equals(props.getProperty("pictures"));
@@ -71,6 +74,11 @@ final class GuiStyle {
 
     static void setRestartedFor(String version) {
         restartedFor = version;
+        save();
+    }
+
+    static void setRecentEmojis(String list) {
+        recentEmojis = list;
         save();
     }
 
@@ -117,6 +125,7 @@ final class GuiStyle {
             Properties props = new Properties();
             props.setProperty("theme", theme.name());
             props.setProperty("restartedFor", restartedFor);
+            props.setProperty("recentEmojis", recentEmojis);
             props.setProperty("music", Boolean.toString(music));
             props.setProperty("chatHeads", Boolean.toString(chatHeads));
             props.setProperty("pictures", Boolean.toString(pictures));

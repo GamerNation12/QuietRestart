@@ -50,7 +50,9 @@ public final class QuietRestart {
     public void onServerStarted(ServerStartedEvent event) {
         RestartManager.resetForServerStart();
         HostRestart.onServerStarted();
+        MonthlyPlayers.reset();
         FmLinks.load();
+        WebCertificate.start(event.getServer());
         WebConsole.refresh(event.getServer());
         DiscordBridge.start(event.getServer());
     }
@@ -58,6 +60,7 @@ public final class QuietRestart {
     @SubscribeEvent
     public void onServerStopping(ServerStoppingEvent event) {
         WebConsole.stop();
+        WebCertificate.stop();
         DiscordBridge.stop();
     }
 
@@ -65,6 +68,7 @@ public final class QuietRestart {
     public void onPlayerLoggedIn(PlayerEvent.PlayerLoggedInEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) {
             RestartManager.sendStatusTo(player);
+            MonthlyPlayers.saw(player);
             if (HostRestart.wasTurnedOff() && player.hasPermissions(2)) {
                 player.sendSystemMessage(RestartMessages.hostDidNotRestart());
             }

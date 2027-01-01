@@ -8,7 +8,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * A picture or GIF in a message from Discord. {@code link} opens when it's clicked, {@code show} is the version to
+ * A picture or GIF in a message. {@code link} opens when it's clicked, {@code show} is the version to
  * show, and {@code still} is used if that one doesn't load; it may be empty.
  */
 public record ChatPicture(String link, String show, String still, int width, int height) {
@@ -30,6 +30,10 @@ public record ChatPicture(String link, String show, String still, int width, int
 
     public static boolean isTrusted(String url) {
         return TRUSTED.matcher(url).matches();
+    }
+
+    static boolean isKlipyGif(String url) {
+        return url.length() <= 400 && url.matches("https://static\\d?\\.klipy\\.com/[\\w\\-./%]+\\.gif(\\?[\\w\\-.=&%]*)?");
     }
 
     public static String write(List<ChatPicture> pictures) {

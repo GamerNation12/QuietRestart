@@ -13,6 +13,8 @@ import java.util.function.Supplier;
 public record S2CSettingsPacket(boolean allowed, Map<String, Integer> values) {
     /** Not a setting: a port the web console could not use, so the old one was kept. */
     public static final String BAD_PORT = "WEB_BAD_PORT";
+    /** 1 when the web page has a certificate, 0 when not. Servers before 1.5.21 leave it out. */
+    public static final String HTTPS = "HTTPS";
 
     /** Not a setting: how far the Discord bot is, one of the DISCORD_ numbers. Only for whoever manages it. */
     public static final String DISCORD = "DISCORD_STATE";

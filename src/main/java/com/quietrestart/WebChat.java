@@ -42,6 +42,8 @@ public final class WebChat {
      * without links to its pictures, and those pictures as written by {@link ChatPicture#write}.
      */
     public static final String DISCORD_KEY = "quietrestart.chat.discord";
+    /** A GIF someone picked: the name, its link, the writer's skin, its pictures, and "web" if it came from the web page. */
+    public static final String GIF_KEY = "quietrestart.chat.gif";
     static final int MAX_LENGTH = 256; // like the game's own chat
     private static final Gson GSON = new Gson();
     private static final int KEEP = 100;
@@ -55,7 +57,8 @@ public final class WebChat {
     private static final Deque<Line> lines = new ArrayDeque<>(), output = new ArrayDeque<>();
     private static final Map<UUID, Long> busyUntil = new HashMap<>();
     private static long lastId = 0L;
-    private static boolean fromWeb = false;
+    /** This mod already handles the message that is being checked. */
+    private static boolean ours = false;
 
     private WebChat() {}
 
@@ -114,17 +117,12 @@ public final class WebChat {
         String text = SharedConstants.filterText(typed).replace("\u00a7", "").strip();
         if (text.isEmpty()) return "Type a message first.";
         if (text.length() > MAX_LENGTH) return "That message is too long.";
-        if (isTooFast(user)) return "Slow down a little.";
+        if (isTooFast(user.id())) return "Slow down a little.";
 
         Component message = Emojis.show(text);
         String plain = message.getString();
         if (user.inGame() != null) {
-            fromWeb = true;
-            try { // lets other mods mute or filter it, like a message typed in the game
-                message = ForgeHooks.onServerChatSubmittedEvent(user.inGame(), text, message);
-            } finally {
-                fromWeb = false;
-            }
+            message = check(user.inGame(), text, message);
             if (message == null) return "The server blocked that message.";
         }
         String full = Emojis.finish(message.getString().equals(plain) ? text : message.getString());
@@ -134,6 +132,32 @@ public final class WebChat {
         String skin = WebSkins.urlOf(user.id());
         server.getPlayerList().broadcastSystemMessage(Component.translatableWithFallback(WEB_KEY, "[Web] <%s> %s",
                 user.name(), message, skin == null ? "" : skin), false);
+        return null;
+    }
+
+    /** Lets other mods mute or filter it, like a message typed in the game. Null if one blocked it. */
+    private static Component check(ServerPlayer player, String text, Component message) {
+        ours = true;
+        try {
+            return ForgeHooks.onServerChatSubmittedEvent(player, text, message);
+        } finally {
+            ours = false;
+        }
+    }
+
+    /** Sends a GIF from the picker. Returns what went wrong, or null. Server thread only. */
+    static String gif(MinecraftServer server, UUID id, String name, ServerPlayer inGame, boolean web, String json) {
+        if (web && !isOn()) return "Chat is turned off on this page.";
+        ChatPicture gif = Picker.read(json);
+        if (gif == null) return "That GIF can't be sent.";
+        if (isTooFast(id)) return "Slow down a little.";
+        Component link = ForgeHooks.newChatWithLinks(gif.link());
+        if (inGame != null && check(inGame, gif.link(), link) == null) return "The server blocked that message.";
+        add(id, name, "", web ? "web" : null, "", List.of(gif), List.of());
+        DiscordBridge.chat(id, name, gif.link());
+        String skin = WebSkins.urlOf(id);
+        server.getPlayerList().broadcastSystemMessage(Component.translatableWithFallback(GIF_KEY, "<%s> %s",
+                name, link, skin == null ? "" : skin, ChatPicture.write(List.of(gif)), web ? "web" : ""), false);
         return null;
     }
 
@@ -156,17 +180,17 @@ public final class WebChat {
                 .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, Component.literal("Opens in your browser")))));
     }
 
-    static boolean isTooFast(WebLogins.User user) {
-        long now = System.currentTimeMillis(), busy = Math.max(now, busyUntil.getOrDefault(user.id(), 0L));
+    static boolean isTooFast(UUID id) {
+        long now = System.currentTimeMillis(), busy = Math.max(now, busyUntil.getOrDefault(id, 0L));
         if (busy - now > REFILL_MS * (BURST - 1)) return true;
         busyUntil.values().removeIf(t -> t < now);
-        busyUntil.put(user.id(), busy + REFILL_MS);
+        busyUntil.put(id, busy + REFILL_MS);
         return false;
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onChat(ServerChatEvent event) {
-        if (fromWeb) return;
+        if (ours) return;
         UUID id = event.getPlayer().getUUID();
         String name = event.getPlayer().getGameProfile().getName(), text = event.getMessage().getString(), typed = event.getRawText();
         if (text.equals(typed)) { // no other mod changed it

@@ -137,6 +137,13 @@ public final class RestartManager {
                             checkForUpdate(ctx.getSource());
                             return 1;
                         }))
+                .then(Commands.literal("players")
+                        .requires(src -> src.getEntity() instanceof ServerPlayer p && MonthlyPlayers.maySee(src.getServer(), p.getGameProfile().getName(), src.hasPermission(2)))
+                        .executes(ctx -> {
+                            int count = MonthlyPlayers.count(ctx.getSource().getServer());
+                            ctx.getSource().sendSuccess(() -> RestartMessages.status(count + (count == 1 ? " player" : " different players") + " joined in the last 30 days."), false);
+                            return count;
+                        }))
                 .then(Commands.literal("login").executes(ctx -> {
                     ServerPlayer player = ctx.getSource().getPlayerOrException();
                     player.sendSystemMessage(WebConsole.isRunning()
@@ -254,6 +261,7 @@ public final class RestartManager {
         int badPort = applySettings(server, player.createCommandSourceStack(), changes);
         Map<String, Integer> now = ServerSetting.all(WebConsole.available(server), DiscordCommand.mayManage(player));
         if (DiscordCommand.mayManage(player)) now.put(S2CSettingsPacket.DISCORD, DiscordBridge.state());
+        if (WebConsole.available(server)) now.put(S2CSettingsPacket.HTTPS, WebCertificate.name().isEmpty() ? 0 : 1);
         if (badPort != 0) now.put(S2CSettingsPacket.BAD_PORT, badPort);
         ModNetwork.sendSettings(player, new S2CSettingsPacket(true, now));
     }

@@ -6,6 +6,7 @@ import com.quietrestart.QuietRestartConfig;
 import com.quietrestart.RestartManager;
 import com.quietrestart.Updater;
 import com.quietrestart.network.S2CDiscordPacket;
+import com.quietrestart.network.S2CPickerPacket;
 import com.quietrestart.network.S2CSettingsPacket;
 import com.quietrestart.network.S2CStatusPacket;
 import net.minecraft.client.KeyMapping;
@@ -90,6 +91,14 @@ public final class QuietRestartClient {
 
     public static void applyDiscord(S2CDiscordPacket packet) {
         if (Minecraft.getInstance().screen instanceof DiscordScreen screen) screen.onAnswer(packet);
+    }
+
+    public static void applyHttps(com.quietrestart.network.S2CHttpsPacket packet) {
+        if (Minecraft.getInstance().screen instanceof HttpsScreen screen) screen.onAnswer(packet);
+    }
+
+    public static void applyPicker(S2CPickerPacket packet) {
+        ChatPicker.onInfo(packet);
     }
 
     public static void applyStatus(S2CStatusPacket status) {
@@ -204,6 +213,7 @@ public final class QuietRestartClient {
             RestartHudOverlay.reset();
             SongChat.reset();
             ChatHeads.reset();
+            ChatPicker.reset();
             ChatPainter.reset();
         }
     }

@@ -60,13 +60,13 @@ Connect the chat to a channel with your own bot:
 2. In the game, type `/qr settings` and open **Discord** > **Bot and channel**. Paste the token and press **Save**.
 3. Press **Invite the bot** to add it to your Discord server, then click the channel you want in the list.
 
-Pictures, GIFs, stickers and emojis from Discord show in Minecraft's chat and on the web page. Write emojis by name, like `:fire:` or `:your_emoji:`, and they work everywhere. **Chat pictures** in `/qr settings` turns this off for you.
+Pictures, GIFs, stickers and emojis from Discord show in Minecraft's chat and on the web page. Write emojis by name, like `:fire:` or `:your_emoji:`, and they work everywhere, or click the smiley next to the chat's text box to pick one. **GIF** next to it searches [KLIPY](https://klipy.com), once an operator has pasted a free KLIPY key there. **Chat pictures** in `/qr settings` turns this off for you.
 
 Your bot also gets commands: `/players` and `/status` for everyone, and `/restart` and `/cancel` for people with **Manage Server** in your Discord server.
 
 The token is like a password. It's only kept in `config/quietrestart-discord.properties` on the server and never sent back to anyone, so don't share that file or type the token in chat. If your server is in offline mode, the connection to it isn't encrypted, so you may prefer to put the token in that file yourself, after `token=`.
 
-The operator who does this is the only one who sees the Discord settings. To change that, edit `manager=` in the same file. Discord gets the players' heads from [mc-heads.net](https://mc-heads.net), and players' games and browsers get pictures from Discord, Tenor, Giphy and Klipy. The usual emojis are [Twemoji](https://github.com/jdecked/twemoji), which the game gets from jsDelivr.
+The operator who does this is the only one who sees the Discord settings. To change that, edit `manager=` in the same file. Discord gets the players' heads from [mc-heads.net](https://mc-heads.net), and players' games and browsers get pictures from Discord, Tenor, Giphy and Klipy. GIF searches go from there straight to Klipy, with the server's key, so players can see that key. The usual emojis are [Twemoji](https://github.com/jdecked/twemoji), which the game gets from jsDelivr.
 
 ### Settings for you and your server
 
@@ -151,7 +151,14 @@ The server also has a web page on port 8080, with the restart status, the game's
 
 Type `/qr login` in the game and click the link to log in. It works once, for 3 minutes. The link uses the address you joined the server with, so set the page's own address with `/qr address` if you join through something like playit.gg. After that you can write in the chat and vote there, and operators can schedule and cancel restarts and change the settings. Type `/` in the chat box to run a command with the permissions you have in the game. `/qr logout` logs you out in every browser.
 
-If you have a domain that points to the page, type `/qr address mc.example.com`. `/qr login` and link previews then use it. The page itself has no encryption, so put it behind something like Cloudflare if you want `https`.
+If you have a domain that points to the page, type `/qr address mc.example.com`. `/qr login` and link previews then use it.
+
+**To make the page secure (`https`), for free:**
+
+1. Log in at [duckdns.org](https://www.duckdns.org), add a name, and set its IP to your server's.
+2. In Minecraft, open `/qr settings` > **Web** > **Secure with https**. Enter the name, paste the token from the top of the DuckDNS page, and turn it on. This means you agree to [Let's Encrypt's terms](https://letsencrypt.org/repository/).
+
+It works on any port. The certificate comes from Let's Encrypt and renews itself, and old `http` links lead to the new address. The server keeps the token and the keys in `config/quietrestart-https.properties`, so don't share that file. Everyone has to log in to the page once more afterwards.
 
 The `QUIETRESTART_WEB_PORT` environment variable still works until you set the port in the game.
 

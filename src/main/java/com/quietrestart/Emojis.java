@@ -9,7 +9,10 @@ import net.minecraftforge.common.ForgeHooks;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Matcher;
@@ -36,6 +39,8 @@ public final class Emojis {
         /** Without {@link #PICTURE}, to the picture's file name. */
         static final Map<String, String> FILES = new HashMap<>();
         static final Map<String, String> NAMES = new HashMap<>();
+        /** The order of the names in the file; an emoji's best known one comes first. */
+        static final Map<String, Integer> ORDER = new HashMap<>();
         /** Characters that are plain text unless {@link #PICTURE} follows. */
         static final Map<String, Boolean> TEXT = new HashMap<>();
         static final Map<Integer, Boolean> STARTS = new HashMap<>();
@@ -56,7 +61,9 @@ public final class Emojis {
                         TEXT.put(key, true);
                         s.append(PICTURE);
                     }
-                    for (int i = 1; i < words.length; i++) NAMES.putIfAbsent(words[i], s.toString());
+                    for (int i = 1; i < words.length; i++) {
+                        if (NAMES.putIfAbsent(words[i], s.toString()) == null) ORDER.put(words[i], ORDER.size());
+                    }
                 }
             } catch (Exception e) {
                 System.err.println("[QuietRestart] Could not load the emojis: " + e);
@@ -91,6 +98,47 @@ public final class Emojis {
             found = new Found(i, file);
         }
         return found;
+    }
+
+    /** The connected Discord server's own, sorted by name. */
+    static List<String> customList() {
+        return new java.util.TreeMap<>(custom).values().stream().toList();
+    }
+
+    /** One for the picker: its picture's file, the character, and its names. The first name always means this one. */
+    public record Choice(String file, String text, List<String> names) {}
+
+    /** What the picker offers, in the order people know from phones. Skin tones are left out. */
+    public static Map<String, List<Choice>> groups() {
+        return Groups.ALL;
+    }
+
+    private static final class Groups {
+        static final Map<String, List<Choice>> ALL = new LinkedHashMap<>();
+
+        static {
+            Map<String, List<String>> names = new HashMap<>();
+            Table.NAMES.forEach((name, text) -> names.computeIfAbsent(text, t -> new ArrayList<>()).add(name));
+            try (var in = new BufferedReader(new InputStreamReader(
+                    Emojis.class.getResourceAsStream("/assets/quietrestart/emoji-groups.txt"), StandardCharsets.UTF_8))) {
+                for (String line; (line = in.readLine()) != null; ) {
+                    String[] words = line.split(" ");
+                    List<Choice> all = new ArrayList<>();
+                    for (int i = 1; i < words.length; i++) {
+                        StringBuilder s = new StringBuilder();
+                        for (String hex : words[i].split("-")) s.appendCodePoint(Integer.parseInt(hex, 16));
+                        if (Table.TEXT.containsKey(s.toString().replace(String.valueOf(PICTURE), "")) && s.indexOf(String.valueOf(PICTURE)) < 0) s.append(PICTURE);
+                        List<String> own = names.get(s.toString());
+                        if (own == null) continue;
+                        own.sort(java.util.Comparator.comparingInt((String n) -> Table.ORDER.get(n)));
+                        all.add(new Choice(words[i], s.toString(), List.copyOf(own)));
+                    }
+                    ALL.put(words[0], List.copyOf(all));
+                }
+            } catch (Exception e) {
+                System.err.println("[QuietRestart] Could not load the emoji groups: " + e);
+            }
+        }
     }
 
     /** The emoji with this name, or null. */

@@ -69,6 +69,13 @@ final class ChatHeads {
             event.setMessage(line(name, Component.literal(name), args[1], "web", List.of()));
             return;
         }
+        if (key.equals(WebChat.GIF_KEY) && args.length >= 5) {
+            String name = text(args[0]), from = text(args[4]);
+            useSkin(name, text(args[2]));
+            List<ChatPicture> gif = GuiStyle.pictures ? ChatMedia.read(text(args[3])) : List.of();
+            event.setMessage(line(name, Component.literal(name), gif.isEmpty() ? args[1] : Component.empty(), from.isEmpty() ? null : from, gif));
+            return;
+        }
         if (key.equals(WebChat.DISCORD_KEY) && args.length >= 2) {
             String name = text(args[0]);
             if (pictures.size() >= MAX_SKINS) pictures.clear();
@@ -146,7 +153,9 @@ final class ChatHeads {
         }
         if (tag != null) out.append(Component.literal(" " + tag).withStyle(ChatFormatting.DARK_GRAY));
         out.append(Component.literal(" \u00bb ").withStyle(ChatFormatting.DARK_GRAY));
-        return out.append(said);
+        out.append(said);
+        ChatMedia.addRoom(out, pictures);
+        return out;
     }
 
     private static Component withHead(String name, Component message) {

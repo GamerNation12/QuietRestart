@@ -1,5 +1,6 @@
 package com.quietrestart;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.sun.net.httpserver.HttpExchange;
@@ -30,6 +31,7 @@ import java.util.function.Supplier;
  */
 public final class WebConsole {
     private static HttpServer server;
+    private static volatile HttpsFront front; // only with a certificate, and then the one on the port
     private static MinecraftServer mcServer;
     private static ExecutorService executor;
 
@@ -52,11 +54,18 @@ public final class WebConsole {
             return true;
         }
         int port = port();
-        if (WebConsole.server != null && WebConsole.server.getAddress().getPort() == port) return true;
-        HttpServer http;
+        String secure = WebCertificate.name();
+        boolean samePort = WebConsole.server != null && port == (front == null ? WebConsole.server.getAddress().getPort() : front.port());
+        if (samePort && secure.equals(front == null ? "" : front.name())) return true;
+        if (samePort) stop(); // the port has to be free first
+        HttpServer http = null;
+        HttpsFront gate = null;
         try {
-            http = HttpServer.create(new InetSocketAddress(port), 0);
+            http = HttpServer.create(secure.isEmpty() ? new InetSocketAddress(port)
+                    : new InetSocketAddress(java.net.InetAddress.getLoopbackAddress(), 0), 0);
+            if (!secure.isEmpty()) gate = new HttpsFront(port, http.getAddress().getPort(), secure, WebCertificate::context);
         } catch (IOException e) {
+            if (http != null) http.stop(0);
             System.err.println("[QuietRestart] Web console can't use port " + port + ": " + e.getMessage());
             return false;
         }
@@ -79,6 +88,11 @@ public final class WebConsole {
             if (isOwnPost(ex)) act(ex, false, (user, text) -> text.stripLeading().startsWith("/")
                     ? WebCommands.run(mcServer, user, text) : WebChat.say(mcServer, user, text));
         });
+        http.createContext("/api/gif", ex -> {
+            if (isOwnPost(ex)) act(ex, false, (user, text) -> WebChat.gif(mcServer, user.id(), user.name(), user.inGame(), true, text));
+        });
+        http.createContext("/emojis.json", WebConsole::handleEmojis);
+        http.createContext("/api/picker", WebConsole::handlePicker);
         http.createContext("/api/vote", ex -> {
             if (isOwnPost(ex)) act(ex, false, (user, text) -> RestartManager.voteFromWeb(user.inGame()));
         });
@@ -105,11 +119,16 @@ public final class WebConsole {
         mcServer = server;
         http.start();
         WebConsole.server = http;
-        System.out.println("[QuietRestart] Web console listening on http://localhost:" + port + "/");
+        front = gate;
+        System.out.println("[QuietRestart] Web console listening on " + (gate == null ? "http://localhost:" : "https://" + secure + ":") + port + "/");
         return true;
     }
 
     public static synchronized void stop() {
+        if (front != null) {
+            front.stop();
+            front = null;
+        }
         if (server != null) {
             server.stop(0);
             server = null;
@@ -164,7 +183,7 @@ public final class WebConsole {
         byte[] random = new byte[18];
         new java.security.SecureRandom().nextBytes(random);
         String nonce = java.util.Base64.getEncoder().encodeToString(random);
-        ex.getResponseHeaders().set("Content-Security-Policy", "default-src 'none'; img-src 'self' " + ChatPicture.SOURCES + "; connect-src 'self'; worker-src 'self'; "
+        ex.getResponseHeaders().set("Content-Security-Policy", "default-src 'none'; img-src 'self' " + ChatPicture.SOURCES + "; connect-src 'self' https://api.klipy.com; worker-src 'self'; "
                 + "script-src 'nonce-" + nonce + "'; style-src 'nonce-" + nonce + "'; base-uri 'none'; "
                 + "form-action 'none'; frame-ancestors 'none'");
         ex.getResponseHeaders().set("Referrer-Policy", "no-referrer");
@@ -245,6 +264,28 @@ public final class WebConsole {
         });
     }
 
+    /** The usual emojis by group, each as its character and names. */
+    private static void handleEmojis(HttpExchange ex) throws IOException {
+        if (!isGet(ex)) return;
+        JsonObject out = new JsonObject();
+        Emojis.groups().forEach((name, all) -> {
+            JsonArray group = new JsonArray();
+            for (Emojis.Choice c : all) group.add(c.text() + " " + String.join(" ", c.names()));
+            out.add(name, group);
+        });
+        send(ex, 200, JSON, "public, max-age=3600", out.toString().getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** The GIF key and the Discord server's emojis, for players who are logged in. */
+    private static void handlePicker(HttpExchange ex) throws IOException {
+        if (!isGet(ex)) return;
+        String key = key(ex);
+        String json = runOnServer(() -> WebLogins.user(mcServer, key) == null ? "" : Picker.forWeb());
+        if (json == null) sendError(ex, 503, "The server did not respond in time.");
+        else if (json.isEmpty()) sendError(ex, 403, "Log in first.");
+        else send(ex, 200, JSON, json);
+    }
+
     private static void handleLogo(HttpExchange ex) throws IOException {
         if (!isGet(ex)) return;
         try (InputStream in = WebConsole.class.getResourceAsStream("/assets/quietrestart/logo.png")) {
@@ -287,6 +328,7 @@ public final class WebConsole {
             me.addProperty("id", user.id().toString());
             me.addProperty("name", user.name());
             me.addProperty("operator", user.operator());
+            if (MonthlyPlayers.maySee(mcServer, user.name(), user.operator())) me.addProperty("monthly", MonthlyPlayers.count(mcServer));
             me.addProperty("inGame", user.inGame() != null);
             out.add("me", me);
             return out.toString();
@@ -297,7 +339,7 @@ public final class WebConsole {
 
     private static void handleLogin(HttpExchange ex) throws IOException {
         if (!isOwnPost(ex)) return;
-        if (!WebLogins.mayTry(ex.getRemoteAddress().getAddress().getHostAddress())) {
+        if (!WebLogins.mayTry(visitor(ex).getHostAddress())) {
             sendError(ex, 429, "Too many tries. Wait a minute.");
             return;
         }
@@ -348,9 +390,15 @@ public final class WebConsole {
         return new String(ex.getRequestBody().readNBytes(MAX_BODY), StandardCharsets.UTF_8);
     }
 
-    /** Behind a proxy that adds a certificate. */
+    private static java.net.InetAddress visitor(HttpExchange ex) {
+        HttpsFront gate = front;
+        java.net.InetAddress real = gate == null ? null : gate.visitor(ex.getRemoteAddress().getPort());
+        return real == null ? ex.getRemoteAddress().getAddress() : real;
+    }
+
+    /** With a certificate of its own, or behind a proxy that adds one. */
     private static boolean isHttps(HttpExchange ex) {
-        return "https".equalsIgnoreCase(ex.getRequestHeaders().getFirst("X-Forwarded-Proto"));
+        return front != null || "https".equalsIgnoreCase(ex.getRequestHeaders().getFirst("X-Forwarded-Proto"));
     }
 
     private static String key(HttpExchange ex) {

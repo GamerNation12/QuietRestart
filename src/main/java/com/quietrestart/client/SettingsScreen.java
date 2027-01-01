@@ -51,6 +51,7 @@ public final class SettingsScreen extends Screen {
     private boolean waiting = false, saving = false, denied = false;
     private String note = "";
     private int discord = S2CSettingsPacket.DISCORD_NO_TOKEN;
+    private Integer https; // null when the server is too old for it
 
     public SettingsScreen(Screen parent, boolean serverTab) {
         super(Component.literal("QuietRestart settings"));
@@ -112,7 +113,7 @@ public final class SettingsScreen extends Screen {
 
     private void initServer(int left, int right) {
         if (tab == Tab.WEB) {
-            if (hasWeb()) initWeb(right);
+            if (hasWeb()) initWeb(left, right);
         } else if (tab == Tab.DISCORD) {
             int y = py + TOP;
             for (ServerSetting s : ServerSetting.values()) {
@@ -133,6 +134,10 @@ public final class SettingsScreen extends Screen {
         }
         saveButton = addRenderableWidget(new FlatButton(left, py + HEIGHT - 26, right - left, 18, "",
                 FlatButton.Style.PRIMARY, b -> save()));
+    }
+
+    void setHttps(boolean on) {
+        https = on ? 1 : 0;
     }
 
     void setDiscord(int state) {
@@ -166,7 +171,7 @@ public final class SettingsScreen extends Screen {
         return py + TOP + WEB_ROW * (1 + (hasChat() ? 1 : 0) + (hasCommands() ? 1 : 0));
     }
 
-    private void initWeb(int right) {
+    private void initWeb(int left, int right) {
         addControl(ServerSetting.WEB_ENABLED, right - CONTROL, py + TOP);
         if (hasChat()) addControl(ServerSetting.WEB_CHAT, right - CONTROL, py + TOP + WEB_ROW);
         if (hasCommands()) addControl(ServerSetting.WEB_COMMANDS, right - CONTROL, py + TOP + WEB_ROW * 2);
@@ -179,6 +184,8 @@ public final class SettingsScreen extends Screen {
             portText = text;
             edit(ServerSetting.WEB_PORT, portValid() ? Integer.parseInt(text) : saved.get(ServerSetting.WEB_PORT));
         });
+        if (https != null) addRenderableWidget(new FlatButton(left, py + HEIGHT - 48, right - left, 18,
+                https == 1 ? "Secure with https: On" : "Secure with https: Off", FlatButton.Style.PLAIN, b -> minecraft.setScreen(new HttpsScreen(this))));
     }
 
     private boolean portValid() {
@@ -318,6 +325,7 @@ public final class SettingsScreen extends Screen {
         portText = hasWeb() ? saved.get(ServerSetting.WEB_PORT).toString() : "";
         Integer badPort = packet.values().get(S2CSettingsPacket.BAD_PORT);
         if (badPort != null) note = "Port " + badPort + " is not available";
+        https = packet.values().get(S2CSettingsPacket.HTTPS);
         discord = packet.values().getOrDefault(S2CSettingsPacket.DISCORD, S2CSettingsPacket.DISCORD_NO_TOKEN);
         if (tab == Tab.DISCORD && !hasDiscord()) tab = Tab.SERVER;
         rebuildWidgets();
@@ -411,9 +419,9 @@ public final class SettingsScreen extends Screen {
         if (hasChat()) drawWebLabel(g, ServerSetting.WEB_CHAT, left, y + WEB_ROW, false);
         if (hasCommands()) drawWebLabel(g, ServerSetting.WEB_COMMANDS, left, y + WEB_ROW * 2, false);
         drawWebLabel(g, ServerSetting.WEB_PORT, left, portY(), !portValid());
-        drawLines(g, "Open http://your-server:" + saved.get(ServerSetting.WEB_PORT) + " in a browser."
-                + (hasChat() ? " Type /qr login to log in there." : "")
-                + "\n\nIf it doesn't open, add the port in your host's panel and restart from there.", left, right, portY() + WEB_ROW + 6);
+        drawLines(g, "Open " + (https != null && https == 1 ? "https://your-name" : "http://your-server") + ":" + saved.get(ServerSetting.WEB_PORT)
+                + " in a browser" + (hasChat() ? ", then type /qr login here." : ".") + " If it doesn't open, add the port in your host's panel.",
+                left, right, portY() + WEB_ROW + 6);
         if (mouseX < left || mouseX >= right - CONTROL) return null;
         if (mouseY >= y && mouseY < y + WEB_ROW) return ServerSetting.WEB_ENABLED;
         if (hasCommands() && mouseY >= y + WEB_ROW * 2 && mouseY < y + WEB_ROW * 3) return ServerSetting.WEB_COMMANDS;

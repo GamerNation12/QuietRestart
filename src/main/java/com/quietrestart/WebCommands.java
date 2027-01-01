@@ -29,7 +29,7 @@ final class WebCommands {
         String command = SharedConstants.filterText(typed).strip();
         if (command.length() > WebChat.MAX_LENGTH) return "That command is too long.";
         if (user.inGame() == null && !user.operator()) return "Join the game to use commands.";
-        if (WebChat.isTooFast(user)) return "Slow down a little.";
+        if (WebChat.isTooFast(user.id())) return "Slow down a little.";
         LOGGER.info("[QuietRestart] {} ran a command on the web page: {}", user.name(), command);
         WebChat.tell(user.id(), "> " + command);
         server.getCommands().performPrefixedCommand(source(server, user), command);
