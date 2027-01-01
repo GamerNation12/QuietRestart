@@ -1,6 +1,7 @@
 package com.quietrestart.client;
 
 import com.mojang.authlib.minecraft.MinecraftProfileTexture;
+import com.quietrestart.ChatPicture;
 import com.quietrestart.LoginCard;
 import com.quietrestart.QuietRestart;
 import com.quietrestart.WebChat;
@@ -65,7 +66,7 @@ final class ChatHeads {
         if (key.equals(WebChat.WEB_KEY) && args.length >= 2) {
             String name = text(args[0]);
             if (args.length > 2) useSkin(name, text(args[2]));
-            event.setMessage(line(name, Component.literal(name), args[1], "web"));
+            event.setMessage(line(name, Component.literal(name), args[1], "web", List.of()));
             return;
         }
         if (key.equals(WebChat.DISCORD_KEY) && args.length >= 2) {
@@ -73,23 +74,27 @@ final class ChatHeads {
             if (pictures.size() >= MAX_SKINS) pictures.clear();
             pictures.put(DISCORD + name, args.length > 2 ? text(args[2]) : "");
             if (GuiStyle.chatHeads) CoverArt.request(pictures.get(DISCORD + name));
-            event.setMessage(line(DISCORD + name, Component.literal(name).withStyle(s -> s.withColor(NAME_COLOR)), args[1], DISCORD));
+            event.setMessage(line(DISCORD + name, Component.literal(name).withStyle(s -> s.withColor(NAME_COLOR)),
+                    GuiStyle.pictures && args.length > 4 ? args[3] : args[1], DISCORD, GuiStyle.pictures && args.length > 4 ? ChatMedia.read(text(args[4])) : List.of()));
             return;
         }
         if (key.equals(LoginCard.WEB_KEY) && args.length == 2) {
             event.setMessage(LoginCard.web(text(args[0]), "http://" + serverHost() + ":" + text(args[1])));
             return;
         }
-        if (!GuiStyle.chatHeads) return;
+        if (!GuiStyle.chatHeads) {
+            if (key.startsWith("chat.type.") || !(event instanceof ClientChatReceivedEvent.System)) event.setMessage(ChatMedia.withEmojis(message));
+            return;
+        }
         // System messages come with an empty sender.
         PlayerInfo sender = event instanceof ClientChatReceivedEvent.System || event.getSender() == null || Minecraft.getInstance().getConnection() == null ? null
                 : Minecraft.getInstance().getConnection().getPlayerInfo(event.getSender());
         if (key.equals("chat.type.text") && args.length == 2) {
             String name = sender != null ? sender.getProfile().getName() : text(args[0]);
             Component shown = args[0] instanceof Component c ? c : Component.literal(name);
-            if (sender != null || isOnline(name)) event.setMessage(line(name, shown, args[1], null));
+            if (sender != null || isOnline(name)) event.setMessage(line(name, shown, args[1], null, List.of()));
         } else if (sender != null) {
-            event.setMessage(withHead(sender.getProfile().getName(), message));
+            event.setMessage(withHead(sender.getProfile().getName(), ChatMedia.withEmojis(message)));
         } else if (args.length > 0 && isAbout(key, text(args[0]))) {
             event.setMessage(withHead(text(args[0]), message));
         } else {
@@ -125,7 +130,8 @@ final class ChatHeads {
         }
     }
 
-    private static MutableComponent line(String name, Component shown, Object said, String tag) {
+    private static Component line(String name, Component shown, Object what, String tag, List<ChatPicture> pictures) {
+        Component said = ChatMedia.withEmojis(what instanceof Component c ? c : Component.literal(String.valueOf(what)));
         int accent = GuiStyle.theme.accent & 0xFFFFFF;
         MutableComponent out = Component.empty();
         if (GuiStyle.chatHeads) out.append(mark(name));
@@ -134,11 +140,13 @@ final class ChatHeads {
         if (DISCORD.equals(tag)) {
             out.append(" ").append(Component.literal("    ").withStyle(Style.EMPTY.withColor(BADGE).withHoverEvent(
                     new HoverEvent(HoverEvent.Action.SHOW_TEXT, Component.literal("Sent from Discord")))));
-            return out.append(Component.literal("\u00bb ").withStyle(ChatFormatting.DARK_GRAY)).append(said instanceof Component c ? c : Component.literal(String.valueOf(said)));
+            out.append(Component.literal("\u00bb ").withStyle(ChatFormatting.DARK_GRAY)).append(said);
+            ChatMedia.addRoom(out, pictures);
+            return out;
         }
         if (tag != null) out.append(Component.literal(" " + tag).withStyle(ChatFormatting.DARK_GRAY));
         out.append(Component.literal(" \u00bb ").withStyle(ChatFormatting.DARK_GRAY));
-        return out.append(said instanceof Component c ? c : Component.literal(String.valueOf(said)));
+        return out.append(said);
     }
 
     private static Component withHead(String name, Component message) {
@@ -185,6 +193,7 @@ final class ChatHeads {
     static void reset() {
         skins.clear();
         pictures.clear();
+        ChatMedia.reset();
     }
 
     /** Discord's face on a small rounded tile. */
@@ -202,18 +211,25 @@ final class ChatHeads {
         }
     }
 
-    /** Paints the head and the badge of a chat line, if it has them. */
-    static void draw(GuiGraphics g, GuiMessage.Line line, int textY) {
+    /** Paints the head, the badge, the emojis and the pictures of a chat line, if it has them. */
+    static void draw(GuiGraphics g, GuiMessage.Line line, int textY, int y, int lineH) {
         Font font = Minecraft.getInstance().font;
         float[] x = {0f};
         String[] name = {null};
         float[] at = {0f, -1f}; // the head, the badge
+        String[] last = {null}; // the picture part before this space
         line.content().accept((index, style, codePoint) -> {
             if (codePoint == ' ' && MARK.equals(style.getColor()) && style.getInsertion() != null) {
                 if (name[0] == null) at[0] = x[0];
                 name[0] = style.getInsertion();
             } else if (codePoint == ' ' && BADGE.equals(style.getColor()) && at[1] < 0f) {
                 at[1] = x[0];
+            } else if (ChatMedia.isEmoji(style, codePoint)) {
+                ChatMedia.drawEmoji(g, style, Math.round(x[0]), textY);
+            } else if (codePoint == ' ') {
+                String key = ChatMedia.pictureKey(style);
+                if (key != null && !key.equals(last[0])) ChatMedia.drawPicture(g, key, Math.round(x[0]), y, lineH);
+                last[0] = key;
             }
             x[0] += font.getSplitter().stringWidth(FormattedCharSequence.codepoint(codePoint, style));
             return true;

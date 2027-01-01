@@ -14,6 +14,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.net.http.WebSocket;
+import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -37,9 +38,13 @@ import java.util.concurrent.atomic.AtomicInteger;
 final class DiscordBridge {
     /** Another address is only for testing. The bot's token is sent there. */
     private static final String API = System.getProperty("quietrestart.discordApi", "https://discord.com/api/v10");
-    private static final int INTENTS = 1 | 1 << 9 | 1 << 15; // servers, their messages, and what those say
+    private static final String AGENT = "DiscordBot (https://github.com/GamerNation12/QuietRestart, " + Updater.currentVersion() + ")";
+    private static final int INTENTS = 1 | 1 << 3 | 1 << 9 | 1 << 15; // servers, their emojis and messages, and what those say
     /** See the channel, write, embed, and manage webhooks (for the players' names and heads). */
     private static final long PERMISSIONS = 1L << 10 | 1L << 11 | 1L << 14 | 1L << 29;
+    private static final long PICTURE_WAIT_MS = 3500L;
+    /** Messages that are just a link, until Discord has its picture. Only used on the link thread. */
+    private static final Map<String, JsonObject> expecting = new HashMap<>();
     private static final String WEBHOOK_NAME = "QuietRestart";
     private static final String CODE_LETTERS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
     private static final String NO_WEBHOOKS = "Heads need Manage Webhooks. Press Invite the bot, allow it, then Refresh.";
@@ -293,6 +298,31 @@ final class DiscordBridge {
         guild = next;
         if (!old.isEmpty() && !old.equals(next)) post(() -> DiscordBotCommands.sync(botId, old, false));
         syncCommands();
+        loadEmojis();
+    }
+
+    /** So players can write the Discord server's emojis as ":name:". */
+    private static void loadEmojis() {
+        String where = guild;
+        if (where.isEmpty()) {
+            Emojis.setCustom(Map.of());
+            return;
+        }
+        post(() -> {
+            HttpResponse<String> res = call("GET", "/guilds/" + where + "/emojis", null, true);
+            if (res.statusCode() == 200 && where.equals(guild)) useEmojis(JsonParser.parseString(res.body()).getAsJsonArray());
+        });
+    }
+
+    private static void useEmojis(JsonArray list) {
+        Map<String, String> found = new HashMap<>();
+        for (JsonElement e : list) {
+            JsonObject o = e.getAsJsonObject();
+            String name = text(o, "name"), id = text(o, "id");
+            if (!name.matches("\\w{2,32}") || !id.matches("\\d{15,21}") || "false".equals(text(o, "available"))) continue;
+            found.put(name, ("true".equals(text(o, "animated")) ? "<a:" : "<:") + name + ":" + id + ">");
+        }
+        Emojis.setCustom(found);
     }
 
     static void syncCommands() {
@@ -467,6 +497,20 @@ final class DiscordBridge {
         return "";
     }
 
+    /** Answers a command. {@code icon} may be null; the message shows it as attachment://icon.png. */
+    static int answer(String path, JsonObject body, byte[] icon) throws Exception {
+        if (icon == null) return call("POST", path, body, false).statusCode();
+        String line = "quietrestart" + Long.toHexString(new SecureRandom().nextLong());
+        byte[] start = ("--" + line + "\r\nContent-Disposition: form-data; name=\"payload_json\"\r\nContent-Type: application/json\r\n\r\n" + body
+                + "\r\n--" + line + "\r\nContent-Disposition: form-data; name=\"files[0]\"; filename=\"icon.png\"\r\nContent-Type: image/png\r\n\r\n")
+                .getBytes(StandardCharsets.UTF_8);
+        byte[] end = ("\r\n--" + line + "--\r\n").getBytes(StandardCharsets.UTF_8);
+        HttpRequest req = HttpRequest.newBuilder(URI.create(API + path)).timeout(Duration.ofSeconds(10)).header("User-Agent", AGENT)
+                .header("Content-Type", "multipart/form-data; boundary=" + line)
+                .POST(HttpRequest.BodyPublishers.ofByteArrays(List.of(start, icon, end))).build();
+        return HTTP.send(req, HttpResponse.BodyHandlers.discarding()).statusCode();
+    }
+
     /** Waits when Discord asks to slow down. Never call this on the server thread. */
     static HttpResponse<String> call(String method, String path, JsonObject body, boolean asBot) throws Exception {
         return call(method, path, body, asBot ? settings.token() : null);
@@ -474,7 +518,7 @@ final class DiscordBridge {
 
     private static HttpResponse<String> call(String method, String path, JsonObject body, String token) throws Exception {
         HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(API + path)).timeout(Duration.ofSeconds(10))
-                .header("User-Agent", "DiscordBot (https://github.com/GamerNation12/QuietRestart, " + Updater.currentVersion() + ")")
+                .header("User-Agent", AGENT)
                 .header("Content-Type", "application/json");
         if (token != null) b.header("Authorization", "Bot " + token);
         b.method(method, body == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(body.toString()));
@@ -602,6 +646,8 @@ final class DiscordBridge {
                     JsonObject d = o.getAsJsonObject("d");
                     if (text(o, "t").equals("READY")) ready(d);
                     else if (text(o, "t").equals("MESSAGE_CREATE")) message(d);
+                    else if (text(o, "t").equals("MESSAGE_UPDATE")) updated(d);
+                    else if (text(o, "t").equals("GUILD_EMOJIS_UPDATE") && !guild.isEmpty() && guild.equals(text(d, "guild_id"))) useEmojis(d.getAsJsonArray("emojis"));
                     else if (text(o, "t").equals("INTERACTION_CREATE") && server != null) DiscordBotCommands.handle(server, guild, d);
                 }
                 default -> {}
@@ -683,11 +729,33 @@ final class DiscordBridge {
                     return;
                 }
             }
-            MinecraftServer mc = server;
-            if (mc != null && channel.equals(settings.channel())) {
-                DiscordText.Message m = DiscordText.toGame(d);
-                if (m != null) mc.execute(() -> WebChat.fromDiscord(mc, m));
+            if (!channel.equals(settings.channel())) return;
+            boolean hasPicture = d.has("embeds") && !d.getAsJsonArray("embeds").isEmpty();
+            String id = text(d, "id");
+            if (hasPicture || id.isEmpty() || !ChatPicture.isLink(content)) {
+                show(d);
+                return;
             }
+            expecting.put(id, d);
+            link.schedule(() -> {
+                JsonObject waited = expecting.remove(id);
+                if (waited != null) show(waited); // as a link
+            }, PICTURE_WAIT_MS, TimeUnit.MILLISECONDS);
+        }
+
+        /** Discord adds the picture of a link a moment after the message. */
+        private void updated(JsonObject d) {
+            if (!d.has("embeds") || !d.get("embeds").isJsonArray() || d.getAsJsonArray("embeds").isEmpty()) return;
+            JsonObject waited = expecting.remove(text(d, "id"));
+            if (waited == null) return;
+            waited.add("embeds", d.get("embeds"));
+            show(waited);
+        }
+
+        private void show(JsonObject d) {
+            MinecraftServer mc = server;
+            DiscordText.Message m = mc == null ? null : DiscordText.toGame(d);
+            if (m != null) mc.execute(() -> WebChat.fromDiscord(mc, m));
         }
 
         private void linkTo(String channel) throws Exception {

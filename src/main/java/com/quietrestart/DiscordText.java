@@ -16,7 +16,7 @@ final class DiscordText {
     private static final Pattern WORDS = Pattern.compile("\\S+");
 
     /** {@code avatar} is empty for someone without a picture. */
-    record Message(String name, String text, String avatar, List<File> files) {}
+    record Message(String name, String text, String avatar, List<ChatPicture> pictures, List<File> files) {}
 
     record File(String label, String url) {}
 
@@ -31,8 +31,12 @@ final class DiscordText {
         return s.replaceAll("([\\\\*_~`|>\\[\\]()#])", "\\\\$1");
     }
 
-    /** Links stay whole, or they wouldn't open. */
+    /** Links and emojis stay whole, or they wouldn't work. */
     static String toDiscord(String s) {
+        return Emojis.outside(s, DiscordText::escapeWords);
+    }
+
+    private static String escapeWords(String s) {
         Matcher m = WORDS.matcher(s);
         StringBuilder out = new StringBuilder();
         while (m.find()) {
@@ -42,7 +46,7 @@ final class DiscordText {
         return m.appendTail(out).toString();
     }
 
-    /** Null when there is nothing the game could show, like a sticker. */
+    /** Null when there is nothing the game could show. */
     static Message toGame(JsonObject d) {
         JsonObject author = d.getAsJsonObject("author");
         JsonObject member = d.has("member") && d.get("member").isJsonObject() ? d.getAsJsonObject("member") : null;
@@ -54,23 +58,41 @@ final class DiscordText {
             String called = first(DiscordBridge.text(u, "global_name"), DiscordBridge.text(u, "username"), "someone");
             text = text.replaceAll("<@!?" + Pattern.quote(DiscordBridge.text(u, "id")) + ">", Matcher.quoteReplacement("@" + called));
         }
-        text = text.replaceAll("<a?(:\\w+:)\\d+>", "$1").replaceAll("<#\\d+>", "#channel").replaceAll("<@&\\d+>", "@role");
+        text = text.replaceAll("<#\\d+>", "#channel").replaceAll("<@&\\d+>", "@role");
 
+        List<ChatPicture> pictures = new ArrayList<>();
         List<File> files = new ArrayList<>();
         for (JsonElement e : array(d, "attachments")) {
             JsonObject a = e.getAsJsonObject();
             String url = DiscordBridge.text(a, "url"), type = DiscordBridge.text(a, "content_type");
-            if (files.size() < 4 && url.matches("https://(cdn\\.discordapp\\.com|media\\.discordapp\\.net)/\\S+")) {
-                files.add(new File(type.startsWith("image/") ? "picture" : type.startsWith("video/") ? "video" : "file", url));
+            boolean hidden = DiscordBridge.text(a, "filename").startsWith("SPOILER_");
+            ChatPicture picture = hidden ? null : ChatPicture.ofFile(a);
+            if (picture != null) {
+                if (pictures.size() < ChatPicture.MAX) pictures.add(picture);
+            } else if (files.size() < 4 && url.matches("https://(cdn\\.discordapp\\.com|media\\.discordapp\\.net)/\\S+")) {
+                files.add(new File(hidden ? "spoiler" : type.startsWith("image/") ? "picture" : type.startsWith("video/") ? "video" : "file", url));
             }
         }
-        text = cut(plain(text), MAX_LENGTH);
-        if (text.isEmpty() && files.isEmpty()) return null;
+        for (JsonElement e : array(d, "sticker_items")) {
+            JsonObject s = e.getAsJsonObject();
+            String id = DiscordBridge.text(s, "id"), format = DiscordBridge.text(s, "format_type");
+            if (!id.matches("\\d+") || !format.matches("[124]")) continue; // the others are drawings only Discord can play
+            String url = format.equals("4") ? "https://media.discordapp.net/stickers/" + id + ".gif" : "https://cdn.discordapp.com/stickers/" + id + ".png";
+            if (pictures.size() < ChatPicture.MAX) pictures.add(new ChatPicture(url, url, "", 160, 160));
+        }
+        for (JsonElement e : array(d, "embeds")) {
+            ChatPicture picture = text.contains("||") ? null : ChatPicture.ofEmbed(e.getAsJsonObject());
+            if (picture == null || pictures.size() >= ChatPicture.MAX) continue;
+            pictures.add(picture);
+            if (text.strip().equals(picture.link())) text = ""; // the picture is the link
+        }
+        text = Emojis.cut(plain(text), MAX_LENGTH);
+        if (text.isEmpty() && files.isEmpty() && pictures.isEmpty()) return null;
 
         String id = DiscordBridge.text(author, "id"), hash = DiscordBridge.text(author, "avatar");
         String avatar = id.matches("\\d+") && hash.matches("\\w+")
                 ? "https://cdn.discordapp.com/avatars/" + id + "/" + hash + ".png?size=64" : "";
-        return new Message(name, text, avatar, files);
+        return new Message(name, text, avatar, pictures, files);
     }
 
     /** The name others see on that Discord server. */

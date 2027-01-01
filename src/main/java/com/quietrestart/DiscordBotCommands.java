@@ -4,10 +4,14 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import net.minecraft.network.protocol.status.ServerStatus;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraftforge.fml.ModList;
 
+import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
 import java.util.StringJoiner;
 import java.util.concurrent.CompletableFuture;
 
@@ -19,6 +23,9 @@ final class DiscordBotCommands {
     private static final long ADMINISTRATOR = 1L << 3, MANAGE_SERVER = 1L << 5;
     private static final int STRING = 3, INTEGER = 4;
     private static final int GREEN = 0x57F287, RED = 0xED4245, GOLD = 0xF0B232;
+    private static final String REFRESH = "quietrestart:status";
+    private static final int MAX_NAMES = 20;
+    private static final double GB = 1024 * 1024 * 1024;
     private static final int MAX_CARDS = 10; // Discord's limit for one message
 
     private DiscordBotCommands() {}
@@ -79,14 +86,24 @@ final class DiscordBotCommands {
 
     /** Discord wants an answer within three seconds, so this doesn't wait behind the chat. */
     static void handle(MinecraftServer mc, String guild, JsonObject d) {
-        if (d.get("type").getAsInt() != 2 || !d.has("data")) return;
+        int type = d.get("type").getAsInt(); // 2: a command, 3: a button
+        if (type != 2 && type != 3 || !d.has("data")) return;
+        boolean again = type == 3;
+        if (again && !REFRESH.equals(DiscordBridge.text(d.getAsJsonObject("data"), "custom_id"))) return;
         String path = "/interactions/" + DiscordBridge.text(d, "id") + "/" + DiscordBridge.text(d, "token") + "/callback";
-        CompletableFuture.supplyAsync(() -> answer(mc, guild, d), mc).thenAcceptAsync(data -> {
+        CompletableFuture.supplyAsync(() -> {
+            JsonObject data = answer(mc, guild, d);
+            return new Answer(data, data.has("components") ? icon(mc) : null);
+        }, mc).thenAcceptAsync(answer -> {
+            JsonObject data = answer.data;
+            if (answer.icon != null) addIcon(data);
             JsonObject body = new JsonObject();
-            body.addProperty("type", 4);
+            body.addProperty("type", again && data.has("components") ? 7 : 4); // 7 changes the message, 4 is a new one
             body.add("data", data);
             try {
-                DiscordBridge.call("POST", path, body, false);
+                int status = DiscordBridge.answer(path, body, answer.icon);
+                if (status == 400 && withoutPage(data)) status = DiscordBridge.answer(path, body, answer.icon);
+                if (status >= 300) System.err.println("[QuietRestart] Discord refused an answer to a command: " + status);
             } catch (Exception e) {
                 System.err.println("[QuietRestart] Could not answer a Discord command: " + e.getClass().getSimpleName());
             }
@@ -96,12 +113,14 @@ final class DiscordBotCommands {
         });
     }
 
+    private record Answer(JsonObject data, byte[] icon) {}
+
     private static JsonObject answer(MinecraftServer mc, String guild, JsonObject d) {
         // Anyone can add a public bot to a server of their own, where they may do everything.
         if (guild.isEmpty() || !guild.equals(DiscordBridge.text(d, "guild_id"))) return refuse("This bot belongs to another Discord server.");
         if (!isOn()) return refuse("Commands are turned off on the Minecraft server.");
         JsonObject data = d.getAsJsonObject("data");
-        String name = DiscordBridge.text(data, "name");
+        String name = d.get("type").getAsInt() == 3 ? "status" : DiscordBridge.text(data, "name");
         switch (name) {
             case "players":
                 return players(mc);
@@ -165,33 +184,115 @@ final class DiscordBotCommands {
         return message(cards);
     }
 
+    /** The times count by themselves on Discord, and the button brings the rest up to date. */
     private static JsonObject status(MinecraftServer mc) {
         JsonObject now = JsonParser.parseString(RestartManager.statusJson(mc)).getAsJsonObject();
         int countdown = now.get("restartCountdown").getAsInt(), votes = now.get("votes").getAsInt();
+        int online = now.get("onlinePlayers").getAsInt(), max = now.get("maxPlayers").getAsInt();
+        float tickMs = mc.getAverageTickTime();
+        double speed = Math.min(20, 1000 / Math.max(1, tickMs));
+        String reason = DiscordBridge.text(now, "reason"), page = ConfigEdits.get(QuietRestartConfig.WEB_ENABLED) ? WebConsole.address() : "";
+
         JsonObject embed = new JsonObject();
-        embed.addProperty("title", DiscordText.escape(DiscordBridge.text(now, "server")));
-        embed.addProperty("description", countdown >= 0 ? "Restarting in " + RestartMessages.formatDuration(countdown) : "Online");
-        embed.addProperty("color", countdown >= 0 ? GOLD : GREEN);
+        embed.addProperty("title", DiscordText.cut(DiscordText.escape(DiscordBridge.text(now, "server")), 250));
+        if (!page.isEmpty()) embed.addProperty("url", page);
+        embed.addProperty("description", countdown >= 0
+                ? "\ud83d\udfe0 **Restarting " + in(countdown) + "**" + (reason.isEmpty() ? "" : "\n" + DiscordText.escape(reason))
+                : speed >= 18 ? "\ud83d\udfe2 **Online** and running smoothly"
+                : speed >= 12 ? "\ud83d\udfe1 **Online**, but a little slow" : "\ud83d\udd34 **Online**, but very slow");
+        embed.addProperty("color", countdown >= 0 || speed < 18 ? speed < 12 && countdown < 0 ? RED : GOLD : GREEN);
+
         JsonArray fields = new JsonArray();
-        fields.add(field("Players", now.get("onlinePlayers").getAsInt() + " of " + now.get("maxPlayers").getAsInt()));
-        fields.add(field("Up for", upFor(now.get("uptimeSeconds").getAsLong())));
-        if (votes > 0) fields.add(field("Restart votes", votes + " of " + now.get("requiredVotes").getAsInt()));
+        fields.add(field("Players", bar(online, max) + "  **" + online + "** of " + max + names(mc.getPlayerList().getPlayers()), false));
+        if (votes > 0 && countdown < 0) {
+            fields.add(field("Restart vote", bar(votes, now.get("requiredVotes").getAsInt()) + "  **" + votes + "** of "
+                    + now.get("requiredVotes").getAsInt() + ", ends " + in(now.get("voteSecondsRemaining").getAsInt()), false));
+        }
+        fields.add(field("Started", in(-now.get("uptimeSeconds").getAsLong()), true));
+        fields.add(field("Speed", String.format(Locale.ROOT, "%.0f of 20 TPS", speed), true));
+        Runtime r = Runtime.getRuntime();
+        fields.add(field("Memory", String.format(Locale.ROOT, "%.1f of %.1f GB", (r.totalMemory() - r.freeMemory()) / GB, r.maxMemory() / GB), true));
         embed.add("fields", fields);
+
+        JsonObject footer = new JsonObject();
+        footer.addProperty("text", "Minecraft " + mc.getServerVersion() + " with " + ModList.get().size() + " mods");
+        embed.add("footer", footer);
+        embed.addProperty("timestamp", Instant.now().toString());
         JsonArray cards = new JsonArray();
         cards.add(embed);
-        return message(cards);
+        JsonObject out = message(cards);
+
+        JsonArray buttons = new JsonArray();
+        JsonObject refresh = button("Refresh", 2);
+        refresh.addProperty("custom_id", REFRESH);
+        buttons.add(refresh);
+        if (!page.isEmpty()) {
+            JsonObject open = button("Open web page", 5);
+            open.addProperty("url", page);
+            buttons.add(open);
+        }
+        JsonObject row = new JsonObject();
+        row.addProperty("type", 1);
+        row.add("components", buttons);
+        JsonArray rows = new JsonArray();
+        rows.add(row);
+        out.add("components", rows);
+        return out;
     }
 
-    private static String upFor(long seconds) {
-        long days = seconds / 86_400, hours = seconds / 3_600 % 24, minutes = seconds / 60 % 60;
-        return days > 0 ? days + "d " + hours + "h" : hours > 0 ? hours + "h " + minutes + "m" : minutes > 0 ? minutes + "m" : seconds + "s";
+    /** Discord refuses some addresses, like localhost. The rest of the message is still worth showing. */
+    private static boolean withoutPage(JsonObject data) {
+        boolean had = data.getAsJsonArray("embeds").get(0).getAsJsonObject().remove("url") != null;
+        if (had) data.getAsJsonArray("components").get(0).getAsJsonObject().getAsJsonArray("components").remove(1);
+        return had;
     }
 
-    private static JsonObject field(String name, String value) {
+    /** The server's own icon, or null. */
+    private static byte[] icon(MinecraftServer mc) {
+        return mc.getStatus() == null ? null : mc.getStatus().favicon().map(ServerStatus.Favicon::iconBytes).orElse(null);
+    }
+
+    private static void addIcon(JsonObject data) {
+        JsonObject picture = new JsonObject(), file = new JsonObject();
+        picture.addProperty("url", "attachment://icon.png");
+        data.getAsJsonArray("embeds").get(0).getAsJsonObject().add("thumbnail", picture);
+        file.addProperty("id", 0);
+        file.addProperty("filename", "icon.png");
+        JsonArray files = new JsonArray();
+        files.add(file);
+        data.add("attachments", files);
+    }
+
+    private static JsonObject button(String label, int style) {
+        JsonObject o = new JsonObject();
+        o.addProperty("type", 2);
+        o.addProperty("style", style);
+        o.addProperty("label", label);
+        return o;
+    }
+
+    /** Discord turns this into "in 2 minutes" or "3 hours ago" and keeps it right. */
+    private static String in(long seconds) {
+        return "<t:" + (System.currentTimeMillis() / 1000 + seconds) + ":R>";
+    }
+
+    private static String bar(int part, int of) {
+        int full = part <= 0 ? 0 : Math.max(1, Math.min(10, Math.round(part * 10f / Math.max(1, of))));
+        return "\u25b0".repeat(full) + "\u25b1".repeat(10 - full);
+    }
+
+    private static String names(List<ServerPlayer> online) {
+        if (online.isEmpty()) return "";
+        StringJoiner out = new StringJoiner(", ", "\n", online.size() > MAX_NAMES ? " and " + (online.size() - MAX_NAMES) + " more" : "");
+        for (ServerPlayer p : online.subList(0, Math.min(MAX_NAMES, online.size()))) out.add(DiscordText.escape(p.getGameProfile().getName()));
+        return out.toString();
+    }
+
+    private static JsonObject field(String name, String value, boolean inline) {
         JsonObject o = new JsonObject();
         o.addProperty("name", name);
         o.addProperty("value", value);
-        o.addProperty("inline", true);
+        o.addProperty("inline", inline);
         return o;
     }
 

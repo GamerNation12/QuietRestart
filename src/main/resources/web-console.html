@@ -98,6 +98,12 @@
   #log .head{width:36px;height:36px}
   #log li>div{min-width:0;flex:1}
   #log p{margin:0;white-space:pre-wrap}
+  #log p.big{font-size:34px;line-height:1.3}
+  .emoji{height:1.4em;width:auto;max-width:4em;object-fit:contain;vertical-align:-.3em}
+  .pictures{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+  .pictures a{display:block;max-width:100%}
+  .pictures img{display:block;max-width:100%;height:auto;border-radius:6px;background:var(--raised)}
+  .files{display:flex;flex-wrap:wrap;gap:12px}
   #log time{color:#8a929d;font-size:12px;margin-left:8px;font-variant-numeric:tabular-nums}
   .tag{margin-left:8px;padding:1px 6px;border-radius:4px;background:var(--line);color:var(--sub);font-size:12px}
   .tag.discord{background:#5865F2;color:#fff;font-weight:600}
@@ -295,6 +301,34 @@
   // Chat
   const atEnd=()=>{const l=$('log');return l.scrollHeight-l.scrollTop-l.clientHeight<60;};
   function toEnd(smooth){$('log').scrollTo({top:$('log').scrollHeight,behavior:smooth&&!matchMedia('(prefers-reduced-motion:reduce)').matches?'smooth':'auto'});$('jump').hidden=true;}
+  const finished=/<(a?):(\w{2,32}):(\d{15,21})>|https?:\/\/[^\s<>]+/g;
+  function link(text,url){const a=el('a','',text);a.href=url;a.target='_blank';a.rel='noopener noreferrer';return a;}
+  // Text with its links and Discord emojis. A message of only emojis shows them big.
+  function rich(text){
+    const p=el('p');let done=0;
+    for(const m of text.matchAll(finished)){
+      p.append(text.slice(done,m.index));done=m.index+m[0].length;
+      if(!m[3]){p.append(link(m[0],m[0]));continue;}
+      const i=new Image(),from='https://cdn.discordapp.com/emojis/'+m[3];
+      i.className='emoji';i.alt=i.title=':'+m[2]+':';i.referrerPolicy='no-referrer';i.draggable=false;
+      i.onerror=()=>{if(m[1]&&!i.src.includes('.png'))i.src=from+'.png?size=96';else i.replaceWith(i.alt);};
+      i.src=from+(m[1]?'.gif':'.png')+'?size=96';p.append(i);
+    }
+    p.append(text.slice(done));
+    const rest=text.replace(finished,m=>m[0]==='<'?'':m).replace(/[\p{Extended_Pictographic}\p{Regional_Indicator}\p{Emoji_Modifier}\u200d\ufe0f\s]/gu,'');
+    if(!rest&&text.length<400)p.className='big';
+    return p;
+  }
+  function pictures(list){
+    const d=el('div','pictures');
+    for(const c of list){
+      const a=link('',c.link),i=new Image(),by=Math.min(1,360/c.width,280/c.height);
+      i.width=Math.round(c.width*by);i.height=Math.round(c.height*by);i.alt='Picture from Discord';i.loading='lazy';i.referrerPolicy='no-referrer';
+      let next=c.still;i.onerror=()=>{if(next){i.src=next;next='';}else a.replaceChildren('Open the picture');};
+      i.src=c.show;a.append(i);d.append(a);
+    }
+    return d;
+  }
   const time=id=>new Date(id).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
   function addMessages(list){
     const log=$('log'),first=last===0,follow=first||atEnd();
@@ -307,7 +341,10 @@
       else if(m.name){
         const d=el('div'),t=el('time','',time(m.id));d.append(el('b','',m.name));
         if(m.tag)d.append(el('span','tag '+m.tag,m.tag==='discord'?'Discord':m.tag));
-        d.append(t,el('p','',m.text));li.append(head(m.player,m.name,m.picture),d);
+        d.append(t);if(m.text)d.append(rich(m.text));
+        if(m.pictures)d.append(pictures(m.pictures));
+        if(m.files){const p=el('p','files');for(const f of m.files)p.append(link('Open the '+(f.label==='spoiler'?'hidden file':f.label),f.url));d.append(p);}
+        li.append(head(m.player,m.name,m.picture),d);
         if(document.hidden&&!first)unread++;
       }else{li.append(head(m.player,m.text));const d=el('div','',m.text);d.append(el('time','',time(m.id)));li.append(d);}
       log.append(li);

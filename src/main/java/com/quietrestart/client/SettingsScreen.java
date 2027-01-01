@@ -40,7 +40,7 @@ public final class SettingsScreen extends Screen {
     private FlatButton saveButton; // only on the operator tabs
     private EditBox portBox; // only on the web tab
     private String portText = "";
-    private FlatButton updateButton, automaticButton, soundButton, musicButton, headsButton; // only on the other one
+    private FlatButton updateButton, automaticButton, soundButton, musicButton, headsButton, picturesButton; // only on the other one
     private Tab tab;
     private boolean hasTabs;
     private boolean checking = false, failed = false;
@@ -74,7 +74,7 @@ public final class SettingsScreen extends Screen {
         gameY = py + (hasTabs ? TABS : 0);
         int left = px + PAD, right = px + WIDTH - PAD, half = (right - left - 4) / 2;
         refreshers.clear();
-        saveButton = updateButton = automaticButton = soundButton = musicButton = headsButton = null;
+        saveButton = updateButton = automaticButton = soundButton = musicButton = headsButton = picturesButton = null;
         portBox = null;
 
         if (hasTabs) {
@@ -214,9 +214,14 @@ public final class SettingsScreen extends Screen {
             GuiStyle.toggleMusic();
             refresh();
         }));
-        headsButton = addRenderableWidget(new FlatButton(left, gameY + 132, inner, 18, "",
+        headsButton = addRenderableWidget(new FlatButton(left, gameY + 132, half, 18, "",
                 FlatButton.Style.PLAIN, b -> {
             GuiStyle.setChatHeads(!GuiStyle.chatHeads);
+            refresh();
+        }));
+        picturesButton = addRenderableWidget(new FlatButton(right - half, gameY + 132, half, 18, "",
+                FlatButton.Style.PLAIN, b -> {
+            GuiStyle.setPictures(!GuiStyle.pictures);
             refresh();
         }));
         Theme[] themes = Theme.values();
@@ -345,7 +350,8 @@ public final class SettingsScreen extends Screen {
         automaticButton.set("Update automatically: " + onOff(QuietRestartConfig.AUTO_UPDATE.get()),
                 FlatButton.Style.PLAIN, true);
         soundButton.set("Sounds: " + onOff(GuiStyle.sounds), FlatButton.Style.PLAIN, true);
-        headsButton.set("Player heads in chat: " + onOff(GuiStyle.chatHeads), FlatButton.Style.PLAIN, true);
+        headsButton.set("Chat heads: " + onOff(GuiStyle.chatHeads), FlatButton.Style.PLAIN, true);
+        picturesButton.set("Chat pictures: " + onOff(GuiStyle.pictures), FlatButton.Style.PLAIN, true);
         musicButton.set("Music: " + onOff(GuiStyle.musicOn()), FlatButton.Style.PLAIN, true);
     }
 

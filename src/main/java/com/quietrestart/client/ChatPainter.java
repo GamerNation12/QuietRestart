@@ -142,7 +142,7 @@ final class ChatPainter {
             float alpha = (float) (opacity * (open ? 1.0 : fade(mc.gui.getGuiTicks() - line.addedTime())));
             if (alpha <= 0.02f) continue;
             g.setColor(1f, 1f, 1f, alpha);
-            ChatHeads.draw(g, line, bottom - i * lineH - textUp);
+            ChatHeads.draw(g, line, bottom - i * lineH - textUp, bottom - (i + 1) * lineH, lineH);
             SongChat.draw(g, lines, i + scroll, bottom - (i + 1) * lineH, lineH, alpha);
         }
         g.setColor(1f, 1f, 1f, 1f);

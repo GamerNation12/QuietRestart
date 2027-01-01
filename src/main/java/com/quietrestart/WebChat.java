@@ -1,5 +1,6 @@
 package com.quietrestart;
 
+import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import net.minecraft.ChatFormatting;
@@ -36,15 +37,20 @@ import java.util.UUID;
 @Mod.EventBusSubscriber(modid = QuietRestart.MOD_ID)
 public final class WebChat {
     public static final String WEB_KEY = "quietrestart.chat.web";
-    /** Its arguments are the name, the message, and the address of the Discord picture, which may be empty. */
+    /**
+     * Its arguments are the name, the message, the address of the Discord picture, which may be empty, the message
+     * without links to its pictures, and those pictures as written by {@link ChatPicture#write}.
+     */
     public static final String DISCORD_KEY = "quietrestart.chat.discord";
     static final int MAX_LENGTH = 256; // like the game's own chat
+    private static final Gson GSON = new Gson();
     private static final int KEEP = 100;
     private static final int BURST = 4;
     private static final long REFILL_MS = 1500L;
 
     /** {@code tag} says where a message came from if not the game. {@code picture} is only for people from Discord. {@code only} is set for command output, which just that player sees. */
-    private record Line(long id, UUID player, String name, String text, String tag, String picture, UUID only) {}
+    private record Line(long id, UUID player, String name, String text, String tag, String picture, UUID only,
+                        List<ChatPicture> pictures, List<DiscordText.File> files) {}
 
     private static final Deque<Line> lines = new ArrayDeque<>(), output = new ArrayDeque<>();
     private static final Map<UUID, Long> busyUntil = new HashMap<>();
@@ -58,17 +64,18 @@ public final class WebChat {
     }
 
     private static void add(UUID player, String name, String text, String tag) {
-        add(player, name, text, tag, "");
+        add(player, name, text, tag, "", List.of(), List.of());
     }
 
-    private static synchronized void add(UUID player, String name, String text, String tag, String picture) {
-        lines.add(new Line(nextId(), player, name, text, tag, picture, null));
+    private static synchronized void add(UUID player, String name, String text, String tag, String picture,
+                                         List<ChatPicture> pictures, List<DiscordText.File> files) {
+        lines.add(new Line(nextId(), player, name, text, tag, picture, null, pictures, files));
         if (lines.size() > KEEP) lines.remove();
     }
 
     /** Something only this player sees on the page, like what a command answered. */
     static synchronized void tell(UUID player, String text) {
-        output.add(new Line(nextId(), null, null, text, null, "", player));
+        output.add(new Line(nextId(), null, null, text, null, "", player, List.of(), List.of()));
         if (output.size() > KEEP) output.remove();
     }
 
@@ -93,6 +100,8 @@ public final class WebChat {
             o.addProperty("text", l.text);
             if (l.tag != null) o.addProperty("tag", l.tag);
             if (!l.picture.isEmpty()) o.addProperty("picture", l.picture);
+            if (!l.pictures.isEmpty()) o.add("pictures", GSON.toJsonTree(l.pictures));
+            if (!l.files.isEmpty()) o.add("files", GSON.toJsonTree(l.files));
             if (l.only != null) o.addProperty("output", true);
             out.add(o);
         }
@@ -107,7 +116,8 @@ public final class WebChat {
         if (text.length() > MAX_LENGTH) return "That message is too long.";
         if (isTooFast(user)) return "Slow down a little.";
 
-        Component message = ForgeHooks.newChatWithLinks(text);
+        Component message = Emojis.show(text);
+        String plain = message.getString();
         if (user.inGame() != null) {
             fromWeb = true;
             try { // lets other mods mute or filter it, like a message typed in the game
@@ -117,8 +127,9 @@ public final class WebChat {
             }
             if (message == null) return "The server blocked that message.";
         }
-        add(user.id(), user.name(), message.getString(), "web");
-        DiscordBridge.chat(user.id(), user.name(), message.getString());
+        String full = Emojis.finish(message.getString().equals(plain) ? text : message.getString());
+        add(user.id(), user.name(), full, "web");
+        DiscordBridge.chat(user.id(), user.name(), full);
         // Players' own mod turns this into a line with a head. The skin is for people who aren't in the game.
         String skin = WebSkins.urlOf(user.id());
         server.getPlayerList().broadcastSystemMessage(Component.translatableWithFallback(WEB_KEY, "[Web] <%s> %s",
@@ -129,16 +140,20 @@ public final class WebChat {
     /** Shows a message from the connected Discord channel in the game and on the web page. Server thread only. */
     static void fromDiscord(MinecraftServer server, DiscordText.Message m) {
         if (!ConfigEdits.get(QuietRestartConfig.DISCORD_IN_GAME)) return;
-        MutableComponent message = Component.empty().append(ForgeHooks.newChatWithLinks(m.text()));
-        for (DiscordText.File f : m.files()) {
-            if (!message.getString().isEmpty()) message.append(" ");
-            message.append(Component.literal("[" + f.label() + "]").withStyle(s -> s.withColor(ChatFormatting.AQUA)
-                    .withClickEvent(new ClickEvent(ClickEvent.Action.OPEN_URL, f.url()))
-                    .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, Component.literal("Opens in your browser")))));
-        }
-        add(null, m.name(), message.getString(), "discord", m.avatar());
+        MutableComponent message = Emojis.show(m.text());
+        for (DiscordText.File f : m.files()) link(message, f.label(), f.url());
+        Component withoutPictures = message.copy();
+        for (ChatPicture p : m.pictures()) link(message, "picture", p.link());
+        add(null, m.name(), m.text(), "discord", m.avatar(), m.pictures(), m.files());
         server.getPlayerList().broadcastSystemMessage(Component.translatableWithFallback(DISCORD_KEY, "[Discord] <%s> %s",
-                m.name(), message, m.avatar()), false);
+                m.name(), message, m.avatar(), withoutPictures, ChatPicture.write(m.pictures())), false);
+    }
+
+    private static void link(MutableComponent message, String label, String url) {
+        if (!message.getString().isEmpty()) message.append(" ");
+        message.append(Component.literal("[" + label + "]").withStyle(s -> s.withColor(ChatFormatting.AQUA)
+                .withClickEvent(new ClickEvent(ClickEvent.Action.OPEN_URL, url))
+                .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, Component.literal("Opens in your browser")))));
     }
 
     static boolean isTooFast(WebLogins.User user) {
@@ -153,7 +168,11 @@ public final class WebChat {
     public static void onChat(ServerChatEvent event) {
         if (fromWeb) return;
         UUID id = event.getPlayer().getUUID();
-        String name = event.getPlayer().getGameProfile().getName(), text = event.getMessage().getString();
+        String name = event.getPlayer().getGameProfile().getName(), text = event.getMessage().getString(), typed = event.getRawText();
+        if (text.equals(typed)) { // no other mod changed it
+            if (Emojis.hasNamed(typed)) event.setMessage(Emojis.show(typed));
+        } else typed = text;
+        text = Emojis.finish(typed);
         add(id, name, text, null);
         DiscordBridge.chat(id, name, text);
     }

@@ -5,3 +5,8 @@ https://github.com/GamerNation12
 /fm is powered by DJ Scratch, a Discord music-stats bot also by GamerNation12.
 https://dj-scratch.is-a-fullstack.dev
 https://github.com/GamerNation12/DJ-Scratch
+
+Emoji pictures are from Twemoji (CC-BY 4.0).
+https://github.com/jdecked/twemoji
+Emoji names are from Emojibase (MIT), copyright Miles Johnson.
+https://github.com/milesj/emojibase
