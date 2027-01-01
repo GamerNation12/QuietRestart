@@ -215,7 +215,7 @@ final class PingList {
     public static void onInit(ScreenEvent.Init.Post event) {
         if (!(event.getScreen() instanceof ChatScreen chat)) return;
         screen = chat;
-        input = QuietRestartClient.lastStatus == null ? null
+        input = QuietRestartClient.lastStatus == null || !GuiStyle.chatExtras() ? null
                 : event.getListenersList().stream().filter(EditBox.class::isInstance).map(EditBox.class::cast).findFirst().orElse(null);
         query = closed = null;
         rows = List.of();

@@ -50,7 +50,7 @@ public final class OfflineSkins {
     public static void onLogin(PlayerNegotiationEvent event) {
         MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
         GameProfile profile = event.getProfile();
-        if (server == null || server.usesAuthentication() || !QuietRestartConfig.OFFLINE_SKINS.get()
+        if (server == null || server.usesAuthentication() || !ConfigEdits.get(QuietRestartConfig.OFFLINE_SKINS)
                 || profile == null || profile.getName() == null || !profile.getName().matches("\\w{1,16}")) return;
         String key = key(profile);
         Skin known = SKINS.get(key);
@@ -72,7 +72,7 @@ public final class OfflineSkins {
     public static void onLoad(PlayerEvent.LoadFromFile event) {
         Player player = event.getEntity();
         MinecraftServer server = player.getServer();
-        if (server == null || server.usesAuthentication() || !QuietRestartConfig.OFFLINE_SKINS.get()) return;
+        if (server == null || server.usesAuthentication() || !ConfigEdits.get(QuietRestartConfig.OFFLINE_SKINS)) return;
         GameProfile profile = player.getGameProfile();
         Skin skin = SKINS.get(key(profile));
         if (skin == null || skin.textures.isEmpty() || profile.getProperties().containsKey(TEXTURES)) return;

@@ -31,6 +31,7 @@
 | 🤖 **Discord chat** | Your own bot connects the game's chat to a Discord channel, both ways. |
 | 🌐 **Web page** | Chat, vote, run commands, change settings and download the mod from any browser. |
 | ⚙️ **Settings in the game** | Operators change the server's rules with `/qr settings`. |
+| 🎯 **Choose your features** | Turn off what you don't want with `/qr features`, for your game or the whole server. **Restarts only** keeps just the restarts. |
 | ⬆️ **Updates itself** | New versions download from this page, on the server and for every player. |
 
 ## A closer look
@@ -103,6 +104,7 @@ You only do this once. After that, the mod updates itself.
 | `/qr` | Opens the restart screen | Everyone |
 | `/qr vote`, `/qr withdraw` | Votes, or takes your vote back | Everyone |
 | `/qr settings` | Opens the settings page, with the server's rules for operators | Everyone |
+| `/qr features` | Turns parts of the mod on or off, for your game or, as an operator, the server | Everyone |
 | `/qr changelog` | Shows what changed in every version | Everyone |
 | `/qr login`, `/qr logout` | Gives you a link that logs you in to the web page, or logs you out there | Everyone |
 | `/qr address <address>` | Sets the web page's own address | Operators |

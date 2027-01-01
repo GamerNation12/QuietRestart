@@ -273,6 +273,10 @@ public final class RestartManager {
         int oldPort = ConfigEdits.get(QuietRestartConfig.WEB_PORT), badPort = 0;
         Map<ServerSetting, Integer> changed = ServerSetting.apply(changes, web,
                 source.getEntity() instanceof ServerPlayer p && DiscordCommand.mayManage(p));
+        if (changed.containsKey(ServerSetting.MUSIC)) { // /fm comes or goes
+            server.getPlayerList().getPlayers().forEach(p -> server.getCommands().sendCommands(p));
+        }
+        if (changed.containsKey(ServerSetting.DISCORD_BOT)) DiscordBridge.turned(server);
         if (changed.containsKey(ServerSetting.DISCORD_COMMANDS)) DiscordBridge.syncCommands();
         changed.keySet().removeIf(ServerSetting::isDiscord); // saved, but not the other operators' business
         if (changed.keySet().stream().anyMatch(ServerSetting::isWeb) && !WebConsole.refresh(server)) {
@@ -665,7 +669,8 @@ public final class RestartManager {
                 new ArrayList<>(voters.keySet()),
                 new ArrayList<>(voters.values()),
                 onlineUuids,
-                onlineNames
+                onlineNames,
+                !ConfigEdits.chat()
         );
     }
 

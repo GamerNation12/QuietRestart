@@ -12,6 +12,12 @@ import static com.quietrestart.ServerSetting.Kind.*;
 
 /** The server's rules that operators can change in the game. Switches travel as 0 and 1. */
 public enum ServerSetting {
+    CHAT_FEATURES(QuietRestartConfig.CHAT_FEATURES, SWITCH, "Chat features",
+            "Emojis, GIFs, replies, reactions, pings, player heads and earlier messages, for everyone in the game."),
+    MUSIC(QuietRestartConfig.MUSIC, SWITCH, "Music",
+            "The /fm command, which shows what players listen to."),
+    DISCORD_BOT(QuietRestartConfig.DISCORD_BOT, SWITCH, "Discord bot",
+            "Connects your bot to your Discord server. Turning it off keeps its setup."),
     VOTE_PERCENT(QuietRestartConfig.VOTE_PERCENT, PERCENT, "Votes needed",
             "Share of online players that must vote for a restart.",
             1, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 100),
@@ -141,8 +147,13 @@ public enum ServerSetting {
 
     /** Only the player who manages the Discord bot gets to see these. */
     public boolean isDiscord() {
-        return this == DISCORD_CHAT || this == DISCORD_IN_GAME || this == DISCORD_PINGS || this == DISCORD_EVENTS || this == DISCORD_STATUS
+        return this == DISCORD_BOT || this == DISCORD_CHAT || this == DISCORD_IN_GAME || this == DISCORD_PINGS || this == DISCORD_EVENTS || this == DISCORD_STATUS
                 || this == DISCORD_COMMANDS;
+    }
+
+    /** Whole features, which have a page of their own. */
+    public boolean isFeature() {
+        return this == CHAT_FEATURES || this == MUSIC || this == DISCORD_BOT;
     }
 
     private boolean offered(boolean web, boolean discord) {

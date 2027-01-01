@@ -757,7 +757,7 @@ final class ChatPicker {
     public static void onInit(ScreenEvent.Init.Post event) {
         if (!(event.getScreen() instanceof ChatScreen chat)) return;
         // Needs the mod on the server, and pictures in the chat.
-        if (QuietRestartClient.lastStatus == null || !GuiStyle.pictures) {
+        if (QuietRestartClient.lastStatus == null || !GuiStyle.showPictures()) {
             now = null;
             return;
         }

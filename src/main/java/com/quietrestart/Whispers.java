@@ -47,6 +47,7 @@ public final class Whispers {
     /** From someone in the game. Anything the game can deliver itself is left to it. */
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onCommand(CommandEvent event) {
+        if (!ConfigEdits.chat()) return;
         Matcher m = COMMAND.matcher(event.getParseResults().getReader().getString());
         if (!m.matches() || !(event.getParseResults().getContext().getSource().getEntity() instanceof ServerPlayer from)) return;
         MinecraftServer server = from.getServer();

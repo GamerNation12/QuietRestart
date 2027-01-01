@@ -153,7 +153,7 @@ final class ChatPainter {
             while (added < lines.size() && added < MAX_SLIDE_LINES && lines.get(added) != newest) added++;
             // Resizing makes every line new. Those are old messages, so nothing slides.
             boolean fresh = first != null && mc.gui.getGuiTicks() - first.addedTime() <= 2;
-            slideLines = fresh && GuiStyle.chatHeads && scroll(chat) == 0 ? added : 0;
+            slideLines = fresh && GuiStyle.showHeads() && scroll(chat) == 0 ? added : 0;
             slideFrom = System.currentTimeMillis();
             newest = first;
         }

@@ -119,7 +119,7 @@ final class ChatActions {
 
     private static int pillWidth(S2CReactionsPacket.Reaction r) {
         Font font = Minecraft.getInstance().font;
-        return (GuiStyle.pictures ? 14 : 6 + font.width(Emojis.asNames(r.emoji()))) + font.width(Integer.toString(r.count())) + 4;
+        return (GuiStyle.showPictures() ? 14 : 6 + font.width(Emojis.asNames(r.emoji()))) + font.width(Integer.toString(r.count())) + 4;
     }
 
     static void onReactions(S2CReactionsPacket packet) {
@@ -186,7 +186,7 @@ final class ChatActions {
         g.fill(x, top + 1, x + w, top + 8, line);
         g.fill(x + 1, top + 1, x + w - 1, top + 8, r.mine() ? GuiStyle.mix(0xFF1A1D22, GuiStyle.theme.accent, 0.25f) : 0xFF2A2E35);
         int after = x + 12;
-        if (GuiStyle.pictures) emoji(g, r.emoji(), x + 3, top + 1, 7);
+        if (GuiStyle.showPictures()) emoji(g, r.emoji(), x + 3, top + 1, 7);
         else {
             String name = Emojis.asNames(r.emoji());
             g.drawString(font, name, x + 3, textY, GuiStyle.TEXT, false);
@@ -379,6 +379,12 @@ final class ChatActions {
     @SubscribeEvent
     public static void onInit(ScreenEvent.Init.Post event) {
         if (!(event.getScreen() instanceof ChatScreen chat)) return;
+        if (!GuiStyle.chatExtras()) {
+            screen = null;
+            answering = null;
+            choosing = 0L;
+            return;
+        }
         if (screen != chat) answering = null; // resizing keeps it
         choosing = 0L;
         screen = chat;

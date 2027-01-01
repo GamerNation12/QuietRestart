@@ -25,7 +25,7 @@ import java.util.Map;
  */
 public final class SettingsScreen extends Screen {
     private static final int WIDTH = 250, PAD = 12, TABS = 22, TOP = 47, ROW = 14, CONTROL = 84;
-    private static final int GAME_HEIGHT = 180; // without tabs
+    private static final int GAME_HEIGHT = 202; // without tabs
     private static final int HEIGHT = TOP + ROW * (int) Arrays.stream(ServerSetting.values()).filter(SettingsScreen::onServerTab).count() + 24;
     private static final int WEB_ROW = 22, DISCORD_ROW = 16;
     private static final long NO_REPLY_MS = 4_000L;
@@ -117,7 +117,7 @@ public final class SettingsScreen extends Screen {
         } else if (tab == Tab.DISCORD) {
             int y = py + TOP;
             for (ServerSetting s : ServerSetting.values()) {
-                if (!s.isDiscord()) continue;
+                if (!s.isDiscord() || s.isFeature()) continue;
                 addControl(s, right - CONTROL, y);
                 y += DISCORD_ROW;
             }
@@ -145,7 +145,7 @@ public final class SettingsScreen extends Screen {
     }
 
     private static boolean onServerTab(ServerSetting s) {
-        return !s.isWeb() && !s.isDiscord();
+        return !s.isWeb() && !s.isDiscord() && !s.isFeature();
     }
 
     /** The server only sends these to the player who manages the bot. */
@@ -231,12 +231,12 @@ public final class SettingsScreen extends Screen {
         }));
         headsButton = addRenderableWidget(new FlatButton(left, gameY + 132, half, 18, "",
                 FlatButton.Style.PLAIN, b -> {
-            GuiStyle.setChatHeads(!GuiStyle.chatHeads);
+            GuiStyle.setChatHeads(!GuiStyle.headsWanted());
             refresh();
         }));
         picturesButton = addRenderableWidget(new FlatButton(right - half, gameY + 132, half, 18, "",
                 FlatButton.Style.PLAIN, b -> {
-            GuiStyle.setPictures(!GuiStyle.pictures);
+            GuiStyle.setPictures(!GuiStyle.picturesWanted());
             refresh();
         }));
         barButton = addRenderableWidget(new FlatButton(left, gameY + 154, half, 18, "",
@@ -244,6 +244,8 @@ public final class SettingsScreen extends Screen {
             GuiStyle.setBar(!GuiStyle.bar);
             refresh();
         }));
+        addRenderableWidget(new FlatButton(left, gameY + 176, inner, 18, "Choose features",
+                FlatButton.Style.PLAIN, b -> minecraft.setScreen(new FeaturesScreen(this))));
         Theme[] themes = Theme.values();
         for (int i = 0; i < themes.length; i++) {
             addRenderableWidget(new ThemeSwatch(right - (themes.length - i) * 15 + 2, gameY + 156, 13, themes[i]));
@@ -293,7 +295,9 @@ public final class SettingsScreen extends Screen {
     /** The details of empty-server restarts do nothing while those are off. */
     private boolean usable(ServerSetting s) {
         boolean detail = s == ServerSetting.EMPTY_AFTER || s == ServerSetting.EMPTY_NEEDS_VISIT;
-        return !saving && !(detail && edited.getOrDefault(ServerSetting.EMPTY_RESTART, 1) == 0);
+        boolean off = s == ServerSetting.CHAT_HISTORY && saved.getOrDefault(ServerSetting.CHAT_FEATURES, 1) == 0
+                || s.isDiscord() && saved.getOrDefault(ServerSetting.DISCORD_BOT, 1) == 0;
+        return !saving && !off && !(detail && edited.getOrDefault(ServerSetting.EMPTY_RESTART, 1) == 0);
     }
 
     private void edit(ServerSetting s, int value) {
@@ -377,8 +381,8 @@ public final class SettingsScreen extends Screen {
                 FlatButton.Style.PLAIN, true);
         channelButton.set("Channel: " + (QuietRestartConfig.BETA_UPDATES.get() ? "Beta" : "Stable"), FlatButton.Style.PLAIN, !checking);
         soundButton.set("Sounds: " + onOff(GuiStyle.sounds), FlatButton.Style.PLAIN, true);
-        headsButton.set("Chat heads: " + onOff(GuiStyle.chatHeads), FlatButton.Style.PLAIN, true);
-        picturesButton.set("Chat pictures: " + onOff(GuiStyle.pictures), FlatButton.Style.PLAIN, true);
+        headsButton.set("Chat heads: " + onOff(GuiStyle.headsWanted()), FlatButton.Style.PLAIN, GuiStyle.chatFeatures);
+        picturesButton.set("Chat pictures: " + onOff(GuiStyle.picturesWanted()), FlatButton.Style.PLAIN, GuiStyle.chatFeatures);
         barButton.set("Restart bar: " + onOff(GuiStyle.bar), FlatButton.Style.PLAIN, true);
         musicButton.set("Music: " + onOff(GuiStyle.musicOn()), FlatButton.Style.PLAIN, true);
     }
@@ -447,10 +451,14 @@ public final class SettingsScreen extends Screen {
         ServerSetting hovered = null;
         int y = py + TOP;
         for (ServerSetting s : ServerSetting.values()) {
-            if (!s.isDiscord()) continue;
+            if (!s.isDiscord() || s.isFeature()) continue;
             drawWebLabel(g, s, left, y, false);
             if (mouseX >= left && mouseX < right - CONTROL && mouseY >= y && mouseY < y + DISCORD_ROW) hovered = s;
             y += DISCORD_ROW;
+        }
+        if (saved.getOrDefault(ServerSetting.DISCORD_BOT, 1) == 0) {
+            drawLines(g, "The bot is turned off. Turn it on in My game > Choose features.", left, right, y + 6);
+            return hovered;
         }
         drawLines(g, switch (discord) {
             case S2CSettingsPacket.DISCORD_LINKED -> "Your bot is connected to a channel. Only you can see this tab.";
@@ -464,7 +472,7 @@ public final class SettingsScreen extends Screen {
     private void drawWebLabel(GuiGraphics g, ServerSetting s, int left, int y, boolean wrong) {
         boolean changed = !edited.get(s).equals(saved.get(s));
         g.drawString(font, s.label, left, y + 4,
-                wrong ? GuiStyle.DANGER : changed ? GuiStyle.theme.accent : GuiStyle.TEXT, false);
+                wrong ? GuiStyle.DANGER : !usable(s) ? GuiStyle.DISABLED_TEXT : changed ? GuiStyle.theme.accent : GuiStyle.TEXT, false);
     }
 
     private void drawLines(GuiGraphics g, String text, int left, int right, int y) {

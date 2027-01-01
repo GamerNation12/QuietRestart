@@ -31,9 +31,11 @@ final class GuiStyle {
     static Theme theme = Theme.SPOTIFY;
     static boolean sounds = true;
     static boolean music = true;
-    static boolean chatHeads = true;
+    private static boolean chatHeads = true;
     /** Pictures, GIFs and emojis in the chat. */
-    static boolean pictures = true;
+    private static boolean pictures = true;
+    /** What this player wants in their own game. */
+    static boolean chatFeatures = true, discordDms = true;
     /** The bar at the top and the large last seconds. */
     static boolean bar = true;
     /** The last version this player restarted for. */
@@ -67,6 +69,8 @@ final class GuiStyle {
             chatHeads = !"false".equals(props.getProperty("chatHeads"));
             pictures = !"false".equals(props.getProperty("pictures"));
             bar = !"false".equals(props.getProperty("restartBar"));
+            chatFeatures = !"false".equals(props.getProperty("chatFeatures"));
+            discordDms = !"false".equals(props.getProperty("discordDms"));
             sounds = !"false".equals(props.getProperty("sounds"));
             theme = Theme.valueOf(props.getProperty("theme", "SPOTIFY").trim().toUpperCase(Locale.ROOT));
         } catch (Exception ignored) {
@@ -120,9 +124,36 @@ final class GuiStyle {
         setMusic(on);
     }
 
+    /** Whether the chat gets its extras here. The server can turn them off for everyone. */
+    static boolean chatExtras() {
+        return chatFeatures && (QuietRestartClient.lastStatus == null || !QuietRestartClient.lastStatus.plainChat());
+    }
+
+    static boolean showHeads() {
+        return chatHeads && chatExtras();
+    }
+
+    static boolean showPictures() {
+        return pictures && chatExtras();
+    }
+
+    static void setFeatures(boolean chat, boolean dms) {
+        chatFeatures = chat;
+        discordDms = dms;
+        save();
+    }
+
     static void setChatHeads(boolean on) {
         chatHeads = on;
         save();
+    }
+
+    static boolean headsWanted() {
+        return chatHeads;
+    }
+
+    static boolean picturesWanted() {
+        return pictures;
     }
 
     static void setPictures(boolean on) {
@@ -155,6 +186,8 @@ final class GuiStyle {
             props.setProperty("chatHeads", Boolean.toString(chatHeads));
             props.setProperty("pictures", Boolean.toString(pictures));
             props.setProperty("restartBar", Boolean.toString(bar));
+            props.setProperty("chatFeatures", Boolean.toString(chatFeatures));
+            props.setProperty("discordDms", Boolean.toString(discordDms));
             props.setProperty("sounds", Boolean.toString(sounds));
             try (var out = Files.newOutputStream(p)) {
                 props.store(out, "QuietRestart client settings");

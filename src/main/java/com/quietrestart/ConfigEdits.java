@@ -26,6 +26,11 @@ final class ConfigEdits {
         return value != null ? (T) value : config.get();
     }
 
+    /** Whether this server wants the chat features in the game. */
+    static boolean chat() {
+        return get(QuietRestartConfig.CHAT_FEATURES);
+    }
+
     static <T> void set(ForgeConfigSpec.ConfigValue<T> config, T value) {
         if (pending.isEmpty()) QuietRestartConfig.ALL.forEach(c -> pending.put(c, c.get()));
         pending.put(config, value);

@@ -7,6 +7,9 @@ import java.util.List;
 /** Server-side rules, stored in config/quietrestart-common.toml. */
 public final class QuietRestartConfig {
     public static final ForgeConfigSpec SPEC;
+    public static final ForgeConfigSpec.BooleanValue CHAT_FEATURES;
+    public static final ForgeConfigSpec.BooleanValue MUSIC;
+    public static final ForgeConfigSpec.BooleanValue DISCORD_BOT;
     public static final ForgeConfigSpec.IntValue VOTE_PERCENT;
     public static final ForgeConfigSpec.IntValue VOTE_WINDOW_SECONDS;
     public static final ForgeConfigSpec.IntValue VOTE_COUNTDOWN_SECONDS;
@@ -38,6 +41,14 @@ public final class QuietRestartConfig {
 
     static {
         ForgeConfigSpec.Builder b = new ForgeConfigSpec.Builder();
+        b.push("features");
+        CHAT_FEATURES = b.comment("The chat features in the game: emojis, GIFs, replies, reactions, pings and earlier messages.")
+                .define("chat", true);
+        MUSIC = b.comment("The /fm command, which shows what players listen to.")
+                .define("music", true);
+        DISCORD_BOT = b.comment("Connect the Discord bot, if it is set up.")
+                .define("discordBot", true);
+        b.pop();
         b.push("voting");
         VOTE_PERCENT = b.comment("Percentage of online players that must vote for a restart.")
                 .defineInRange("requiredPercent", 60, 1, 100);
@@ -113,7 +124,7 @@ public final class QuietRestartConfig {
                 .define("klipyKey", "");
         b.pop();
         SPEC = b.build();
-        ALL = List.of(VOTE_PERCENT, VOTE_WINDOW_SECONDS, VOTE_COUNTDOWN_SECONDS, EMPTY_RESTART, EMPTY_LIMIT_SECONDS,
+        ALL = List.of(CHAT_FEATURES, MUSIC, DISCORD_BOT, VOTE_PERCENT, VOTE_WINDOW_SECONDS, VOTE_COUNTDOWN_SECONDS, EMPTY_RESTART, EMPTY_LIMIT_SECONDS,
                 EMPTY_NEEDS_VISIT, AUTO_UPDATE, UPDATE_RESTART, BETA_UPDATES, OFFLINE_SKINS, CHAT_HISTORY, HOST_RESTART, WEB_ENABLED, WEB_PORT, WEB_CHAT, WEB_COMMANDS, WEB_ADDRESS,
                 DISCORD_CHAT, DISCORD_IN_GAME, DISCORD_PINGS, DISCORD_EVENTS, DISCORD_STATUS, DISCORD_COMMANDS, KLIPY_KEY);
     }

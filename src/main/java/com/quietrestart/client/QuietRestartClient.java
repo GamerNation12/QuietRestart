@@ -88,6 +88,7 @@ public final class QuietRestartClient {
 
     public static void applySettings(S2CSettingsPacket packet) {
         if (Minecraft.getInstance().screen instanceof SettingsScreen screen) screen.onSettings(packet);
+        if (Minecraft.getInstance().screen instanceof FeaturesScreen screen) screen.onSettings(packet);
     }
 
     public static void applyDiscord(S2CDiscordPacket packet) {
@@ -180,6 +181,7 @@ public final class QuietRestartClient {
                 event.getDispatcher().register(Commands.literal(name)
                         .then(Commands.literal("settings").executes(ctx -> open(
                                 () -> new SettingsScreen(null, lastStatus != null && lastStatus.isOp()))))
+                        .then(Commands.literal("features").executes(ctx -> open(() -> new FeaturesScreen(null))))
                         .then(Commands.literal("dms").executes(ctx -> dms(0L))
                                 .then(Commands.argument("person", LongArgumentType.longArg(0L)).executes(ctx -> dms(LongArgumentType.getLong(ctx, "person")))))
                         .then(Commands.literal("changelog").executes(ctx -> open(() -> new NotesScreen(null)))));
@@ -187,6 +189,7 @@ public final class QuietRestartClient {
         }
 
         private static int dms(long person) {
+            if (!GuiStyle.discordDms) return open(() -> new FeaturesScreen(null));
             Minecraft.getInstance().tell(() -> ChatDms.openWith(person));
             return 1;
         }

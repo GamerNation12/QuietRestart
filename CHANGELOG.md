@@ -15,6 +15,7 @@ The section for each version becomes the description of its GitHub release.
 - **Discord DMs in the chat (test):** open the chat and press **DMs** to read and write your Discord DMs from your own account. See who's online and what they're playing, search your friends, reply, and delete your own messages. To react, a button opens the message in Discord. The **Voice** page joins voice channels on your Discord servers through your Discord app, and you stay logged in until you press **Log out**. The server never sees them. Discord only gives games the last 3 days of messages. This only works on Windows for now.
 - **Game icon (test):** while you're logged in there, your Discord profile shows that you're playing Minecraft with QuietRestart. It never says which server, and **Icon** in the DMs tab turns it off.
 - **Wiki:** the web page explains every feature and command, and you can search it.
+- **Choose your features:** `/qr features` lets you turn off what you don't want, like Discord DMs or the chat features, in your own game. Operators can do the same for the whole server, including the Discord bot, `/fm` and the web page. **Restarts only** turns off everything else at once.
 - **Update channel:** choose **Beta** in `/qr settings` to get test versions early. **Stable** only gets finished ones. The server and every player choose their own.
 
 ### 🔧 Improved

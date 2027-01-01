@@ -46,7 +46,7 @@ final class ChatMedia {
 
     /** The same message with room for its emojis. */
     static Component withEmojis(Component message) {
-        if (!GuiStyle.pictures) return message;
+        if (!GuiStyle.showPictures()) return message;
         MutableComponent out = Component.empty();
         boolean[] any = {false};
         message.visit((style, text) -> {

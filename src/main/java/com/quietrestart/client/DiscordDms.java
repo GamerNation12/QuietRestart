@@ -222,6 +222,21 @@ final class DiscordDms {
         sorted = List.of();
     }
 
+    /** Goes offline but keeps the login, for when the player wants their DMs back. */
+    private static void pause() {
+        started = false;
+        if (sdk == null || state == State.NO_FILE) return;
+        if (state == State.LOGGING_IN) sdk.call("Client_AbortAuthorize", sdk.client);
+        if (state == State.CONNECTED) sdk.call("Client_ClearRichPresence", sdk.client);
+        state = State.LOGGED_OUT;
+        sdk.call("Client_Disconnect", sdk.client);
+        resuming = false;
+        problem = "";
+        people.clear();
+        DiscordVoice.reset();
+        sorted = List.of();
+    }
+
     private static void onStatus(int status, int error, int detail, Pointer user) {
         if (status == READY && state != State.LOGGED_OUT) {
             state = State.CONNECTED;
@@ -410,6 +425,12 @@ final class DiscordDms {
     @SubscribeEvent
     public static void onTick(TickEvent.ClientTickEvent event) {
         if (event.phase != TickEvent.Phase.END) return;
+        GuiStyle.ensureLoaded();
+        if (!GuiStyle.discordDms) {
+            if (started) pause();
+            if (sdk != null) sdk.call("RunCallbacks");
+            return;
+        }
         if (!started) {
             started = true;
             start();

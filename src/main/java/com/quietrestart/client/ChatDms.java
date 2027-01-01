@@ -591,7 +591,7 @@ final class ChatDms {
     }
 
     private static List<Block> blocks(Person p, int width) {
-        String key = p.id + " " + width + " " + DiscordDms.version + " " + GuiStyle.pictures;
+        String key = p.id + " " + width + " " + DiscordDms.version + " " + GuiStyle.picturesWanted();
         if (key.equals(blocksFor)) return blocks;
         SimpleDateFormat time = new SimpleDateFormat("h:mm a", Locale.ENGLISH), day = new SimpleDateFormat("EEE h:mm a", Locale.ENGLISH), date = new SimpleDateFormat("yyyyMMdd");
         String today = date.format(new Date());
@@ -612,7 +612,7 @@ final class ChatDms {
             boolean first = before == null || before.mine() != m.mine() || m.at() - before.at() > TOGETHER_MS || !parsed.quote.isEmpty();
             Date at = new Date(m.at());
             Message about = answers.get(m.id());
-            List<FormattedCharSequence> text = font().split(ChatMedia.withEmojis(Component.literal(GuiStyle.pictures ? parsed.body : Emojis.asNames(parsed.body))), width - INDENT);
+            List<FormattedCharSequence> text = font().split(ChatMedia.withEmojis(Component.literal(GuiStyle.picturesWanted() ? parsed.body : Emojis.asNames(parsed.body))), width - INDENT);
             int height = text.size() * LINE + (first ? 16 : 0) + (parsed.quote.isEmpty() ? 0 : LINE);
             out.add(new Block(m, parsed, first, (date.format(at).equals(today) ? time : day).format(at),
                     parsed.quote.isEmpty() ? "" : (about == null ? "" : about.name() + ": ") + parsed.quote, text, height));
@@ -811,6 +811,10 @@ final class ChatDms {
     @SubscribeEvent(priority = EventPriority.HIGH)
     public static void onInit(ScreenEvent.Init.Post event) {
         if (!(event.getScreen() instanceof ChatScreen chat)) return;
+        if (!GuiStyle.discordDms) {
+            startHere = false;
+            return;
+        }
         EditBox box = event.getListenersList().stream().filter(EditBox.class::isInstance).map(EditBox.class::cast).findFirst().orElse(null);
         if (box == null) return;
         boolean opened = screen != chat;

@@ -310,6 +310,7 @@ public final class WebChat {
     /** Sends a GIF from the picker. Returns what went wrong, or null. Server thread only. */
     static String gif(MinecraftServer server, UUID id, String name, ServerPlayer inGame, boolean web, String json, long answers) {
         if (web && !isOn()) return "Chat is turned off on this page.";
+        if (!web && !ConfigEdits.chat()) return "The chat features are turned off on this server.";
         ChatPicture gif = Picker.read(json);
         if (gif == null) return "That GIF can't be sent.";
         if (isTooFast(id)) return "Slow down a little.";
@@ -354,6 +355,7 @@ public final class WebChat {
     }
 
     public static void handle(ServerPlayer player, com.quietrestart.network.C2SChatActionPacket packet) {
+        if (!ConfigEdits.chat()) return;
         switch (packet.action()) {
             case REPLY -> answering.put(player.getUUID(), new Answering(packet.message(), System.currentTimeMillis() + ANSWER_WITHIN_MS));
             case REACT -> {
@@ -483,7 +485,7 @@ public final class WebChat {
             if (Emojis.hasNamed(typed) || Mentions.isIn(typed)) shown = Emojis.show(typed);
         } else typed = text;
         Line l = add(id, name, Emojis.finish(typed), null, "", List.of(), List.of(), quoteOf(takeAnswering(id)));
-        event.setMessage(ChatNote.attach(shown, new ChatNote(l.id, false, l.quote)));
+        if (ConfigEdits.chat()) event.setMessage(ChatNote.attach(shown, new ChatNote(l.id, false, l.quote)));
         sent(event.getPlayer().getServer(), l, true);
     }
 
@@ -497,7 +499,7 @@ public final class WebChat {
         if (!(event.getEntity() instanceof ServerPlayer p)) return;
         WebSkins.remember(p.getGameProfile());
         ChatStore.joined(p.getUUID(), p.getGameProfile().getName());
-        catchUp(p);
+        if (ConfigEdits.chat()) catchUp(p);
         DiscordLinks.joined(p.getUUID(), p.getGameProfile().getName());
         DiscordLinks.invite(p);
         DiscordBridge.joined(p.getUUID(), p.getGameProfile().getName(), happened(p, p.getGameProfile().getName() + " joined the game"));

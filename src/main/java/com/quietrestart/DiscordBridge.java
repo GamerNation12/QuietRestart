@@ -95,6 +95,10 @@ final class DiscordBridge {
 
     static void start(MinecraftServer mc) {
         if (!WebConsole.available(mc)) return;
+        if (!ConfigEdits.get(QuietRestartConfig.DISCORD_BOT)) {
+            settings = DiscordSettings.load(); // still says who manages the bot
+            return;
+        }
         server = mc;
         saidOnline = restarting = false;
         refresh();
@@ -115,7 +119,7 @@ final class DiscordBridge {
             disconnect();
             problem = "";
             retrySeconds = 5;
-            if (now.token().isEmpty()) done.complete(null);
+            if (now.token().isEmpty() || server == null) done.complete(null);
             else connect();
         });
         return done.completeOnTimeout(null, 15, TimeUnit.SECONDS);
@@ -126,6 +130,15 @@ final class DiscordBridge {
     }
 
     /** Waits a moment, so the last message still gets out before the server is gone. */
+    /** After the bot was turned on or off in the settings. */
+    static void turned(MinecraftServer mc) {
+        if (ConfigEdits.get(QuietRestartConfig.DISCORD_BOT)) start(mc);
+        else {
+            saidOnline = false; // the server isn't going anywhere
+            stop();
+        }
+    }
+
     static void stop() {
         if (server == null) return;
         boolean told = isLinked() && saidOnline;
@@ -193,7 +206,7 @@ final class DiscordBridge {
 
     /** What is wrong and how to fix it, or an empty text. */
     static String problem() {
-        return problem;
+        return server == null && hasToken() ? "The bot is turned off. Turn it on in /qr settings > Features." : problem;
     }
 
     static String inviteUrl() {
@@ -474,7 +487,7 @@ final class DiscordBridge {
     }
 
     private static void event(UUID player, String name, String text, int color) {
-        if (!isLinked() || server == null && player != null) return;
+        if (!isLinked() || server == null && player != null || !ConfigEdits.get(QuietRestartConfig.DISCORD_BOT)) return;
         if (!ConfigEdits.get(player != null ? QuietRestartConfig.DISCORD_EVENTS : QuietRestartConfig.DISCORD_STATUS)) return;
         String icon = player == null ? null : headOf(player, name);
         post(() -> {

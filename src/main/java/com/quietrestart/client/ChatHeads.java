@@ -99,7 +99,7 @@ final class ChatHeads {
         if (key.equals(WebChat.GIF_KEY) && args.length >= 5) {
             String name = text(args[0]), from = text(args[4]);
             useSkin(name, text(args[2]));
-            List<ChatPicture> gif = GuiStyle.pictures ? ChatMedia.read(text(args[3])) : List.of();
+            List<ChatPicture> gif = GuiStyle.showPictures() ? ChatMedia.read(text(args[3])) : List.of();
             event.setMessage(line(name, answerTo(name, name, -1), gif.isEmpty() ? args[1] : Component.empty(), from.isEmpty() ? null : from, gif));
             return;
         }
@@ -107,22 +107,22 @@ final class ChatHeads {
             String name = text(args[0]), player = args.length > 6 ? text(args[5]) : "";
             if (!player.isEmpty()) { // they connected their account
                 useSkin(player, text(args[6]));
-                event.setMessage(line(player, answerTo(player, player, -1), GuiStyle.pictures ? args[3] : args[1], DISCORD,
-                        GuiStyle.pictures ? ChatMedia.read(text(args[4])) : List.of()));
+                event.setMessage(line(player, answerTo(player, player, -1), GuiStyle.showPictures() ? args[3] : args[1], DISCORD,
+                        GuiStyle.showPictures() ? ChatMedia.read(text(args[4])) : List.of()));
                 return;
             }
             if (pictures.size() >= MAX_SKINS) pictures.clear();
             pictures.put(DISCORD + name, args.length > 2 ? text(args[2]) : "");
-            if (GuiStyle.chatHeads) CoverArt.request(pictures.get(DISCORD + name));
+            if (GuiStyle.showHeads()) CoverArt.request(pictures.get(DISCORD + name));
             event.setMessage(line(DISCORD + name, Component.literal(name).withStyle(s -> s.withColor(NAME_COLOR)),
-                    GuiStyle.pictures && args.length > 4 ? args[3] : args[1], DISCORD, GuiStyle.pictures && args.length > 4 ? ChatMedia.read(text(args[4])) : List.of()));
+                    GuiStyle.showPictures() && args.length > 4 ? args[3] : args[1], DISCORD, GuiStyle.showPictures() && args.length > 4 ? ChatMedia.read(text(args[4])) : List.of()));
             return;
         }
         if (key.equals(LoginCard.WEB_KEY) && args.length == 2) {
             event.setMessage(LoginCard.web(text(args[0]), "http://" + serverHost() + ":" + text(args[1])));
             return;
         }
-        if (!GuiStyle.chatHeads) {
+        if (!GuiStyle.showHeads()) {
             message = PingList.heard(args.length > 0 ? text(args[0]) : "", message);
             if (key.startsWith("chat.type.") || !(event instanceof ClientChatReceivedEvent.System)) event.setMessage(ChatMedia.withEmojis(message));
             return;
@@ -182,7 +182,7 @@ final class ChatHeads {
         Component said = ChatMedia.withEmojis(PingList.heard(name, what instanceof Component c ? c : Component.literal(String.valueOf(what))));
         int accent = GuiStyle.theme.accent & 0xFFFFFF;
         MutableComponent out = Component.empty();
-        if (GuiStyle.chatHeads) out.append(mark(name));
+        if (GuiStyle.showHeads()) out.append(mark(name));
         // Team colours stay as they are.
         out.append(shown.copy().withStyle(s -> s.getColor() == null ? s.withColor(accent) : s));
         if (DISCORD.equals(tag)) {
