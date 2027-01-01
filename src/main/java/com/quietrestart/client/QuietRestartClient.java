@@ -97,6 +97,10 @@ public final class QuietRestartClient {
         if (Minecraft.getInstance().screen instanceof HttpsScreen screen) screen.onAnswer(packet);
     }
 
+    public static void applyPeople(com.quietrestart.network.S2CPeoplePacket packet) {
+        PingList.onPeople(packet);
+    }
+
     public static void applyPicker(S2CPickerPacket packet) {
         ChatPicker.onInfo(packet);
     }

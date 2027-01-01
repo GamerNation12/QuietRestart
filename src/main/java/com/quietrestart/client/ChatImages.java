@@ -52,7 +52,7 @@ final class ChatImages {
     /** {@code ends}: when each frame is over, counted from the start. */
     private record Frames(NativeImage sheet, int columns, int rows, int[] ends) {}
 
-    private record Image(ResourceLocation id, int columns, int rows, int[] ends, long pixels) {}
+    private record Image(ResourceLocation id, int columns, int rows, int[] ends, long pixels, double tall) {}
 
     /** Least recently shown first. Only touched by the game's own thread, like the sets below. */
     private static final Map<String, Image> IMAGES = new LinkedHashMap<>(16, 0.75f, true);
@@ -79,6 +79,13 @@ final class ChatImages {
         }
         g.blit(image.id, x, y, w, to - from, frame % image.columns * w, frame / image.columns * h + from, w, to - from, image.columns * w, image.rows * h);
         return true;
+    }
+
+    /** Fills a box without squeezing the picture: what doesn't fit is cut off at the top and bottom. */
+    static void cover(GuiGraphics g, String url, int maxW, int maxH, int x, int y, int w, int h) {
+        Image image = IMAGES.get(url);
+        int tall = image == null ? h : Math.max(h, (int) Math.round(w * image.tall)), from = (tall - h) / 2;
+        draw(g, url, "", maxW, maxH, x, y, w, tall, from, from + h);
     }
 
     static boolean failed(String url, String still) {
@@ -122,7 +129,8 @@ final class ChatImages {
             ResourceLocation id = ResourceLocation.fromNamespaceAndPath(QuietRestart.MOD_ID, "chat/" + nextId++);
             Minecraft.getInstance().getTextureManager().register(id, texture);
             long pixels = (long) frames.sheet.getWidth() * frames.sheet.getHeight();
-            IMAGES.put(url, new Image(id, frames.columns, frames.rows, frames.ends, pixels));
+            IMAGES.put(url, new Image(id, frames.columns, frames.rows, frames.ends, pixels,
+                    (double) frames.sheet.getHeight() / frames.rows * frames.columns / frames.sheet.getWidth()));
             kept += pixels;
             var oldest = IMAGES.values().iterator();
             while (kept > MAX_KEPT && IMAGES.size() > 1) { // it's downloaded again if someone scrolls back to it

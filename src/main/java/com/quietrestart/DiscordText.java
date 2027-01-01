@@ -51,11 +51,14 @@ final class DiscordText {
         JsonObject author = d.getAsJsonObject("author");
         JsonObject member = d.has("member") && d.get("member").isJsonObject() ? d.getAsJsonObject("member") : null;
         String name = nameOf(member, author);
+        Mentions.remember(member, author);
 
         String text = DiscordBridge.text(d, "content");
         for (JsonElement e : array(d, "mentions")) {
             JsonObject u = e.getAsJsonObject();
-            String called = first(DiscordBridge.text(u, "global_name"), DiscordBridge.text(u, "username"), "someone");
+            JsonObject there = u.has("member") && u.get("member").isJsonObject() ? u.getAsJsonObject("member") : null;
+            Mentions.remember(there, u);
+            String called = nameOf(there, u);
             text = text.replaceAll("<@!?" + Pattern.quote(DiscordBridge.text(u, "id")) + ">", Matcher.quoteReplacement("@" + called));
         }
         text = text.replaceAll("<#\\d+>", "#channel").replaceAll("<@&\\d+>", "@role");
@@ -89,10 +92,13 @@ final class DiscordText {
         text = Emojis.cut(plain(text), MAX_LENGTH);
         if (text.isEmpty() && files.isEmpty() && pictures.isEmpty()) return null;
 
-        String id = DiscordBridge.text(author, "id"), hash = DiscordBridge.text(author, "avatar");
-        String avatar = id.matches("\\d+") && hash.matches("\\w+")
+        return new Message(name, text, avatarOf(author), pictures, files);
+    }
+
+    static String avatarOf(JsonObject user) {
+        String id = DiscordBridge.text(user, "id"), hash = DiscordBridge.text(user, "avatar");
+        return id.matches("\\d+") && hash.matches("\\w+")
                 ? "https://cdn.discordapp.com/avatars/" + id + "/" + hash + ".png?size=64" : "";
-        return new Message(name, text, avatar, pictures, files);
     }
 
     /** The name others see on that Discord server. */
@@ -100,7 +106,7 @@ final class DiscordText {
         return nameOf(member, member.getAsJsonObject("user"));
     }
 
-    private static String nameOf(JsonObject member, JsonObject user) {
+    static String nameOf(JsonObject member, JsonObject user) {
         return cut(first(plain(DiscordBridge.text(member, "nick")), plain(DiscordBridge.text(user, "global_name")),
                 plain(DiscordBridge.text(user, "username")), "Someone"), MAX_NAME);
     }

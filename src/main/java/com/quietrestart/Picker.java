@@ -55,14 +55,14 @@ public final class Picker {
         return out.toString();
     }
 
-    /** The GIF someone picked, or null if it isn't one from KLIPY. */
+    /** The GIF someone picked, or null if it isn't from a site for GIFs. */
     static ChatPicture read(String json) {
         try {
             JsonObject o = JsonParser.parseString(json).getAsJsonObject();
             String link = o.get("link").getAsString(), show = o.get("show").getAsString();
             int w = o.get("width").getAsInt(), h = o.get("height").getAsInt();
-            if (!ChatPicture.isKlipyGif(link) || !ChatPicture.isKlipyGif(show) || w < 1 || h < 1 || w > MAX_SIDE || h > MAX_SIDE) return null;
-            return new ChatPicture(link, show, link, w, h);
+            if (!ChatPicture.isLastingGif(link, show) || w < 1 || h < 1 || w > MAX_SIDE || h > MAX_SIDE) return null;
+            return new ChatPicture(link, show, link.contains(".gif") ? link : "", w, h);
         } catch (RuntimeException e) {
             return null;
         }

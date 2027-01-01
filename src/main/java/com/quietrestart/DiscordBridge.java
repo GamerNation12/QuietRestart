@@ -70,6 +70,8 @@ final class DiscordBridge {
     private static volatile boolean commandsRefused = false;
     private static volatile boolean saidOnline = false, restarting = false;
     private static volatile CompletableFuture<Void> settled = CompletableFuture.completedFuture(null);
+    /** Of every server the bot is in: the server's id to its emojis. */
+    private static final Map<String, Map<String, String>> emojis = new java.util.concurrent.ConcurrentHashMap<>();
     private static volatile String code = "";
     private static volatile long codeUntil = 0L;
     private static int retrySeconds = 5;
@@ -296,25 +298,24 @@ final class DiscordBridge {
     private static void moveTo(String next) {
         String old = guild;
         guild = next;
+        Mentions.setGuild(next);
         if (!old.isEmpty() && !old.equals(next)) post(() -> DiscordBotCommands.sync(botId, old, false));
         syncCommands();
         loadEmojis();
     }
 
-    /** So players can write the Discord server's emojis as ":name:". */
+    /** So players can write the Discord server's emojis as ":name:". Those of the bot's other servers come by themselves. */
     private static void loadEmojis() {
         String where = guild;
-        if (where.isEmpty()) {
-            Emojis.setCustom(Map.of());
-            return;
-        }
+        mixEmojis();
+        if (where.isEmpty()) return;
         post(() -> {
             HttpResponse<String> res = call("GET", "/guilds/" + where + "/emojis", null, true);
-            if (res.statusCode() == 200 && where.equals(guild)) useEmojis(JsonParser.parseString(res.body()).getAsJsonArray());
+            if (res.statusCode() == 200) useEmojis(where, JsonParser.parseString(res.body()).getAsJsonArray());
         });
     }
 
-    private static void useEmojis(JsonArray list) {
+    private static void useEmojis(String from, JsonArray list) {
         Map<String, String> found = new HashMap<>();
         for (JsonElement e : list) {
             JsonObject o = e.getAsJsonObject();
@@ -322,7 +323,18 @@ final class DiscordBridge {
             if (!name.matches("\\w{2,32}") || !id.matches("\\d{15,21}") || "false".equals(text(o, "available"))) continue;
             found.put(name, ("true".equals(text(o, "animated")) ? "<a:" : "<:") + name + ":" + id + ">");
         }
-        Emojis.setCustom(found);
+        emojis.put(from, found);
+        mixEmojis();
+    }
+
+    /** Those of the connected server win if another one uses the same name. */
+    private static void mixEmojis() {
+        Map<String, String> all = new HashMap<>();
+        if (!guild.isEmpty()) {
+            all.putAll(emojis.getOrDefault(guild, Map.of()));
+            new java.util.TreeMap<>(emojis).values().forEach(more -> more.forEach(all::putIfAbsent));
+        }
+        Emojis.setCustom(all);
     }
 
     static void syncCommands() {
@@ -367,7 +379,9 @@ final class DiscordBridge {
         if (server == null || !isLinked() || !ConfigEdits.get(QuietRestartConfig.DISCORD_CHAT)) return;
         post(() -> {
             String hook = webhook();
-            JsonObject body = message(DiscordText.toDiscord(text));
+            Mentions.Ready ready = Mentions.toDiscord(text);
+            JsonObject body = message(ready.text());
+            allow(body, ready);
             if (!hook.isEmpty()) {
                 body.addProperty("username", name);
                 body.addProperty("avatar_url", headOf(player, name));
@@ -377,9 +391,18 @@ final class DiscordBridge {
             }
             // Discord refuses a few names, and some bots may not use webhooks.
             JsonObject card = embed(name, headOf(player, name), GREEN);
-            card.getAsJsonArray("embeds").get(0).getAsJsonObject().addProperty("description", DiscordText.toDiscord(text));
+            card.getAsJsonArray("embeds").get(0).getAsJsonObject().addProperty("description", ready.text());
+            if (!ready.ids().isEmpty()) card.addProperty("content", ready.tags());
+            allow(card, ready);
             toChannel(card);
         });
+    }
+
+    /** Only the people whose names were written get a ping. */
+    private static void allow(JsonObject body, Mentions.Ready ready) {
+        JsonArray users = new JsonArray();
+        ready.ids().forEach(users::add);
+        if (!users.isEmpty()) body.getAsJsonObject("allowed_mentions").add("users", users);
     }
 
     static void joined(UUID player, String name, String text) {
@@ -535,6 +558,12 @@ final class DiscordBridge {
         }
     }
 
+    /** A question that isn't worth waiting for when Discord is busy. */
+    static HttpResponse<String> once(String path) throws Exception {
+        return HTTP.send(HttpRequest.newBuilder(URI.create(API + path)).timeout(Duration.ofSeconds(5)).header("User-Agent", AGENT)
+                .header("Authorization", "Bot " + settings.token()).build(), HttpResponse.BodyHandlers.ofString());
+    }
+
     // ---- From Discord to the game ----
 
     private static void connect() {
@@ -647,7 +676,12 @@ final class DiscordBridge {
                     if (text(o, "t").equals("READY")) ready(d);
                     else if (text(o, "t").equals("MESSAGE_CREATE")) message(d);
                     else if (text(o, "t").equals("MESSAGE_UPDATE")) updated(d);
-                    else if (text(o, "t").equals("GUILD_EMOJIS_UPDATE") && !guild.isEmpty() && guild.equals(text(d, "guild_id"))) useEmojis(d.getAsJsonArray("emojis"));
+                    else if (text(o, "t").equals("GUILD_EMOJIS_UPDATE")) useEmojis(text(d, "guild_id"), d.getAsJsonArray("emojis"));
+                    else if (text(o, "t").equals("GUILD_CREATE") && d.has("emojis")) useEmojis(text(d, "id"), d.getAsJsonArray("emojis"));
+                    else if (text(o, "t").equals("GUILD_DELETE") && !"true".equals(text(d, "unavailable"))) { // the bot was removed
+                        emojis.remove(text(d, "id"));
+                        mixEmojis();
+                    }
                     else if (text(o, "t").equals("INTERACTION_CREATE") && server != null) DiscordBotCommands.handle(server, guild, d);
                 }
                 default -> {}

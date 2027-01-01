@@ -33,6 +33,12 @@ final class GifSearch {
         }
     }
 
+    /** One of KLIPY's groups: its name, what to search for, and a GIF that shows what's in it. */
+    record Category(String name, String search, String picture) {}
+
+    private static List<Category> categories = null;
+    private static String categoriesKey = "";
+
     /** A free key only allows 100 searches an hour. Only touched by the game's own thread. */
     private static final Map<String, Page> KNOWN = new LinkedHashMap<>(16, 0.75f, true);
 
@@ -56,6 +62,35 @@ final class GifSearch {
                     }
                     answer.accept(found);
                 }, Minecraft.getInstance());
+    }
+
+    /** Asked once per session. An empty list if that didn't work; searching still does. */
+    static void categories(String key, Consumer<List<Category>> answer) {
+        if (categories != null && categoriesKey.equals(key)) {
+            answer.accept(categories);
+            return;
+        }
+        HttpRequest req = HttpRequest.newBuilder(URI.create(API + "/api/v1/" + key + "/gifs/categories")).timeout(Duration.ofSeconds(10)).header("User-Agent", "QuietRestart").build();
+        HTTP.sendAsync(req, HttpResponse.BodyHandlers.ofString()).thenApply(GifSearch::readCategories)
+                .exceptionally(e -> List.of()).thenAcceptAsync(found -> {
+                    if (!found.isEmpty()) {
+                        categories = found;
+                        categoriesKey = key;
+                    }
+                    answer.accept(found);
+                }, Minecraft.getInstance());
+    }
+
+    private static List<Category> readCategories(HttpResponse<String> res) {
+        List<Category> out = new ArrayList<>();
+        if (res.statusCode() != 200) return out;
+        for (JsonElement e : JsonParser.parseString(res.body()).getAsJsonObject().getAsJsonObject("data").getAsJsonArray("categories")) {
+            JsonObject o = e.getAsJsonObject();
+            String name = o.get("category").getAsString(), picture = o.has("preview_url") && o.get("preview_url").isJsonPrimitive() ? o.get("preview_url").getAsString() : "";
+            String search = o.has("query") && o.get("query").isJsonPrimitive() ? o.get("query").getAsString() : name;
+            if (!name.isBlank() && !search.isBlank()) out.add(new Category(name, search, ChatPicture.isTrusted(picture) ? picture : ""));
+        }
+        return out;
     }
 
     private static Page read(HttpResponse<String> res) {

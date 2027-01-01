@@ -60,7 +60,9 @@ Connect the chat to a channel with your own bot:
 2. In the game, type `/qr settings` and open **Discord** > **Bot and channel**. Paste the token and press **Save**.
 3. Press **Invite the bot** to add it to your Discord server, then click the channel you want in the list.
 
-Pictures, GIFs, stickers and emojis from Discord show in Minecraft's chat and on the web page. Write emojis by name, like `:fire:` or `:your_emoji:`, and they work everywhere, or click the smiley next to the chat's text box to pick one. **GIF** next to it searches [KLIPY](https://klipy.com), once an operator has pasted a free KLIPY key there. **Chat pictures** in `/qr settings` turns this off for you.
+Pictures, GIFs, stickers and emojis from Discord show in Minecraft's chat and on the web page. Write emojis by name, like `:fire:` or `:your_emoji:`, and they work everywhere, or click the smiley next to the chat's text box to pick one. **GIF** next to it has categories and a search from [KLIPY](https://klipy.com), once an operator has pasted a free KLIPY key there. Click the star on a GIF to save it. GIFs in the chat can be saved too: right-click one in the game, or click its star on the web page. To bring over your Discord favorites, post them in the channel and save them. GIFs uploaded as a file can't be saved, because their links run out. **Chat pictures** in `/qr settings` turns this off for you.
+
+Type `@` to ping someone, in the game or on the web page, and pick them from the list. People on Discord get a real ping, and players in the game hear a bell. It never pings everyone or a role. **Pings** in the Discord settings turns off pings to Discord.
 
 Your bot also gets commands: `/players` and `/status` for everyone, and `/restart` and `/cancel` for people with **Manage Server** in your Discord server.
 

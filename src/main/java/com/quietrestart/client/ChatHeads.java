@@ -90,6 +90,7 @@ final class ChatHeads {
             return;
         }
         if (!GuiStyle.chatHeads) {
+            message = PingList.heard(args.length > 0 ? text(args[0]) : "", message);
             if (key.startsWith("chat.type.") || !(event instanceof ClientChatReceivedEvent.System)) event.setMessage(ChatMedia.withEmojis(message));
             return;
         }
@@ -101,7 +102,7 @@ final class ChatHeads {
             Component shown = args[0] instanceof Component c ? c : Component.literal(name);
             if (sender != null || isOnline(name)) event.setMessage(line(name, shown, args[1], null, List.of()));
         } else if (sender != null) {
-            event.setMessage(withHead(sender.getProfile().getName(), ChatMedia.withEmojis(message)));
+            event.setMessage(withHead(sender.getProfile().getName(), ChatMedia.withEmojis(PingList.heard(sender.getProfile().getName(), message))));
         } else if (args.length > 0 && isAbout(key, text(args[0]))) {
             event.setMessage(withHead(text(args[0]), message));
         } else {
@@ -138,7 +139,7 @@ final class ChatHeads {
     }
 
     private static Component line(String name, Component shown, Object what, String tag, List<ChatPicture> pictures) {
-        Component said = ChatMedia.withEmojis(what instanceof Component c ? c : Component.literal(String.valueOf(what)));
+        Component said = ChatMedia.withEmojis(PingList.heard(name, what instanceof Component c ? c : Component.literal(String.valueOf(what))));
         int accent = GuiStyle.theme.accent & 0xFFFFFF;
         MutableComponent out = Component.empty();
         if (GuiStyle.chatHeads) out.append(mark(name));
@@ -203,6 +204,7 @@ final class ChatHeads {
         skins.clear();
         pictures.clear();
         ChatMedia.reset();
+        PingList.reset();
     }
 
     /** Discord's face on a small rounded tile. */

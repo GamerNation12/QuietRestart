@@ -42,7 +42,8 @@ final class ChatPicker {
     private static final int ENTER = 257, ENTER_PAD = 335, ESCAPE = 256;
     private static final long SEARCH_AFTER_MS = 450L, NO_REPLY_MS = 6_000L;
     private static final String PORTAL = "https://partner.klipy.com";
-    private static final String RECENT = "Recent", OWN = "Server";
+    private static final String RECENT = "Recent", OWN = "Discord";
+    private static final int FOLDER_H = 42, STAR = 13;
 
     /** {@code text} is what goes into the chat. */
     private record Item(String text, String name, List<String> names, String image, String still) {}
@@ -51,6 +52,12 @@ final class ChatPicker {
     private record Row(String title, List<Item> items, int y) {}
 
     private record Tile(ChatPicture gif, int x, int y, int w, int h) {}
+
+    /** The GIF side starts with folders: saved ones, what's popular, and KLIPY's own categories. */
+    private enum View { HOME, SAVED, POPULAR, SEARCH }
+
+    /** {@code open} is what a click does. */
+    private record Folder(String name, String picture, Runnable open) {}
 
     private static ChatPicker now = null;
     /** From the server, kept until the player leaves it. */
@@ -69,6 +76,9 @@ final class ChatPicker {
     private List<Row> rows = List.of();
     private Item hovered = null;
 
+    private View view = View.HOME;
+    private List<Folder> folders = List.of();
+    private String title = "";
     private final List<Tile> tiles = new ArrayList<>();
     private final int[] columnEnds = {0, 0};
     private String searched = null, note = "";
@@ -87,7 +97,7 @@ final class ChatPicker {
         search.setMaxLength(50);
         search.setResponder(text -> {
             scroll = 0;
-            if (gifs) searchAt = Util.getMillis() + SEARCH_AFTER_MS;
+            if (gifs) searchAt = Util.getMillis() + (text.isBlank() ? 0L : SEARCH_AFTER_MS);
             else layoutEmojis();
         });
         keyBox.setMaxLength(128);
@@ -162,7 +172,7 @@ final class ChatPicker {
     }
 
     private int top() {
-        return py + (gifs || !search.getValue().isBlank() ? TOP - 17 : TOP); // no group icons
+        return py + ((gifs ? view == View.HOME : !search.getValue().isBlank()) ? TOP - 17 : TOP); // no group icons or title
     }
 
     private int bottom() {
@@ -170,7 +180,7 @@ final class ChatPicker {
     }
 
     private int maxScroll() {
-        int all = gifs ? Math.max(columnEnds[0], columnEnds[1]) : rows.isEmpty() ? 0 : last().y + height(last());
+        int all = gifs && view == View.HOME ? (folders.size() + 1) / 2 * (FOLDER_H + GAP) : gifs ? Math.max(columnEnds[0], columnEnds[1]) : rows.isEmpty() ? 0 : last().y + height(last());
         return Math.max(0, all - (bottom() - top()));
     }
 
@@ -265,8 +275,68 @@ final class ChatPicker {
     // ---- GIFs ----
 
     private void startGifs() {
+        if (needsKey()) return;
+        home();
+        GifSearch.categories(info.key(), found -> {
+            List<Folder> all = new ArrayList<>();
+            all.add(new Folder("Saved", "", this::openSaved));
+            all.add(new Folder("Popular", "", this::openPopular));
+            for (GifSearch.Category c : found) all.add(new Folder(c.name(), c.picture(), () -> {
+                search.setValue(c.search());
+                searchAt = 1L;
+            }));
+            folders = all;
+        });
+    }
+
+    private void clearTiles() {
+        request++; // whatever is still on its way is for something else
+        tiles.clear();
+        columnEnds[0] = columnEnds[1] = scroll = page = 0;
+        loading = more = false;
+        note = "";
+    }
+
+    private void home() {
+        clearTiles();
+        view = View.HOME;
         searched = null;
-        searchAt = needsKey() ? 0L : 1L;
+        searchAt = 0L;
+    }
+
+    private void openSaved() {
+        clearTiles();
+        view = View.SAVED;
+        title = "Saved";
+        addTiles(SavedGifs.all());
+        note = tiles.isEmpty() ? "Click the star on a GIF to save it." : "";
+    }
+
+    private void openPopular() {
+        view = View.POPULAR;
+        title = "Popular";
+        load("");
+    }
+
+    private void addTiles(List<ChatPicture> gifs) {
+        int w = (W - 2 * PAD - GAP - 4) / 2;
+        for (ChatPicture gif : gifs) {
+            int column = columnEnds[1] < columnEnds[0] ? 1 : 0, tall = Mth.clamp(Math.round(w * gif.height() / (float) gif.width()), 24, 130);
+            tiles.add(new Tile(gif, column * (w + GAP), columnEnds[column], w, tall));
+            columnEnds[column] += tall + GAP;
+        }
+    }
+
+    private Folder folderAt(double x, double y) {
+        if (view != View.HOME || y < top() || y >= bottom()) return null;
+        int w = (W - 2 * PAD - GAP - 4) / 2, column = (int) Math.floor((x - px - PAD) / (w + GAP)), row = (int) Math.floor((y - top() + scroll) / (FOLDER_H + GAP));
+        int i = row * 2 + column;
+        return column < 0 || column > 1 || i >= folders.size() ? null : folders.get(i);
+    }
+
+    private boolean isOnStar(Tile t, double x, double y) {
+        int right = px + PAD + t.x + t.w, up = top() + t.y - scroll;
+        return x >= right - STAR && y < up + STAR;
     }
 
     private void saveKey() {
@@ -285,13 +355,14 @@ final class ChatPicker {
         });
     }
 
-    private void load(boolean fresh) {
-        if (fresh) {
-            searched = search.getValue().strip();
-            page = 0;
-            tiles.clear();
-            columnEnds[0] = columnEnds[1] = scroll = 0;
-        }
+    /** An empty search gives what's popular. */
+    private void load(String wanted) {
+        clearTiles();
+        searched = wanted;
+        loadMore();
+    }
+
+    private void loadMore() {
         loading = true;
         note = "";
         int mine = ++request;
@@ -301,12 +372,7 @@ final class ChatPicker {
             page++;
             more = found.more();
             note = found.error() != null ? found.error() : tiles.isEmpty() && found.gifs().isEmpty() ? "No GIFs found." : "";
-            int w = (W - 2 * PAD - GAP - 4) / 2;
-            for (ChatPicture gif : found.gifs()) {
-                int column = columnEnds[1] < columnEnds[0] ? 1 : 0, tall = Mth.clamp(Math.round(w * gif.height() / (float) gif.width()), 24, 130);
-                tiles.add(new Tile(gif, column * (w + GAP), columnEnds[column], w, tall));
-                columnEnds[column] += tall + GAP;
-            }
+            addTiles(found.gifs());
         });
     }
 
@@ -324,7 +390,7 @@ final class ChatPicker {
     }
 
     private Tile tileAt(double x, double y) {
-        if (needsKey() || y < top() || y >= bottom()) return null;
+        if (needsKey() || view == View.HOME || y < top() || y >= bottom()) return null;
         for (Tile t : tiles) {
             int left = px + PAD + t.x, at = top() + t.y - scroll;
             if (x >= left && x < left + t.w && y >= at && y < at + t.h) return t;
@@ -382,7 +448,13 @@ final class ChatPicker {
             g.fill(px + W - 4, y, px + W - 2, y + bar, GuiStyle.SUBTEXT);
         }
         if (!gifs) drawGroups(g, mouseX, mouseY);
-        String foot = gifs ? "Powered by KLIPY" : hovered != null ? hovered.name : Screen.hasShiftDown() ? "Stays open" : "Hold Shift to pick more";
+        else if (view != View.HOME) {
+            boolean over = isOnBack(mouseX, mouseY);
+            g.drawString(font, "<", px + PAD + 2, py + 43, over ? GuiStyle.theme.accent : GuiStyle.SUBTEXT, false);
+            g.drawString(font, GuiStyle.ellipsize(font, title, W - 2 * PAD - 14), px + PAD + 12, py + 43, over ? GuiStyle.theme.accent : GuiStyle.TEXT, false);
+        }
+        Tile on = gifs ? tileAt(mouseX, mouseY) : null;
+        String foot = on != null && isOnStar(on, mouseX, mouseY) ? SavedGifs.has(on.gif) ? "Remove from saved" : "Save this GIF" : gifs ? "Powered by KLIPY" : hovered != null ? hovered.name : Screen.hasShiftDown() ? "Stays open" : "Hold Shift to pick more";
         g.drawString(font, GuiStyle.ellipsize(font, foot, W - 2 * PAD), px + PAD, bottom() + 4, hovered != null ? GuiStyle.TEXT : GuiStyle.SUBTEXT, false);
     }
 
@@ -434,9 +506,20 @@ final class ChatPicker {
     private void drawGifs(GuiGraphics g, int mouseX, int mouseY) {
         if (searchAt > 0L && Util.getMillis() >= searchAt) {
             searchAt = 0L;
-            if (!search.getValue().strip().equals(searched)) load(true);
+            String wanted = search.getValue().strip();
+            if (wanted.isEmpty()) {
+                if (view == View.SEARCH) home();
+            } else if (view != View.SEARCH || !wanted.equals(searched)) {
+                view = View.SEARCH;
+                title = wanted;
+                load(wanted);
+            }
         }
-        if (more && !loading && note.isEmpty() && scroll > maxScroll() - 60) load(false);
+        if (view == View.HOME) {
+            drawFolders(g, mouseX, mouseY);
+            return;
+        }
+        if (more && !loading && note.isEmpty() && scroll > maxScroll() - 60) loadMore();
         Tile over = tileAt(mouseX, mouseY);
         for (Tile t : tiles) {
             int x = px + PAD + t.x, y = top() + t.y - scroll;
@@ -444,9 +527,47 @@ final class ChatPicker {
             // A smaller copy than the chat's, so many fit in memory. The part after # is only for telling them apart.
             if (!ChatImages.draw(g, t.gif.show() + "#picker", "", 130, 130, x, y, t.w, t.h, 0, t.h)) g.fill(x, y, x + t.w, y + t.h, GuiStyle.theme.button);
             if (t == over) GuiStyle.frame(g, x, y, t.w, t.h, GuiStyle.theme.accent);
+            boolean saved = SavedGifs.has(t.gif);
+            if (t != over && !saved) continue;
+            g.fill(x + t.w - STAR, y, x + t.w, y + STAR, 0xB0000000);
+            star(g, x + t.w - STAR + 2, y + 2, saved ? 0xFFFFC83D : t == over && isOnStar(t, mouseX, mouseY) ? 0xFFFFFFFF : 0xFFB0B0B0);
         }
         String line = !note.isEmpty() ? note : tiles.isEmpty() ? "Loading..." : "";
         if (!line.isEmpty()) g.drawCenteredString(font, line, px + W / 2, top() + (tiles.isEmpty() ? 20 : bottom() - top() - 12), GuiStyle.TEXT);
+    }
+
+    private static final String[] STAR_ROWS = {"....X....", "....X....", "...XXX...", "XXXXXXXXX", ".XXXXXXX.", "..XXXXX..", "..XXXXX..", ".XXX.XXX.", ".X.....X."};
+
+    static void star(GuiGraphics g, int x, int y, int color) {
+        for (int row = 0; row < STAR_ROWS.length; row++) {
+            for (int i = 0; i < 9; i++) if (STAR_ROWS[row].charAt(i) == 'X') g.fill(x + i, y + row, x + i + 1, y + row + 1, color);
+        }
+    }
+
+    private boolean isOnBack(double x, double y) {
+        return gifs && view != View.HOME && y >= py + 39 && y < py + 56 && x >= px + PAD && x < px + W - PAD;
+    }
+
+    private void drawFolders(GuiGraphics g, int mouseX, int mouseY) {
+        if (folders.isEmpty()) g.drawCenteredString(font, "Loading...", px + W / 2, top() + 20, GuiStyle.TEXT);
+        Folder over = folderAt(mouseX, mouseY);
+        int w = (W - 2 * PAD - GAP - 4) / 2;
+        for (int i = 0; i < folders.size(); i++) {
+            Folder f = folders.get(i);
+            int x = px + PAD + i % 2 * (w + GAP), y = top() + i / 2 * (FOLDER_H + GAP) - scroll;
+            if (y + FOLDER_H < top() || y > bottom()) continue;
+            String picture = i == 0 && !SavedGifs.all().isEmpty() ? SavedGifs.all().get(0).show() : f.picture;
+            g.fill(x, y, x + w, y + FOLDER_H, GuiStyle.theme.button);
+            if (!picture.isEmpty()) {
+                ChatImages.cover(g, picture + "#picker", 130, 130, x, y, w, FOLDER_H);
+                g.fill(x, y, x + w, y + FOLDER_H, f == over ? 0x60000000 : 0x90000000);
+            }
+            String name = GuiStyle.ellipsize(font, f.name, w - (i == 0 ? 22 : 8));
+            int left = x + (w - font.width(name) - (i == 0 ? 12 : 0)) / 2;
+            if (i == 0) star(g, left, y + FOLDER_H / 2 - 5, 0xFFFFC83D);
+            g.drawString(font, name, left + (i == 0 ? 12 : 0), y + FOLDER_H / 2 - 4, 0xFFFFFFFF, true);
+            if (f == over) GuiStyle.frame(g, x, y, w, FOLDER_H, GuiStyle.theme.accent);
+        }
     }
 
     private void drawSetup(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
@@ -493,8 +614,19 @@ final class ChatPicker {
         }
         if (search.mouseClicked(x, y, button)) return true;
         if (gifs) {
+            Folder f = folderAt(x, y);
             Tile t = tileAt(x, y);
-            if (t != null) send(t.gif);
+            if (isOnBack(x, y)) {
+                click();
+                search.setValue("");
+                home();
+            } else if (f != null) {
+                click();
+                f.open.run();
+            } else if (t != null && isOnStar(t, x, y)) {
+                click();
+                SavedGifs.toggle(t.gif);
+            } else if (t != null) send(t.gif);
             return true;
         }
         Row group = groupAt(x, y);
@@ -551,7 +683,13 @@ final class ChatPicker {
     @SubscribeEvent
     public static void onClick(ScreenEvent.MouseButtonPressed.Pre event) {
         ChatPicker p = on(event);
-        if (p != null && p.clicked(event.getMouseX(), event.getMouseY(), event.getButton())) event.setCanceled(true);
+        if (p == null) return;
+        if (p.clicked(event.getMouseX(), event.getMouseY(), event.getButton())) event.setCanceled(true);
+        else if (event.getButton() == 1 && ChatMedia.save(event.getMouseX(), event.getMouseY())) {
+            click();
+            if (p.open && p.gifs && p.view == View.SAVED) p.openSaved();
+            event.setCanceled(true);
+        }
     }
 
     @SubscribeEvent

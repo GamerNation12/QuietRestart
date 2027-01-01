@@ -113,7 +113,7 @@ final class ChatMedia {
                 String link = list.get(i).link();
                 message.append(Component.literal(" ".repeat((pictures.get(n).width + SPACE + SPACE - 1) / SPACE)).withStyle(Style.EMPTY
                         .withClickEvent(new ClickEvent(ClickEvent.Action.OPEN_URL, link))
-                        .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, Component.literal("Opens in your browser")
+                        .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, Component.literal(canSave(list.get(i)) ? "Opens in your browser\nRight-click to save or remove it" : "Opens in your browser")
                                 .withStyle(s -> s.withInsertion(PICTURE + n + ":" + r))))));
             }
         }
@@ -150,6 +150,21 @@ final class ChatMedia {
         return key(style, PICTURE);
     }
 
+    private static boolean canSave(ChatPicture p) {
+        return ChatPicture.isLastingGif(p.link(), p.show());
+    }
+
+    /** Saves the GIF under the mouse for the picker, or takes it out again. False if there is none. */
+    static boolean save(double mouseX, double mouseY) {
+        Style style = Minecraft.getInstance().gui.getChat().getClickedComponentStyleAt(mouseX, mouseY);
+        String key = style == null ? null : pictureKey(style);
+        if (key == null || !key.matches("\\d{1,9}:\\d+")) return false;
+        Shown s = pictures.get(Integer.parseInt(key.substring(0, key.indexOf(':'))));
+        if (s == null || !canSave(s.picture)) return false;
+        SavedGifs.toggle(s.picture);
+        return true;
+    }
+
     static void drawPicture(GuiGraphics g, String key, int x, int y, int lineH) {
         String[] parts = key.split(":");
         Shown s;
@@ -165,7 +180,13 @@ final class ChatMedia {
         if (from >= to) return;
         ChatPicture p = s.picture;
         // Sharp on big screens, where one chat pixel is up to three real ones.
-        if (ChatImages.draw(g, p.show(), p.still(), s.width * 3, s.height * 3, x, top, s.width, s.height, from, to)) return;
+        if (ChatImages.draw(g, p.show(), p.still(), s.width * 3, s.height * 3, x, top, s.width, s.height, from, to)) {
+            if (row == 0 && s.width > 24 && canSave(p) && SavedGifs.has(p)) {
+                g.fill(x + s.width - 13, top, x + s.width, top + 13, 0xB0000000);
+                ChatPicker.star(g, x + s.width - 11, top + 2, 0xFFFFC83D);
+            }
+            return;
+        }
         g.fill(x, top, x + s.width, top + to - from, GuiStyle.theme.button);
         Font font = Minecraft.getInstance().font;
         String note = ChatImages.failed(p.show(), p.still()) ? "Click to open" : "Loading...";

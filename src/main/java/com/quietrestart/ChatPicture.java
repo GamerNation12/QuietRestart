@@ -32,8 +32,18 @@ public record ChatPicture(String link, String show, String still, int width, int
         return TRUSTED.matcher(url).matches();
     }
 
-    static boolean isKlipyGif(String url) {
+    public static boolean isKlipyGif(String url) {
         return url.length() <= 400 && url.matches("https://static\\d?\\.klipy\\.com/[\\w\\-./%]+\\.gif(\\?[\\w\\-.=&%]*)?");
+    }
+
+    /** GIFs the usual sites keep, straight from them or through Discord. Files sent on Discord aren't among them: their links run out. */
+    private static final Pattern LASTING = Pattern.compile("https://(images-ext-[12]\\.discordapp\\.net/external/[\\w\\-]+/(%3F[\\w\\-.%]*/)?https/)?"
+            + "(static\\d?\\.klipy\\.com|media\\d?\\.tenor\\.com|(media\\d?|i)\\.giphy\\.com)/[\\w\\-./%=]+(\\?[\\w\\-.=&%]*)?");
+
+    /** Whether it can be saved and sent again: {@code show} moves, and {@code link} is that GIF or its page. */
+    public static boolean isLastingGif(String link, String show) {
+        return link.length() <= 400 && show.length() <= 400 && LASTING.matcher(show).matches() && show.matches(".*(\\.gif(\\?.*)?|[?&]format=gif(&.*)?)")
+                && (GIF_PAGE.matcher(link).matches() || LASTING.matcher(link).matches() && link.matches("[^?]*\\.gif(\\?.*)?"));
     }
 
     public static String write(List<ChatPicture> pictures) {

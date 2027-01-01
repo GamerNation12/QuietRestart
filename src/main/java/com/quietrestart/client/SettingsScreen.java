@@ -27,7 +27,7 @@ public final class SettingsScreen extends Screen {
     private static final int WIDTH = 250, PAD = 12, TABS = 22, TOP = 48, ROW = 16, CONTROL = 84;
     private static final int GAME_HEIGHT = 180; // without tabs
     private static final int HEIGHT = TOP + ROW * (int) Arrays.stream(ServerSetting.values()).filter(SettingsScreen::onServerTab).count() + 28;
-    private static final int WEB_ROW = 22, DISCORD_ROW = 18;
+    private static final int WEB_ROW = 22, DISCORD_ROW = 16;
     private static final long NO_REPLY_MS = 4_000L;
 
     private enum Tab { GAME, SERVER, WEB, DISCORD }

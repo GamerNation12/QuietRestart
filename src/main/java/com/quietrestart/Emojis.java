@@ -4,7 +4,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
-import net.minecraftforge.common.ForgeHooks;
 
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
@@ -158,7 +157,7 @@ public final class Emojis {
         return m.appendTail(out).toString();
     }
 
-    /** For the game's chat: links can be clicked, and emojis say which picture they are. */
+    /** For the game's chat: links can be clicked, mentions stand out, and emojis say which picture they are. */
     static MutableComponent show(String text) {
         MutableComponent out = Component.empty();
         Matcher m = PARTS.matcher(text);
@@ -180,12 +179,12 @@ public final class Emojis {
                     key = "usual:" + found.file();
                 }
             }
-            if (m.start() > done) out.append(ForgeHooks.newChatWithLinks(text.substring(done, m.start())));
+            if (m.start() > done) out.append(Mentions.show(text.substring(done, m.start())));
             out.append(Component.literal(":" + name + ":").withStyle(Style.EMPTY.withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT,
                     Component.literal(":" + name + ":").withStyle(s -> s.withInsertion(MARK + key))))));
             done = m.end();
         }
-        if (done < text.length()) out.append(ForgeHooks.newChatWithLinks(text.substring(done)));
+        if (done < text.length()) out.append(Mentions.show(text.substring(done)));
         return out;
     }
 

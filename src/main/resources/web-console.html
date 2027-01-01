@@ -170,8 +170,31 @@
   .cells button:hover,.cells button:focus-visible{background:var(--line)}
   .gifs{display:flex;gap:8px;align-items:flex-start;padding-top:8px}
   .gifs>div{flex:1;min-width:0;display:grid;gap:8px}
-  .gifs button{display:block;width:100%;min-height:0;padding:0;border:2px solid transparent;border-radius:8px;overflow:hidden;background:var(--raised)}
-  .gifs button:hover,.gifs button:focus-visible{border-color:var(--accent)}
+  .gif{position:relative}
+  .gif>button,.folders button{display:block;width:100%;min-height:0;padding:0;border:2px solid transparent;border-radius:8px;overflow:hidden;background:var(--raised)}
+  .gif>button:hover,.gif>button:focus-visible,.folders button:hover,.folders button:focus-visible{border-color:var(--accent)}
+  .gif>.star{position:absolute;top:6px;right:6px;width:32px;height:32px;border:0;border-radius:6px;background:#000b;color:#fff;font-size:18px;line-height:1;opacity:0}
+  .gif:hover>.star,.gif>.star:focus-visible,.gif>.star[aria-pressed=true]{opacity:1}
+  .gif>.star[aria-pressed=true]{color:#ffc83d}
+  @media(hover:none){.gif>.star{opacity:1}}
+  .folders{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding-top:8px}
+  .folders button{position:relative;height:84px;color:#fff;font-weight:700}
+  .folders img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+  .folders span{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:8px;transition:background .15s}
+  .folders img+span{background:#0009;text-shadow:0 1px 3px #000}
+  .folders button:hover img+span{background:#0006}
+  #back{margin:0 12px 4px;padding:0 4px;min-height:30px;background:none;border:0;text-align:left;font-weight:600}
+  #back[hidden],#offers[hidden]{display:none}
+  #back:hover{color:var(--accent)}
+  #offers{position:absolute;left:16px;bottom:calc(100% - 6px);width:min(320px,calc(100% - 32px));margin:0;padding:4px;list-style:none;background:var(--panel);border:1px solid var(--strong);border-radius:10px;box-shadow:0 16px 48px #000c;z-index:1}
+  #offers li{display:flex;align-items:center;gap:10px;padding:6px 8px;border-radius:6px;cursor:pointer}
+  #offers li[aria-selected=true]{background:var(--line)}
+  #offers .head{width:24px;height:24px;font-size:12px}
+  #offers b,#offers small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #offers small{margin-left:auto;color:var(--sub);font-size:13px}
+  .mention{padding:0 3px;border-radius:4px;background:#5865F240;color:#c3caff;font-weight:600}
+  #log li.ping{background:#ffc83d1c;box-shadow:inset 3px 0 #ffc83d}
+  .mention.mine{background:#ffc83d33;color:#ffdb80}
   .gifs img{display:block;width:100%;height:100%;object-fit:cover}
   #found .none{margin:0;padding:40px 16px;text-align:center;color:var(--sub);text-wrap:balance}
   #hint{padding:8px 12px;border-top:1px solid var(--line);color:var(--sub);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -244,7 +267,8 @@
           <button class="main">Send</button>
           <div id="picker" role="dialog" aria-label="Emojis and GIFs" hidden>
             <div class="top"><input id="find" autocomplete="off" maxlength="50"></div>
-            <div id="groups"></div><div id="found"></div><div id="hint"></div></div></form>
+            <button type="button" id="back" hidden></button><div id="groups"></div><div id="found"></div><div id="hint"></div></div>
+          <ul id="offers" role="listbox" aria-label="People to ping" hidden></ul></form>
       </div>
       <div class="view" id="settingsView" role="tabpanel" aria-labelledby="tabSettings" hidden>
         <div id="settings"></div>
@@ -410,20 +434,32 @@
   const finished=/<(a?):(\w{2,32}):(\d{15,21})>|https?:\/\/[^\s<>]+/g;
   function link(text,url){const a=el('a','',text);a.href=url;a.target='_blank';a.rel='noopener noreferrer';return a;}
   // Text with its links and Discord emojis. A message of only emojis shows them big.
-  function rich(text){
+  const isMe=at=>!!me&&at.toLowerCase()==='@'+me.name.toLowerCase();
+  function rich(text,names){
     const p=el('p');let done=0;
+    const at=names&&new RegExp('('+[...names].sort((a,b)=>b.length-a.length).map(n=>n.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|')+')');
+    const plain=t=>{if(at)t.split(at).forEach((s,i)=>p.append(i%2?el('span','mention'+(isMe(s)?' mine':''),s):s));else p.append(t);};
     for(const m of text.matchAll(finished)){
-      p.append(text.slice(done,m.index));done=m.index+m[0].length;
+      plain(text.slice(done,m.index));done=m.index+m[0].length;
       if(!m[3]){p.append(link(m[0],m[0]));continue;}
       const i=new Image(),from='https://cdn.discordapp.com/emojis/'+m[3];
       i.className='emoji';i.alt=i.title=':'+m[2]+':';i.referrerPolicy='no-referrer';i.draggable=false;
       i.onerror=()=>{if(m[1]&&!i.src.includes('.png'))i.src=from+'.png?size=96';else i.replaceWith(i.alt);};
       i.src=from+(m[1]?'.gif':'.png')+'?size=96';p.append(i);
     }
-    p.append(text.slice(done));
+    plain(text.slice(done));
     const rest=text.replace(finished,m=>m[0]==='<'?'':m).replace(/[\p{Extended_Pictographic}\p{Regional_Indicator}\p{Emoji_Modifier}\u200d\ufe0f\s]/gu,'');
     if(!rest&&text.length<400)p.className='big';
     return p;
+  }
+  // GIFs that stay online. Files sent on Discord don't: their links run out.
+  const lasting=c=>/^https:\/\/(images-ext-[12]\.discordapp\.net\/external\/[^?]+\/https\/)?(static\d?\.klipy\.com|media\d?\.tenor\.com|(media\d?|i)\.giphy\.com)\/\S+$/.test(c.show)&&/\.gif(\?|$)|[?&]format=gif(&|$)/.test(c.show)
+    &&/^https:\/\/((www\.)?(tenor\.com\/view|giphy\.com\/gifs|klipy\.com\/gifs)\/|(static\d?\.klipy|media\d?\.tenor|media\d?\.giphy|i\.giphy)\.com\/[^?]+\.gif)/.test(c.link)&&c.link.length<=400&&c.show.length<=400;
+  function starOf(g){
+    const s=el('button','star');s.type='button';s.gif=g;
+    const show=()=>{const on=saved.has(g);s.textContent=on?'\u2605':'\u2606';s.ariaPressed=on;s.title=s.ariaLabel=on?'Remove from saved':'Save this GIF';};show();
+    s.refresh=show;s.onclick=()=>{saved.toggle(g);document.querySelectorAll('.star').forEach(x=>x.refresh());};
+    return s;
   }
   function pictures(list){
     const d=el('div','pictures');
@@ -431,7 +467,8 @@
       const a=link('',c.link),i=new Image(),by=Math.min(1,360/c.width,280/c.height);
       i.width=Math.round(c.width*by);i.height=Math.round(c.height*by);i.alt='Picture';i.loading='lazy';i.referrerPolicy='no-referrer';
       let next=c.still;i.onerror=()=>{if(next){i.src=next;next='';}else a.replaceChildren('Open the picture');};
-      i.src=c.show;a.append(i);d.append(a);
+      i.src=c.show;a.append(i);
+      const s=lasting(c)?starOf({link:c.link,show:c.show,width:c.width,height:c.height}):null,box=el('div','gif');box.append(a);if(s)box.append(s);d.append(box);
     }
     return d;
   }
@@ -447,7 +484,8 @@
       else if(m.name){
         const d=el('div'),t=el('time','',time(m.id));d.append(el('b','',m.name));
         if(m.tag)d.append(el('span','tag '+m.tag,m.tag==='discord'?'Discord':m.tag));
-        d.append(t);if(m.text)d.append(rich(m.text));
+        d.append(t);if(m.text)d.append(rich(m.text,m.mentions));
+        if(m.mentions&&m.mentions.some(isMe))li.classList.add('ping');
         if(m.pictures)d.append(pictures(m.pictures));
         if(m.files){const p=el('p','files');for(const f of m.files)p.append(link('Open the '+(f.label==='spoiler'?'hidden file':f.label),f.url));d.append(p);}
         li.append(head(m.player,m.name,m.picture),d);
@@ -540,7 +578,7 @@
     $('openEmojis').setAttribute('aria-expanded',what==='emojis');$('openGifs').setAttribute('aria-expanded',what==='gifs');
     $('find').placeholder=choose('Search emojis','Search KLIPY');$('find').setAttribute('aria-label',$('find').placeholder);
     set('hint',choose('Hold Shift to pick more than one','Powered by KLIPY'));
-    $('groups').replaceChildren();$('found').replaceChildren(el('p','none','Loading...'));$('find').focus();
+    $('groups').replaceChildren();$('back').hidden=true;$('found').replaceChildren(el('p','none','Loading...'));$('find').focus();
     const mine=++ask;
     try{
       const [mineToo,all]=await Promise.all([get('/api/picker'),usual||fetch('/emojis.json').then(r=>r.json())]);
@@ -549,14 +587,56 @@
     }catch(e){if(mine===ask)$('found').replaceChildren(el('p','none','Could not load this. Close it and try again.'));return;}
     if(mine===ask)refill();
   }
-  function refill(){if(picking==='gifs')findGifs(1);else showEmojis();}
+  function refill(){const q=$('find').value.trim();if(picking!=='gifs')showEmojis();else if(q)openGifs(q,()=>findGifs(1,q));else showFolders();}
+  const saved={all(){try{return (JSON.parse(store.get('gifs'))||[]).filter(g=>g&&g.link&&g.show);}catch(e){return [];}},
+    has(g){return this.all().some(x=>x.link===g.link);},
+    toggle(g){const l=this.all(),rest=l.filter(x=>x.link!==g.link);if(rest.length===l.length)rest.unshift(g);store.set('gifs',JSON.stringify(rest.slice(0,200)));}};
+  function openGifs(title,show){$('back').hidden=false;$('back').textContent='\u2039 '+title;show();}
+  $('back').onclick=()=>{$('find').value='';showFolders();$('find').focus();};
+  // Kept for a day, as a free key only allows 100 questions an hour.
+  async function categories(){
+    try{const c=JSON.parse(store.get('gifGroups'));if(c&&c.key===gifKey&&Date.now()-c.at<864e5)return c.list;}catch(e){}
+    try{
+      const r=await fetch('https://api.klipy.com/api/v1/'+encodeURIComponent(gifKey)+'/gifs/categories',{referrerPolicy:'no-referrer'});
+      if(!r.ok)return [];
+      const list=(await r.json()).data.categories.filter(c=>c.category).map(c=>({name:c.category,find:c.query||c.category,image:/^https:\/\/static\d?\.klipy\.com\//.test(c.preview_url)?c.preview_url:''}));
+      if(list.length)store.set('gifGroups',JSON.stringify({key:gifKey,at:Date.now(),list}));
+      return list;
+    }catch(e){return [];}
+  }
+  async function showFolders(){
+    const box=$('found'),mine=++ask;$('back').hidden=true;box.onscroll=null;
+    if(!gifKey){findGifs(1,'');return;}
+    const list=await categories();if(mine!==ask)return;
+    const folder=(name,image,open)=>{
+      const b=el('button');b.type='button';
+      if(image){const i=new Image();i.alt='';i.loading='lazy';i.referrerPolicy='no-referrer';i.src=image;b.append(i);}
+      b.append(el('span','',name));b.onclick=open;return b;
+    };
+    const mineToo=saved.all(),all=el('div','folders');
+    all.append(folder('\u2605 Saved',mineToo.length?mineToo[0].show:'',()=>openGifs('Saved',showSaved)),folder('Popular','',()=>openGifs('Popular',()=>findGifs(1,''))),
+      ...list.map(c=>folder(c.name,c.image,()=>{$('find').value=c.find;refill();})));
+    box.replaceChildren(all);box.scrollTop=0;
+  }
+  function showSaved(){
+    ask++;const box=$('found'),list=saved.all();box.onscroll=null;box.scrollTop=0;
+    if(!list.length){box.replaceChildren(el('p','none','Nothing saved yet. Click the star on a GIF, here or in the chat.'));return;}
+    const w=wallOf();box.replaceChildren(w);for(const g of list)addGif(w,g,'GIF');
+  }
+  function wallOf(){const w=el('div','gifs');w.append(el('div'),el('div'));w.tall=[0,0];return w;}
+  function addGif(wall,g,title){
+    const d=el('div','gif'),b=el('button'),s=starOf(g),i=new Image(),ratio=g.height/g.width,to=wall.tall[1]<wall.tall[0]?1:0;
+    b.type='button';b.title=b.ariaLabel=title;i.alt='';i.loading='lazy';i.referrerPolicy='no-referrer';b.style.aspectRatio=Math.max(.6,Math.min(3,1/ratio));
+    i.src=g.show;b.append(i);wall.tall[to]+=Math.min(1.7,ratio)+.05;d.append(b,s);wall.children[to].append(d);
+    b.onclick=async()=>{closePicker();$('say').focus();if(await post('/api/gif',JSON.stringify(g)))toEnd(true);};
+  }
   function face(e){if(!e.image)return e.text;const i=new Image();i.alt=e.name;i.loading='lazy';i.referrerPolicy='no-referrer';i.src=e.image;return i;}
   function showEmojis(){
     const groups=Object.entries(usual).map(([n,l])=>[n,l.map(x=>{const [text,...names]=x.split(' ');return {text,names,name:':'+names[0]+':'};})]);
     const all=own.concat(...groups.map(g=>g[1])),q=$('find').value.trim().toLowerCase().replace(/ /g,'_').replace(/:/g,'');
     let recent=[];try{recent=JSON.parse(store.get('emojis'))||[];}catch(e){}
     const shown=q?[['',all.map(e=>[e,Math.min(...e.names.map(n=>n===q?0:n.startsWith(q)?1:n.includes(q)?2:3))]).filter(x=>x[1]<3).sort((a,b)=>a[1]-b[1]).map(x=>x[0])]]
-      :[['Recent',recent.map(t=>all.find(e=>e.text===t)).filter(Boolean)],['Server',own],...groups].filter(g=>g[1].length);
+      :[['Recent',recent.map(t=>all.find(e=>e.text===t)).filter(Boolean)],['Discord',own],...groups].filter(g=>g[1].length);
     const box=$('found'),heads=[];box.scrollTop=0;
     if(!shown.length||!shown[0][1].length){box.replaceChildren(el('p','none','No emojis found.'));$('groups').replaceChildren();return;}
     box.replaceChildren(...shown.flatMap(([name,list])=>{
@@ -579,8 +659,8 @@
     let recent=[];try{recent=JSON.parse(store.get('emojis'))||[];}catch(x){}
     store.set('emojis',JSON.stringify([e.text,...recent.filter(x=>x!==e.text)].slice(0,18)));
   }
-  async function findGifs(page){
-    const box=$('found'),q=$('find').value.trim(),mine=++ask;
+  async function findGifs(page,q){
+    const box=$('found'),mine=++ask;
     box.onscroll=null;
     if(!gifKey){box.replaceChildren(el('p','none',me&&me.operator?'GIF search needs a free key. In Minecraft, open the chat, click GIF and follow the steps there.':'GIF search isn\'t set up on this server yet.'));return;}
     if(page===1)box.replaceChildren(el('p','none','Loading...'));
@@ -594,16 +674,13 @@
     if(mine!==ask)return;
     if(!data||!Array.isArray(data.data)){if(page===1)box.replaceChildren(el('p','none',wrong));else toast(wrong,true);return;}
     let wall=box.querySelector('.gifs');
-    if(page===1){wall=el('div','gifs');wall.append(el('div'),el('div'));wall.tall=[0,0];box.replaceChildren(wall);box.scrollTop=0;}
+    if(page===1){wall=wallOf();box.replaceChildren(wall);box.scrollTop=0;}
     for(const g of data.data){
       const f=g.file,large=f&&(f.md||f.hd),small=f&&(f.sm||f.md);if(!large||!large.gif||!small||!small.gif)continue;
-      const b=el('button'),i=new Image(),ratio=large.gif.height/large.gif.width,to=wall.tall[1]<wall.tall[0]?1:0;
-      b.type='button';b.title=b.ariaLabel=g.title||'GIF';i.alt='';i.loading='lazy';i.referrerPolicy='no-referrer';b.style.aspectRatio=Math.max(.6,Math.min(3,1/ratio));
-      i.src=small.gif.url;b.append(i);wall.tall[to]+=Math.min(1.7,ratio)+.05;wall.children[to].append(b);
-      b.onclick=async()=>{closePicker();$('say').focus();if(await post('/api/gif',JSON.stringify({link:large.gif.url,show:small.gif.url,width:large.gif.width,height:large.gif.height})))toEnd(true);};
+      addGif(wall,{link:large.gif.url,show:small.gif.url,width:large.gif.width,height:large.gif.height},g.title||'GIF');
     }
     if(!wall.querySelector('button')){box.replaceChildren(el('p','none','No GIFs found.'));return;}
-    if(data.has_next)box.onscroll=()=>{if(box.scrollHeight-box.scrollTop-box.clientHeight<300)findGifs(page+1);};
+    if(data.has_next)box.onscroll=()=>{if(box.scrollHeight-box.scrollTop-box.clientHeight<300)findGifs(page+1,q);};
   }
   $('openEmojis').onclick=()=>openPicker('emojis');$('openGifs').onclick=()=>openPicker('gifs');
   $('find').oninput=()=>{clearTimeout(findTimer);findTimer=setTimeout(()=>{if(picking&&usual)refill();},picking==='gifs'?450:80);};
@@ -615,6 +692,51 @@
   $('picker').addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();closePicker();$('say').focus();}});
   $('say').addEventListener('input',()=>{spot=null;});
   document.addEventListener('pointerdown',e=>{if(picking&&!$('picker').contains(e.target)&&!e.target.closest('.pick'))closePicker();});
+
+  // "@" offers the people to ping: players in the game, and everyone on the Discord server.
+  let offer=[],at=0,from=-1,wanted=null,shut=null,found=[],askTimer;
+  const typing=()=>{
+    const t=$('say'),before=t.value.slice(0,t.selectionStart);
+    if(before.startsWith('/')||document.activeElement!==t)return null;
+    const m=/(?<![\w@])@([^\s@]+(?: [^\s@]*){0,2})?$/.exec(before);if(!m)return null;
+    from=m.index;return (m[1]||'').length>32?null:m[1]||'';
+  };
+  function hidePeople(){offer=[];$('offers').hidden=true;}
+  function drawPeople(){
+    const q=wanted.toLowerCase(),fits=n=>n.toLowerCase().startsWith(q);
+    offer=(status&&status.players||[]).filter(p=>fits(p.name)&&(!me||p.name!==me.name)).slice(0,4).map(p=>({insert:p.name,name:p.name,note:'In game',id:p.id||p.uuid}));
+    for(const p of found)if(offer.length<8&&(fits(p.name)||fits(p.user))&&!offer.some(o=>o.insert.toLowerCase()===p.insert.toLowerCase()))offer.push({insert:p.insert,name:p.name,note:p.user,picture:p.picture});
+    at=Math.min(at,Math.max(0,offer.length-1));
+    $('offers').hidden=!offer.length||shut===wanted;
+    $('offers').replaceChildren(...offer.map((o,i)=>{
+      const li=el('li');li.setAttribute('role','option');li.ariaSelected=i===at;li.append(head(o.id,o.name,o.picture),el('b','',o.name),el('small','',o.note));
+      li.onpointerdown=e=>{e.preventDefault();ping(o);};li.onpointermove=()=>{if(at!==i){at=i;[...$('offers').children].forEach((c,k)=>c.ariaSelected=k===at);}};
+      return li;
+    }));
+  }
+  function people(){
+    const now=typing();
+    if(now===null){wanted=shut=null;clearTimeout(askTimer);hidePeople();return;}
+    if(now===wanted)return;
+    wanted=now;at=0;drawPeople();clearTimeout(askTimer);
+    askTimer=setTimeout(async()=>{try{const l=await get('/api/people?q='+encodeURIComponent(now));if(wanted===now){found=l;drawPeople();}}catch(e){}},180);
+  }
+  function ping(o){
+    const t=$('say'),end=t.selectionStart,add='@'+o.insert+' ';
+    if(t.value.length-(end-from)+add.length>t.maxLength)return;
+    t.setRangeText(add,from,end,'end');wanted=null;hidePeople();t.focus();
+  }
+  $('say').addEventListener('input',people);$('say').addEventListener('click',people);
+  $('say').addEventListener('keyup',e=>{if(e.key.startsWith('Arrow')||e.key==='Home'||e.key==='End')people();});
+  $('say').addEventListener('blur',()=>{wanted=null;hidePeople();});
+  $('say').addEventListener('keydown',e=>{
+    if($('offers').hidden||!offer.length)return;
+    if(e.key==='ArrowUp'||e.key==='ArrowDown'){at=(at+(e.key==='ArrowUp'?-1:1)+offer.length)%offer.length;drawPeople();}
+    else if(e.key==='Escape'){shut=wanted;drawPeople();}
+    else if(e.key==='Tab'||e.key==='Enter'&&wanted&&offer[at].insert.toLowerCase()!==wanted.toLowerCase())ping(offer[at]);
+    else return;
+    e.preventDefault();e.stopImmediatePropagation();
+  },true);
   $('logout').onclick=()=>post('/api/logout');
   $('vote').onclick=()=>post('/api/vote');
   $('cancel').onclick=()=>post('/api/cancel');

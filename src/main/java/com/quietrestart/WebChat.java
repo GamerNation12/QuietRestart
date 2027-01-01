@@ -52,7 +52,7 @@ public final class WebChat {
 
     /** {@code tag} says where a message came from if not the game. {@code picture} is only for people from Discord. {@code only} is set for command output, which just that player sees. */
     private record Line(long id, UUID player, String name, String text, String tag, String picture, UUID only,
-                        List<ChatPicture> pictures, List<DiscordText.File> files) {}
+                        List<ChatPicture> pictures, List<DiscordText.File> files, List<String> mentions) {}
 
     private static final Deque<Line> lines = new ArrayDeque<>(), output = new ArrayDeque<>();
     private static final Map<UUID, Long> busyUntil = new HashMap<>();
@@ -72,13 +72,14 @@ public final class WebChat {
 
     private static synchronized void add(UUID player, String name, String text, String tag, String picture,
                                          List<ChatPicture> pictures, List<DiscordText.File> files) {
-        lines.add(new Line(nextId(), player, name, text, tag, picture, null, pictures, files));
+        lines.add(new Line(nextId(), player, name, text, tag, picture, null, pictures, files,
+                name == null ? List.of() : Mentions.in(text)));
         if (lines.size() > KEEP) lines.remove();
     }
 
     /** Something only this player sees on the page, like what a command answered. */
     static synchronized void tell(UUID player, String text) {
-        output.add(new Line(nextId(), null, null, text, null, "", player, List.of(), List.of()));
+        output.add(new Line(nextId(), null, null, text, null, "", player, List.of(), List.of(), List.of()));
         if (output.size() > KEEP) output.remove();
     }
 
@@ -105,6 +106,7 @@ public final class WebChat {
             if (!l.picture.isEmpty()) o.addProperty("picture", l.picture);
             if (!l.pictures.isEmpty()) o.add("pictures", GSON.toJsonTree(l.pictures));
             if (!l.files.isEmpty()) o.add("files", GSON.toJsonTree(l.files));
+            if (!l.mentions.isEmpty()) o.add("mentions", GSON.toJsonTree(l.mentions));
             if (l.only != null) o.addProperty("output", true);
             out.add(o);
         }
@@ -194,7 +196,7 @@ public final class WebChat {
         UUID id = event.getPlayer().getUUID();
         String name = event.getPlayer().getGameProfile().getName(), text = event.getMessage().getString(), typed = event.getRawText();
         if (text.equals(typed)) { // no other mod changed it
-            if (Emojis.hasNamed(typed)) event.setMessage(Emojis.show(typed));
+            if (Emojis.hasNamed(typed) || Mentions.isIn(typed)) event.setMessage(Emojis.show(typed));
         } else typed = text;
         text = Emojis.finish(typed);
         add(id, name, text, null);

@@ -48,6 +48,8 @@ public enum ServerSetting {
             "Posts what players write, with their name and head."),
     DISCORD_IN_GAME(QuietRestartConfig.DISCORD_IN_GAME, SWITCH, "Discord in the game",
             "Everyone in the game sees what people write in the channel."),
+    DISCORD_PINGS(QuietRestartConfig.DISCORD_PINGS, SWITCH, "Pings",
+            "Players can ping people on Discord by writing @name. Nobody can ping everyone or a role."),
     DISCORD_EVENTS(QuietRestartConfig.DISCORD_EVENTS, SWITCH, "Joins and deaths",
             "Posts when players join, leave, die and earn advancements."),
     DISCORD_STATUS(QuietRestartConfig.DISCORD_STATUS, SWITCH, "Server status",
@@ -135,7 +137,7 @@ public enum ServerSetting {
 
     /** Only the player who manages the Discord bot gets to see these. */
     public boolean isDiscord() {
-        return this == DISCORD_CHAT || this == DISCORD_IN_GAME || this == DISCORD_EVENTS || this == DISCORD_STATUS
+        return this == DISCORD_CHAT || this == DISCORD_IN_GAME || this == DISCORD_PINGS || this == DISCORD_EVENTS || this == DISCORD_STATUS
                 || this == DISCORD_COMMANDS;
     }
 

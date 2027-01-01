@@ -24,6 +24,7 @@ public final class QuietRestartConfig {
     public static final ForgeConfigSpec.ConfigValue<String> WEB_ADDRESS;
     public static final ForgeConfigSpec.BooleanValue DISCORD_CHAT;
     public static final ForgeConfigSpec.BooleanValue DISCORD_IN_GAME;
+    public static final ForgeConfigSpec.BooleanValue DISCORD_PINGS;
     public static final ForgeConfigSpec.BooleanValue DISCORD_EVENTS;
     public static final ForgeConfigSpec.BooleanValue DISCORD_STATUS;
     public static final ForgeConfigSpec.BooleanValue DISCORD_COMMANDS;
@@ -88,6 +89,8 @@ public final class QuietRestartConfig {
                 .define("postChat", true);
         DISCORD_IN_GAME = b.comment("Show the connected channel's messages in the game.")
                 .define("showInGame", true);
+        DISCORD_PINGS = b.comment("Let players ping people on Discord by writing @name. Never everyone, and never a role.")
+                .define("pings", true);
         DISCORD_EVENTS = b.comment("Post when players join, leave, die and earn advancements.")
                 .define("postPlayerEvents", true);
         DISCORD_STATUS = b.comment("Post restart votes, restarts, and when the server goes online or offline.")
@@ -104,7 +107,7 @@ public final class QuietRestartConfig {
         SPEC = b.build();
         ALL = List.of(VOTE_PERCENT, VOTE_WINDOW_SECONDS, VOTE_COUNTDOWN_SECONDS, EMPTY_RESTART, EMPTY_LIMIT_SECONDS,
                 EMPTY_NEEDS_VISIT, AUTO_UPDATE, UPDATE_RESTART, OFFLINE_SKINS, HOST_RESTART, WEB_ENABLED, WEB_PORT, WEB_CHAT, WEB_COMMANDS, WEB_ADDRESS,
-                DISCORD_CHAT, DISCORD_IN_GAME, DISCORD_EVENTS, DISCORD_STATUS, DISCORD_COMMANDS, KLIPY_KEY);
+                DISCORD_CHAT, DISCORD_IN_GAME, DISCORD_PINGS, DISCORD_EVENTS, DISCORD_STATUS, DISCORD_COMMANDS, KLIPY_KEY);
     }
 
     private QuietRestartConfig() {}

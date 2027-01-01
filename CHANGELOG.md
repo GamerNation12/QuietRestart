@@ -2,6 +2,16 @@
 
 The section for each version becomes the description of its GitHub release.
 
+## 1.5.22
+
+### ✨ New
+- **Ping people:** type `@` in the chat, in Minecraft or on the web page, and pick someone from the list. People on your Discord server get a real ping there. Players in the game hear a bell, and their name lights up. It never pings everyone or a role, and **Pings** in `/qr settings` > **Discord** turns off pings to Discord.
+- **GIF categories:** the GIF picker now opens with popular GIFs and categories to browse.
+- **Saved GIFs:** click the star on a GIF to keep it under **Saved**. To save one from the chat, right-click it in Minecraft, or click its star on the web page. So you can post your Discord favorites in the connected channel and save them. Minecraft and the web page each keep their own list.
+
+### 🔧 Improved
+- **More Discord emojis:** you can use the emojis of every Discord server your bot is in, not just the one with the chat.
+
 ## 1.5.21
 
 ### ✨ New

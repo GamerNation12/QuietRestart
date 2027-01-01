@@ -93,6 +93,7 @@ public final class WebConsole {
         });
         http.createContext("/emojis.json", WebConsole::handleEmojis);
         http.createContext("/api/picker", WebConsole::handlePicker);
+        http.createContext("/api/people", WebConsole::handlePeople);
         http.createContext("/api/vote", ex -> {
             if (isOwnPost(ex)) act(ex, false, (user, text) -> RestartManager.voteFromWeb(user.inGame()));
         });
@@ -284,6 +285,16 @@ public final class WebConsole {
         if (json == null) sendError(ex, 503, "The server did not respond in time.");
         else if (json.isEmpty()) sendError(ex, 403, "Log in first.");
         else send(ex, 200, JSON, json);
+    }
+
+    /** Who could be meant by "@...". The names of people on Discord are only for players. */
+    private static void handlePeople(HttpExchange ex) throws IOException {
+        if (!isGet(ex)) return;
+        String key = key(ex), query = ex.getRequestURI().getQuery();
+        String user = runOnServer(() -> WebLogins.user(mcServer, key) == null ? "" : "yes");
+        if (user == null) sendError(ex, 503, "The server did not respond in time.");
+        else if (user.isEmpty()) sendError(ex, 403, "Log in first.");
+        else send(ex, 200, JSON, Mentions.forWeb(query != null && query.startsWith("q=") ? query.substring(2) : ""));
     }
 
     private static void handleLogo(HttpExchange ex) throws IOException {
