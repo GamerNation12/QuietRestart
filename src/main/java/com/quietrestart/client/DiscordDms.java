@@ -12,8 +12,10 @@ import net.minecraftforge.fml.loading.FMLPaths;
 import org.slf4j.Logger;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -26,6 +28,9 @@ import java.util.Map;
  */
 @Mod.EventBusSubscriber(modid = QuietRestart.MOD_ID, value = Dist.CLIENT)
 final class DiscordDms {
+    /** The number of the mod's own Discord app, which isn't a secret. Empty: players enter one themselves. */
+    static final String APP = "";
+
     enum State { NO_FILE, LOGGED_OUT, LOGGING_IN, CONNECTED }
 
     record Message(long id, boolean mine, String name, String text, long at) {}
@@ -78,17 +83,33 @@ final class DiscordDms {
         return FMLPaths.CONFIGDIR.get().resolve("quietrestart-dms");
     }
 
-    /** Looks for Discord's file again. */
+    static String app() {
+        return APP.isEmpty() ? GuiStyle.discordApp : APP;
+    }
+
+    static boolean isSupported() {
+        return Util.getPlatform() == Util.OS.WINDOWS && System.getProperty("os.arch", "").equals("amd64");
+    }
+
+    /** Windows can only load a file from disk, so the one inside the mod gets copied out. */
+    private static void unpack(Path file) throws IOException {
+        if (Files.isRegularFile(file) && DiscordSdk.isGenuine(file)) return;
+        try (InputStream in = DiscordDms.class.getResourceAsStream("/discord/" + DiscordSdk.FILE)) {
+            if (in == null) return; // built from the public source, which doesn't have it
+            Files.createDirectories(file.getParent());
+            Files.copy(in, file, StandardCopyOption.REPLACE_EXISTING);
+        }
+    }
+
+    /** Gets Discord's file ready. */
     static void look() {
         if (sdk != null) return;
         problem = "";
-        if (Util.getPlatform() != Util.OS.WINDOWS) {
-            problem = "This only works on Windows for now.";
-            return;
-        }
+        if (!isSupported()) return;
         Path file = folder().resolve(DiscordSdk.FILE);
-        if (!Files.isRegularFile(file)) return;
         try {
+            unpack(file);
+            if (!Files.isRegularFile(file)) return;
             sdk = new DiscordSdk(file);
             sdk.call("Client_SetStatusChangedCallback", sdk.client, sdk.always((DiscordSdk.Status) DiscordDms::onStatus), null, null);
             sdk.call("Client_SetMessageDeletedCallback", sdk.client, sdk.always((DiscordSdk.Deleted) (id, channel, user) -> remove(id)), null, null);
@@ -107,9 +128,9 @@ final class DiscordDms {
     /** When the game starts, with the login from last time. */
     private static void start() {
         GuiStyle.ensureLoaded();
-        if (GuiStyle.discordApp.isEmpty() || !DiscordLogin.exists()) return;
+        if (app().isEmpty() || !DiscordLogin.exists()) return;
         look();
-        if (state == State.LOGGED_OUT) resume(Long.parseUnsignedLong(GuiStyle.discordApp));
+        if (state == State.LOGGED_OUT) resume(Long.parseUnsignedLong(app()));
     }
 
     private static boolean resume(long id) {

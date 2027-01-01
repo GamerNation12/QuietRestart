@@ -66,7 +66,7 @@ final class DiscordSdk {
         call("Client_Init", client);
     }
 
-    private static boolean isGenuine(Path file) throws IOException {
+    static boolean isGenuine(Path file) throws IOException {
         try {
             return SHA256.equals(HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(file))));
         } catch (GeneralSecurityException e) {

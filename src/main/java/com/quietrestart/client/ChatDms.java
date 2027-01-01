@@ -214,7 +214,7 @@ final class ChatDms {
         text = text.strip();
         Person p = person();
         if (text.isEmpty()) return;
-        if (DiscordDms.state == State.LOGGED_OUT && GuiStyle.discordApp.isEmpty()) {
+        if (DiscordDms.state == State.LOGGED_OUT && DiscordDms.app().isEmpty()) {
             if (text.matches("\\d{15,20}")) {
                 GuiStyle.setDiscordApp(text);
                 DiscordDms.problem = "";
@@ -246,8 +246,8 @@ final class ChatDms {
                 }
             }
             case LOGGED_OUT -> {
-                if (GuiStyle.discordApp.isEmpty()) Util.getPlatform().openUri(PORTAL);
-                else DiscordDms.logIn(Long.parseUnsignedLong(GuiStyle.discordApp));
+                if (DiscordDms.app().isEmpty()) Util.getPlatform().openUri(PORTAL);
+                else DiscordDms.logIn(Long.parseUnsignedLong(DiscordDms.app()));
             }
             case LOGGING_IN -> DiscordDms.logOut();
             case CONNECTED -> {}
@@ -263,12 +263,12 @@ final class ChatDms {
     }
 
     private static void drawSetup(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        boolean noApp = GuiStyle.discordApp.isEmpty();
+        boolean noApp = DiscordDms.app().isEmpty();
         String title, text, button, other = "";
         switch (DiscordDms.state) {
             case NO_FILE -> {
-                title = "One file is missing";
-                text = "Put " + DiscordSdk.FILE + " in this folder, then look again. It's Discord's own file for DMs in games.";
+                title = DiscordDms.isSupported() ? "One file is missing" : "Your Discord DMs, in Minecraft";
+                text = !DiscordDms.isSupported() ? "Discord's part of this only runs on Windows for now." : "Put " + DiscordSdk.FILE + " in this folder, then look again. It's Discord's own file for DMs in games.";
                 button = "Open the folder";
                 other = "Look again";
             }
@@ -282,7 +282,7 @@ final class ChatDms {
                 text = noApp ? "Paste your Application ID in the chat box below and press Enter. It's on your app's General Information page."
                         : "Messages come from your own account. The server can't see them, and you stay logged in until you press Log out.";
                 button = noApp ? "Open Discord's page" : "Log in with Discord";
-                other = noApp ? "" : "Use another app";
+                other = noApp || !DiscordDms.APP.isEmpty() ? "" : "Use another app";
             }
         }
         int mid = 2 + w() / 2, y = top() + Math.max(8, h() / 2 - 62);
@@ -334,7 +334,7 @@ final class ChatDms {
 
     private static String hint() {
         Person p = person();
-        if (DiscordDms.state == State.LOGGED_OUT && GuiStyle.discordApp.isEmpty()) return "Application ID";
+        if (DiscordDms.state == State.LOGGED_OUT && DiscordDms.app().isEmpty()) return "Application ID";
         return DiscordDms.state != State.CONNECTED ? "" : p == null ? "Choose someone first" : "Message " + p.name + " on Discord";
     }
 

@@ -5,3 +5,5 @@ run/
 run-data/
 .idea/
 *.iml
+# Discord's own file, which may only be shared inside the finished mod
+private/

@@ -43,6 +43,16 @@ jobs:
           distribution: temurin
           java-version: 17
 
+      # Discord only allows its file inside the finished mod, so here it's encrypted.
+      - name: Unlock Discord's file
+        if: steps.version.outputs.new
+        env:
+          DISCORD_SDK_KEY: ${{ secrets.DISCORD_SDK_KEY }}
+        run: |
+          mkdir -p private
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -pass env:DISCORD_SDK_KEY -in discord-sdk.enc | tar -xz -C private
+          grep -q "$(sha256sum private/discord/discord_partner_sdk.dll | cut -c1-64)" src/main/java/com/quietrestart/client/DiscordSdk.java
+
       - name: Build
         if: steps.version.outputs.new
         run: java -cp gradle/wrapper/gradle-wrapper.jar org.gradle.wrapper.GradleWrapperMain clean build --console=plain
