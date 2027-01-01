@@ -88,20 +88,25 @@ final class WebLogins {
         String wanted = typed.toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]", "");
         Code code = codes.remove(wanted);
         long now = System.currentTimeMillis();
-        if (code == null || code.until < now) return null;
+        return code == null || code.until < now ? null : logIn(code.id, code.name);
+    }
+
+    /** A browser key for a player who proved who they are. */
+    static synchronized String logIn(UUID id, String name) {
+        long now = System.currentTimeMillis();
         byte[] random = new byte[32];
         RANDOM.nextBytes(random);
         String key = Base64.getUrlEncoder().withoutPadding().encodeToString(random);
         Login login = new Login();
-        login.id = code.id;
-        login.name = code.name;
-        login.skin = WebSkins.urlOf(code.id);
+        login.id = id;
+        login.name = name;
+        login.skin = WebSkins.urlOf(id);
         login.until = now + LOGIN_MS;
         Map<String, Login> all = all();
         all.values().removeIf(l -> l.until < now);
-        long mine = all.values().stream().filter(l -> l.id.equals(code.id)).count();
+        long mine = all.values().stream().filter(l -> l.id.equals(id)).count();
         for (Iterator<Login> it = all.values().iterator(); mine >= MAX_PER_PLAYER && it.hasNext(); ) {
-            if (it.next().id.equals(code.id)) { // the oldest comes first
+            if (it.next().id.equals(id)) { // the oldest comes first
                 it.remove();
                 mine--;
             }

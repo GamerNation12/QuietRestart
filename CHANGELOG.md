@@ -2,6 +2,22 @@
 
 The section for each version becomes the description of its GitHub release.
 
+## 1.6.0
+
+### ✨ New
+- **Replies:** answer a message in the game, on the web page or on Discord. The message you answer shows in small letters above yours. In Minecraft, open the chat and click the message.
+- **Reactions:** put an emoji on a message, and everyone sees it in all three places.
+- **Private messages:** `/msg` also reaches people who are only on the web page, and they can write back.
+- **Chat history:** when you join, you see the last messages. Operators can turn it off in `/qr settings`.
+- **Missed pings:** if someone pings you while you're away, you see it when you join.
+- **Favorite emojis:** right-click an emoji in the picker, in the game or on the web page. Favorites come first.
+- **More for connected Discord accounts:** what you write on Discord shows your player's name and head. Private messages reach you on Discord while you're away, and you can answer there. You can log in to the web page with Discord, and `/vote` on Discord counts as your vote while you're playing.
+- **Wiki:** the web page explains every feature and command, and you can search it.
+- **Update channel:** choose **Beta** in `/qr settings` to get test versions early. **Stable** only gets finished ones. The server and every player choose their own.
+
+### 🔧 Improved
+- **Emoji picker:** larger emojis, and a preview with the name of the one you point at.
+
 ## 1.5.23
 
 ### ✨ New

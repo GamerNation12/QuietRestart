@@ -36,7 +36,7 @@ public final class Picker {
                 answer(player);
             }
             case GIF -> {
-                String error = WebChat.gif(player.getServer(), player.getUUID(), player.getGameProfile().getName(), player, false, packet.value());
+                String error = WebChat.gif(player.getServer(), player.getUUID(), player.getGameProfile().getName(), player, false, packet.value(), 0L);
                 if (error != null) player.sendSystemMessage(RestartMessages.status(error));
             }
         }

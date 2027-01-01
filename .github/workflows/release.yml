@@ -1,10 +1,11 @@
 # Publishes a release whenever mod_version in gradle.properties is one that hasn't been released yet.
 # Servers and players that have the mod then update themselves from it.
+# The beta branch publishes test versions like 1.6.0-beta.2, which only reach the Beta update channel.
 name: Release
 
 on:
   push:
-    branches: [main]
+    branches: [main, beta]
   workflow_dispatch:
 
 permissions:
@@ -25,6 +26,11 @@ jobs:
         run: |
           version=$(sed -n 's/^mod_version=//p' gradle.properties | tr -d '[:space:]')
           echo "version=$version" >> "$GITHUB_OUTPUT"
+          # A test version must never reach everyone, and a finished one never comes from the beta branch.
+          case "$GITHUB_REF_NAME/$version" in
+            beta/*-beta.*) ;;
+            */*-*|beta/*) echo "::error::$version can't be published from the $GITHUB_REF_NAME branch."; exit 1 ;;
+          esac
           if gh release view "v$version" >/dev/null 2>&1; then
             echo "v$version is already released. Raise mod_version to publish a new one."
           else
@@ -58,10 +64,16 @@ jobs:
           printf '{"homepage":"https://github.com/%s/releases/latest","promos":{"%s-recommended":"%s","%s-latest":"%s"}}\n' \
             "$GITHUB_REPOSITORY" "$mc" "$v" "$mc" "$v" > update.json
           # The release description is this version's section of CHANGELOG.md.
-          awk -v v="$v" '/^## /{ found = ($2 == v); next } found' CHANGELOG.md | tr -d '\r' > notes.md
+          awk -v v="${v%%-*}" '/^## /{ found = ($2 == v); next } found' CHANGELOG.md | tr -d '\r' > notes.md
           if ! grep -q '[^[:space:]]' notes.md; then
             echo "::warning::CHANGELOG.md has no section for $v"
             echo "QuietRestart $v" > notes.md
           fi
           printf '\n---\n**Install:** put `quietrestart-%s.jar` in the `mods` folder on the server and every player'"'"'s PC (Minecraft %s, Forge). Version 1.5.0 and later update themselves.\n' "$v" "$mc" >> notes.md
-          gh release create "v$v" "build/libs/quietrestart-$v.jar" update.json --target "$GITHUB_SHA" --title "QuietRestart $v" --notes-file notes.md
+          files=("build/libs/quietrestart-$v.jar" update.json); kind=--latest
+          if [[ "$v" == *-* ]]; then
+            kind=--prerelease; files=("build/libs/quietrestart-$v.jar")
+            { printf '**This is a test version and can have bugs.** To get these by themselves, set the update channel to Beta in `/qr settings`.\n\n'; cat notes.md; } > beta.md
+            mv beta.md notes.md
+          fi
+          gh release create "v$v" "${files[@]}" "$kind" --target "$GITHUB_SHA" --title "QuietRestart $v" --notes-file notes.md

@@ -192,7 +192,7 @@ public final class RestartManager {
             switch (r.outcome()) {
                 case INSTALLED -> src.sendSuccess(() -> RestartMessages.updateReady(r.version()), true);
                 case UP_TO_DATE -> src.sendSuccess(() -> RestartMessages.status(
-                        "Version " + r.version() + " is the newest."), false);
+                        Updater.upToDate() + " This is " + r.version() + ", on the " + (Updater.isBeta() ? "Beta" : "Stable") + " channel."), false);
                 case FAILED -> src.sendFailure(Component.literal("Could not update: " + r.detail()));
             }
         }, src.getServer());
@@ -346,6 +346,10 @@ public final class RestartManager {
     }
 
     /** A vote from the web console counts like one in the game. Returns what went wrong, or null. */
+    static boolean hasVoted(UUID player) {
+        return voters.containsKey(player);
+    }
+
     static String voteFromWeb(ServerPlayer player) {
         if (player == null) return "Join the game to vote.";
         if (!enabled) return "Voting is paused.";

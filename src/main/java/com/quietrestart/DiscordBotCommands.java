@@ -47,6 +47,7 @@ final class DiscordBotCommands {
         restart.add("options", options);
         return List.of(command("players", "See who is on the Minecraft server", false),
                 command("status", "See how the Minecraft server is doing", false),
+                command("vote", "Vote to restart the Minecraft server while you play, or take your vote back", false),
                 restart, command("cancel", "Stop a restart or a vote on the Minecraft server", true));
     }
 
@@ -126,6 +127,8 @@ final class DiscordBotCommands {
                 return players(mc);
             case "status":
                 return status(mc);
+            case "vote":
+                return vote(mc, d);
             case "restart":
             case "cancel":
                 break;
@@ -162,6 +165,19 @@ final class DiscordBotCommands {
         } catch (RuntimeException e) {
             return false;
         }
+    }
+
+    private static JsonObject vote(MinecraftServer mc, JsonObject d) {
+        var link = DiscordLinks.find(DiscordBridge.text(d.getAsJsonObject("member").getAsJsonObject("user"), "id"));
+        if (link == null) return refuse("Connect your account first. Type /qr login in Minecraft, open the link and press Connect Discord.");
+        boolean before = RestartManager.hasVoted(link.getKey());
+        String problem = RestartManager.voteFromWeb(mc.getPlayerList().getPlayer(link.getKey()));
+        if (problem != null) return refuse(problem);
+        JsonObject now = JsonParser.parseString(RestartManager.statusJson(mc)).getAsJsonObject();
+        String name = DiscordText.escape(link.getValue().player());
+        return before ? card(name + " took their vote back.", GOLD) : now.get("restartCountdown").getAsInt() >= 0
+                ? card(name + " voted, and that was enough. The server restarts " + in(now.get("restartCountdown").getAsInt()) + ".", GREEN)
+                : card(name + " voted to restart: **" + now.get("votes").getAsInt() + "** of " + now.get("requiredVotes").getAsInt() + ".", GREEN);
     }
 
     private static JsonObject players(MinecraftServer mc) {

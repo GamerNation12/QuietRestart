@@ -132,6 +132,19 @@ public final class Mentions {
 
     // ---- Suggestions while someone types ----
 
+    /** Players who aren't in the game now. They see it when they come back. */
+    private static List<S2CPeoplePacket.Person> away(String query) {
+        List<String> here = online();
+        return ChatStore.players().values().stream().filter(n -> starts(n, query) && !here.contains(n)).sorted(String.CASE_INSENSITIVE_ORDER).limit(4)
+                .map(n -> new S2CPeoplePacket.Person(n, n, "Not in the game", "")).toList();
+    }
+
+    private static List<S2CPeoplePacket.Person> together(List<S2CPeoplePacket.Person> away, List<S2CPeoplePacket.Person> discord) {
+        List<S2CPeoplePacket.Person> out = new ArrayList<>(away);
+        for (S2CPeoplePacket.Person p : discord) if (away.stream().noneMatch(a -> a.insert().equalsIgnoreCase(p.insert()))) out.add(p);
+        return out;
+    }
+
     /** People on Discord who match what's typed after the "@". */
     private static CompletableFuture<List<S2CPeoplePacket.Person>> offer(String query) {
         String q = query.strip();
@@ -155,14 +168,20 @@ public final class Mentions {
         Long before = lastAsked.put(player.getUUID(), now);
         if (before != null && now - before < 100L) return;
         MinecraftServer server = player.getServer();
+        List<S2CPeoplePacket.Person> away = away(packet.query());
         offer(packet.query()).thenAcceptAsync(people -> {
-            if (!player.hasDisconnected()) ModNetwork.sendPeople(player, new S2CPeoplePacket(packet.query(), people));
+            if (!player.hasDisconnected()) ModNetwork.sendPeople(player, new S2CPeoplePacket(packet.query(), together(away, people)));
         }, server);
     }
 
-    static String forWeb(String query) {
+    /** Server thread only. */
+    static List<S2CPeoplePacket.Person> awayFor(String query) {
+        return away(query);
+    }
+
+    static String forWeb(String query, List<S2CPeoplePacket.Person> away) {
         JsonArray out = new JsonArray();
-        for (S2CPeoplePacket.Person p : offer(query).completeOnTimeout(List.of(), 4, java.util.concurrent.TimeUnit.SECONDS).join()) {
+        for (S2CPeoplePacket.Person p : together(away, offer(query).completeOnTimeout(List.of(), 4, java.util.concurrent.TimeUnit.SECONDS).join())) {
             JsonObject o = new JsonObject();
             o.addProperty("insert", p.insert());
             o.addProperty("name", p.name());
@@ -244,18 +263,25 @@ public final class Mentions {
         return server == null ? List.of() : List.of(server.getPlayerNames());
     }
 
+    /** Everyone who has played here, as players who are away see their pings later. */
+    private static List<String> everyone() {
+        List<String> out = new ArrayList<>(online());
+        out.addAll(ChatStore.players().values());
+        return out;
+    }
+
     static boolean isIn(String text) {
-        return !find(text, online(), false).isEmpty();
+        return !find(text, everyone(), false).isEmpty();
     }
 
     /** The mentions as they were written, for the web page. Server thread only, like the two around it. */
     static List<String> in(String text) {
-        return find(text, online(), false).stream().map(s -> text.substring(s.from, s.to)).distinct().toList();
+        return find(text, everyone(), false).stream().map(s -> text.substring(s.from, s.to)).distinct().toList();
     }
 
     /** Text with its links and mentions, for the game's chat. */
     static MutableComponent show(String text) {
-        List<Span> all = find(text, online(), false);
+        List<Span> all = find(text, everyone(), false);
         if (all.isEmpty()) return Component.empty().append(ForgeHooks.newChatWithLinks(text));
         MutableComponent out = Component.empty();
         int done = 0;

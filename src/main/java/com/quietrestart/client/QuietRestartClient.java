@@ -101,6 +101,10 @@ public final class QuietRestartClient {
         PingList.onPeople(packet);
     }
 
+    public static void applyReactions(com.quietrestart.network.S2CReactionsPacket packet) {
+        ChatActions.onReactions(packet);
+    }
+
     public static void applyPicker(S2CPickerPacket packet) {
         ChatPicker.onInfo(packet);
     }

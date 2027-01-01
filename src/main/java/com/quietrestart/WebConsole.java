@@ -78,6 +78,7 @@ public final class WebConsole {
         http.createContext("/api/status", WebConsole::handleStatus);
         http.createContext("/api/chat", WebConsole::handleChat);
         http.createContext("/api/login", WebConsole::handleLogin);
+        http.createContext("/api/login/discord", WebConsole::handleDiscordLogin);
         http.createContext("/api/logout", ex -> {
             if (!isOwnPost(ex)) return;
             WebLogins.logOut(key(ex));
@@ -87,10 +88,14 @@ public final class WebConsole {
         http.createContext("/api/discord", WebConsole::handleDiscord);
         http.createContext("/api/say", ex -> {
             if (isOwnPost(ex)) act(ex, false, (user, text) -> text.stripLeading().startsWith("/")
-                    ? WebCommands.run(mcServer, user, text) : WebChat.say(mcServer, user, text));
+                    ? WebCommands.run(mcServer, user, text) : WebChat.say(mcServer, user, text, target(ex)));
         });
         http.createContext("/api/gif", ex -> {
-            if (isOwnPost(ex)) act(ex, false, (user, text) -> WebChat.gif(mcServer, user.id(), user.name(), user.inGame(), true, text));
+            if (isOwnPost(ex)) act(ex, false, (user, text) -> WebChat.gif(mcServer, user.id(), user.name(), user.inGame(), true, text, target(ex)));
+        });
+        http.createContext("/api/react", ex -> {
+            if (isOwnPost(ex)) act(ex, false, (user, text) -> !WebChat.isOn() ? "Chat is turned off on this page."
+                    : WebChat.react(mcServer, user.id(), user.name(), target(ex), text));
         });
         http.createContext("/emojis.json", WebConsole::handleEmojis);
         http.createContext("/api/picker", WebConsole::handlePicker);
@@ -324,10 +329,16 @@ public final class WebConsole {
     private static void handlePeople(HttpExchange ex) throws IOException {
         if (!isGet(ex)) return;
         String key = key(ex), query = ex.getRequestURI().getQuery();
-        String user = runOnServer(() -> WebLogins.user(mcServer, key) == null ? "" : "yes");
+        String typed = query != null && query.startsWith("q=") ? query.substring(2) : "";
+        java.util.List<com.quietrestart.network.S2CPeoplePacket.Person> away = new java.util.ArrayList<>();
+        String user = runOnServer(() -> {
+            if (WebLogins.user(mcServer, key) == null) return "";
+            away.addAll(Mentions.awayFor(typed));
+            return "yes";
+        });
         if (user == null) sendError(ex, 503, "The server did not respond in time.");
         else if (user.isEmpty()) sendError(ex, 403, "Log in first.");
-        else send(ex, 200, JSON, Mentions.forWeb(query != null && query.startsWith("q=") ? query.substring(2) : ""));
+        else send(ex, 200, JSON, Mentions.forWeb(typed, away));
     }
 
     private static void handleLogo(HttpExchange ex) throws IOException {
@@ -368,7 +379,13 @@ public final class WebConsole {
             out.addProperty("chat", WebChat.isOn());
             out.addProperty("commands", WebCommands.isOn());
             out.add("messages", WebChat.since(after, user == null ? null : user.id()));
-            if (user == null) return out.toString();
+            if (user == null) {
+                String app = DiscordBridge.loginApp(site + "/");
+                if (app != null) out.addProperty("discordLogin", app);
+                return out.toString();
+            }
+            WebChat.visited(user);
+            out.add("visitors", WebChat.visitorsForWeb(mcServer));
             JsonObject me = new JsonObject();
             me.addProperty("id", user.id().toString());
             me.addProperty("name", user.name());
@@ -399,9 +416,33 @@ public final class WebConsole {
         send(ex, 200, JSON, OK);
     }
 
+    /** For players who connected their Discord account before. */
+    private static void handleDiscordLogin(HttpExchange ex) throws IOException {
+        if (!isOwnPost(ex)) return;
+        if (!WebLogins.mayTry(visitor(ex).getHostAddress())) {
+            sendError(ex, 429, "Too many tries. Wait a minute.");
+            return;
+        }
+        DiscordBridge.Account account = DiscordBridge.whoIs(body(ex).strip());
+        var link = account.problem() != null ? null : DiscordLinks.find(account.id());
+        if (link == null) {
+            sendError(ex, 403, account.problem() != null ? account.problem()
+                    : "This Discord account isn't connected to a player yet. Log in with /qr login once, then press Connect Discord.");
+            return;
+        }
+        setKey(ex, WebLogins.logIn(link.getKey(), link.getValue().player()), 30 * 24 * 3600);
+        send(ex, 200, JSON, OK);
+    }
+
     private interface Action {
         /** Returns what went wrong, or null. */
         String run(WebLogins.User user, String body);
+    }
+
+    /** The message that a request is about, or 0. */
+    private static long target(HttpExchange ex) {
+        String query = ex.getRequestURI().getQuery();
+        return query != null && query.matches("to=\\d{1,18}") ? Long.parseLong(query.substring(3)) : 0L;
     }
 
     private static void act(HttpExchange ex, boolean operatorsOnly, Action action) throws IOException {

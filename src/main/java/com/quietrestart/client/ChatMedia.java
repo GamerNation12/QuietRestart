@@ -120,7 +120,7 @@ final class ChatMedia {
     }
 
     /** What this mod wrote into a hover text, or null. */
-    private static String key(Style style, String mark) {
+    static String key(Style style, String mark) {
         HoverEvent hover = style.getHoverEvent();
         Component text = hover == null ? null : hover.getValue(HoverEvent.Action.SHOW_TEXT);
         String s = text == null ? null : text.getStyle().getInsertion();

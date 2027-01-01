@@ -24,9 +24,9 @@ import java.util.Map;
  * "Web" and "Discord" let operators edit the server's config file, where nothing changes until they press Save.
  */
 public final class SettingsScreen extends Screen {
-    private static final int WIDTH = 250, PAD = 12, TABS = 22, TOP = 48, ROW = 16, CONTROL = 84;
+    private static final int WIDTH = 250, PAD = 12, TABS = 22, TOP = 47, ROW = 14, CONTROL = 84;
     private static final int GAME_HEIGHT = 180; // without tabs
-    private static final int HEIGHT = TOP + ROW * (int) Arrays.stream(ServerSetting.values()).filter(SettingsScreen::onServerTab).count() + 28;
+    private static final int HEIGHT = TOP + ROW * (int) Arrays.stream(ServerSetting.values()).filter(SettingsScreen::onServerTab).count() + 24;
     private static final int WEB_ROW = 22, DISCORD_ROW = 16;
     private static final long NO_REPLY_MS = 4_000L;
 
@@ -40,7 +40,7 @@ public final class SettingsScreen extends Screen {
     private FlatButton saveButton; // only on the operator tabs
     private EditBox portBox; // only on the web tab
     private String portText = "";
-    private FlatButton updateButton, automaticButton, soundButton, musicButton, headsButton, picturesButton, barButton; // only on the other one
+    private FlatButton updateButton, automaticButton, channelButton, soundButton, musicButton, headsButton, picturesButton, barButton; // only on the other one
     private Tab tab;
     private boolean hasTabs;
     private boolean checking = false, failed = false;
@@ -71,11 +71,11 @@ public final class SettingsScreen extends Screen {
         if (!hasTabs) tab = Tab.GAME;
         panelH = hasTabs ? HEIGHT : GAME_HEIGHT;
         px = (width - WIDTH) / 2;
-        py = Math.max(2, (height - panelH) / 2);
+        py = Math.max(0, (height - panelH) / 2);
         gameY = py + (hasTabs ? TABS : 0);
         int left = px + PAD, right = px + WIDTH - PAD, half = (right - left - 4) / 2;
         refreshers.clear();
-        saveButton = updateButton = automaticButton = soundButton = musicButton = headsButton = picturesButton = barButton = null;
+        saveButton = updateButton = automaticButton = channelButton = soundButton = musicButton = headsButton = picturesButton = barButton = null;
         portBox = null;
 
         if (hasTabs) {
@@ -132,7 +132,7 @@ public final class SettingsScreen extends Screen {
                 y += ROW;
             }
         }
-        saveButton = addRenderableWidget(new FlatButton(left, py + HEIGHT - 26, right - left, 18, "",
+        saveButton = addRenderableWidget(new FlatButton(left, py + HEIGHT - 22, right - left, 18, "",
                 FlatButton.Style.PRIMARY, b -> save()));
     }
 
@@ -205,10 +205,18 @@ public final class SettingsScreen extends Screen {
                 FlatButton.Style.PLAIN, b -> minecraft.setScreen(new NotesScreen(this))));
         updateButton = addRenderableWidget(new FlatButton(left, gameY + 60, inner, 22, "",
                 FlatButton.Style.PRIMARY, b -> pressUpdate()));
-        automaticButton = addRenderableWidget(new FlatButton(left, gameY + 88, inner, 18, "",
+        automaticButton = addRenderableWidget(new FlatButton(left, gameY + 88, half, 18, "",
                 FlatButton.Style.PLAIN, b -> {
             QuietRestartConfig.AUTO_UPDATE.set(!QuietRestartConfig.AUTO_UPDATE.get());
             QuietRestartConfig.AUTO_UPDATE.save();
+            refresh();
+        }));
+        channelButton = addRenderableWidget(new FlatButton(right - half, gameY + 88, half, 18, "",
+                FlatButton.Style.PLAIN, b -> {
+            QuietRestartConfig.BETA_UPDATES.set(!QuietRestartConfig.BETA_UPDATES.get());
+            QuietRestartConfig.BETA_UPDATES.save();
+            failed = false;
+            updateNote = QuietRestartConfig.BETA_UPDATES.get() ? "Test versions can have bugs." : "Only finished versions.";
             refresh();
         }));
         soundButton = addRenderableWidget(new FlatButton(left, gameY + 110, half, 18, "",
@@ -253,7 +261,7 @@ public final class SettingsScreen extends Screen {
             checking = false;
             failed = error != null || result.outcome() == Updater.Outcome.FAILED;
             updateNote = failed ? "Could not check: " + (error != null ? "unexpected error" : result.detail())
-                    : result.outcome() == Updater.Outcome.UP_TO_DATE ? "You have the newest version." : "";
+                    : result.outcome() == Updater.Outcome.UP_TO_DATE ? Updater.upToDate() : "";
             refresh();
             if (Updater.readyVersion() != null && minecraft.screen == this) minecraft.setScreen(new UpdatePopup(this, false));
         }, minecraft);
@@ -261,20 +269,25 @@ public final class SettingsScreen extends Screen {
 
     private void addControl(ServerSetting s, int x, int y) {
         if (s.kind == ServerSetting.Kind.SWITCH) {
-            FlatButton b = addRenderableWidget(new FlatButton(x, y, CONTROL, 15, "", FlatButton.Style.PLAIN,
+            FlatButton b = addRenderableWidget(new FlatButton(x, y, CONTROL, controlHeight(), "", FlatButton.Style.PLAIN,
                     button -> edit(s, edited.get(s) == 0 ? 1 : 0)));
             refreshers.add(() -> b.set(s.format(edited.get(s)), FlatButton.Style.PLAIN, usable(s)));
             return;
         }
-        FlatButton less = addRenderableWidget(new FlatButton(x, y, 16, 15, "-", FlatButton.Style.PLAIN,
+        FlatButton less = addRenderableWidget(new FlatButton(x, y, 16, controlHeight(), "-", FlatButton.Style.PLAIN,
                 b -> edit(s, s.step(edited.get(s), false))));
-        FlatButton more = addRenderableWidget(new FlatButton(x + CONTROL - 16, y, 16, 15, "+", FlatButton.Style.PLAIN,
+        FlatButton more = addRenderableWidget(new FlatButton(x + CONTROL - 16, y, 16, controlHeight(), "+", FlatButton.Style.PLAIN,
                 b -> edit(s, s.step(edited.get(s), true))));
         refreshers.add(() -> {
             int v = edited.get(s);
             less.active = usable(s) && s.step(v, false) != v;
             more.active = usable(s) && s.step(v, true) != v;
         });
+    }
+
+    /** The server's own tab has the most rows. */
+    private int controlHeight() {
+        return tab == Tab.SERVER ? ROW - 1 : 15;
     }
 
     /** The details of empty-server restarts do nothing while those are off. */
@@ -360,8 +373,9 @@ public final class SettingsScreen extends Screen {
         } else {
             updateButton.set(ready ? "Restart to update" : "Check for updates", FlatButton.Style.PRIMARY, true);
         }
-        automaticButton.set("Update automatically: " + onOff(QuietRestartConfig.AUTO_UPDATE.get()),
+        automaticButton.set("Auto-update: " + onOff(QuietRestartConfig.AUTO_UPDATE.get()),
                 FlatButton.Style.PLAIN, true);
+        channelButton.set("Channel: " + (QuietRestartConfig.BETA_UPDATES.get() ? "Beta" : "Stable"), FlatButton.Style.PLAIN, !checking);
         soundButton.set("Sounds: " + onOff(GuiStyle.sounds), FlatButton.Style.PLAIN, true);
         headsButton.set("Chat heads: " + onOff(GuiStyle.chatHeads), FlatButton.Style.PLAIN, true);
         picturesButton.set("Chat pictures: " + onOff(GuiStyle.pictures), FlatButton.Style.PLAIN, true);
@@ -474,10 +488,10 @@ public final class SettingsScreen extends Screen {
                 if (saved.containsKey(s)) {
                     boolean changed = !edited.get(s).equals(saved.get(s));
                     int color = !usable(s) ? GuiStyle.DISABLED_TEXT : changed ? t.accent : GuiStyle.TEXT;
-                    g.drawString(font, s.label, left, y + 4, color, false);
+                    g.drawString(font, s.label, left, y + 3, color, false);
                     if (s.kind != ServerSetting.Kind.SWITCH) {
                         String value = s.format(edited.get(s));
-                        g.drawString(font, value, right - (CONTROL + font.width(value)) / 2, y + 4, color, false);
+                        g.drawString(font, value, right - (CONTROL + font.width(value)) / 2, y + 3, color, false);
                     }
                     if (mouseX >= left && mouseX < right - CONTROL && mouseY >= y && mouseY < y + ROW) hovered = s;
                 }

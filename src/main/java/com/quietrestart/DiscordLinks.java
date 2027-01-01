@@ -25,8 +25,8 @@ import java.util.concurrent.TimeUnit;
 
 /** Which Discord account belongs to which player. Players connect theirs on the web page, where Discord itself says who they are. */
 final class DiscordLinks {
-    /** {@code player} is the name in the game, {@code id} and {@code user} are from Discord. */
-    record Link(String player, String id, String user) {}
+    /** {@code player} is the name in the game, {@code id} and {@code user} are from Discord. {@code quiet}: no private messages there. */
+    record Link(String player, String id, String user, boolean quiet) {}
 
     private static final String INVITED = "quietrestartDiscordInvites";
     private static final int MAX_INVITES = 3, INVITE_AFTER_SECONDS = 6;
@@ -56,8 +56,25 @@ final class DiscordLinks {
 
     /** The player with this Discord account, or null. */
     static String playerOf(String id) {
-        for (Link l : all().values()) if (l.id.equals(id)) return l.player;
+        Map.Entry<UUID, Link> e = find(id);
+        return e == null ? null : e.getValue().player;
+    }
+
+    static Map.Entry<UUID, Link> find(String id) {
+        for (Map.Entry<UUID, Link> e : all().entrySet()) if (e.getValue().id.equals(id)) return e;
         return null;
+    }
+
+    static Map.Entry<UUID, Link> named(String player) {
+        for (Map.Entry<UUID, Link> e : all().entrySet()) if (e.getValue().player.equalsIgnoreCase(player)) return e;
+        return null;
+    }
+
+    static synchronized void setQuiet(UUID player, boolean quiet) {
+        Link l = all().get(player);
+        if (l == null || l.quiet == quiet) return;
+        all().put(player, new Link(l.player, l.id, l.user, quiet));
+        save();
     }
 
     /** One account each: connecting it to another player takes it away from the first. */
@@ -77,7 +94,7 @@ final class DiscordLinks {
     static synchronized void joined(UUID player, String name) {
         Link l = all().get(player);
         if (l == null || l.player.equals(name)) return;
-        all().put(player, new Link(name, l.id, l.user));
+        all().put(player, new Link(name, l.id, l.user, l.quiet));
         save();
     }
 
@@ -94,7 +111,7 @@ final class DiscordLinks {
             kept.putInt(INVITED, before + 1);
             data.put(Player.PERSISTED_NBT_TAG, kept);
             player.sendSystemMessage(Component.empty().append(RestartMessages.titled("Connect your Discord account"))
-                    .append(Component.literal("\n  Hear it in the game when someone pings you on Discord.").withStyle(ChatFormatting.GRAY))
+                    .append(Component.literal("\n  Hear Discord pings in the game, and get private\n  messages on Discord while you're away.").withStyle(ChatFormatting.GRAY))
                     .append("\n  ").append(Component.literal("\u25b6 Click here to start").withStyle(s -> s
                             .withColor(ChatFormatting.GREEN).withBold(true).withUnderlined(true)
                             .withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, "/qr login"))

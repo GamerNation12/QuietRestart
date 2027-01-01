@@ -16,7 +16,10 @@ final class DiscordText {
     private static final Pattern WORDS = Pattern.compile("\\S+");
 
     /** {@code avatar} is empty for someone without a picture. */
-    record Message(String name, String text, String avatar, List<ChatPicture> pictures, List<File> files) {}
+    record Message(String id, String author, String name, String text, String avatar, List<ChatPicture> pictures, List<File> files, Answered answers) {}
+
+    /** The message that someone replied to. {@code author} is their number on Discord. */
+    record Answered(String id, String author, String name, String text) {}
 
     record File(String label, String url) {}
 
@@ -59,9 +62,6 @@ final class DiscordText {
             JsonObject there = u.has("member") && u.get("member").isJsonObject() ? u.getAsJsonObject("member") : null;
             Mentions.remember(there, u);
             String player = DiscordLinks.playerOf(DiscordBridge.text(u, "id")), called = player == null ? nameOf(there, u) : player; // rings in their game
-            boolean repliedTo = player != null && d.has("referenced_message") && d.get("referenced_message").isJsonObject()
-                    && DiscordBridge.text(u, "id").equals(DiscordBridge.text(d.getAsJsonObject("referenced_message").getAsJsonObject("author"), "id"));
-            if (repliedTo && !text.matches("(?s).*<@!?" + DiscordBridge.text(u, "id") + ">.*")) text = "@" + called + " " + text; // a reply pings too
             text = text.replaceAll("<@!?" + Pattern.quote(DiscordBridge.text(u, "id")) + ">", Matcher.quoteReplacement("@" + called));
         }
         text = text.replaceAll("<#\\d+>", "#channel").replaceAll("<@&\\d+>", "@role");
@@ -95,7 +95,16 @@ final class DiscordText {
         text = Emojis.cut(plain(text), MAX_LENGTH);
         if (text.isEmpty() && files.isEmpty() && pictures.isEmpty()) return null;
 
-        return new Message(name, text, avatarOf(author), pictures, files);
+        return new Message(DiscordBridge.text(d, "id"), DiscordBridge.text(author, "id"), name, text, avatarOf(author), pictures, files, answered(d));
+    }
+
+    private static Answered answered(JsonObject d) {
+        if (!d.has("referenced_message") || !d.get("referenced_message").isJsonObject()) return null;
+        JsonObject m = d.getAsJsonObject("referenced_message");
+        if (!m.has("author") || !m.get("author").isJsonObject()) return null;
+        String text = plain(DiscordBridge.text(m, "content").replaceAll("(?m)^-# .*\\R?", "").replaceAll("<@[!&]?\\d+>", "@someone").replaceAll("<#\\d+>", "#channel"));
+        return new Answered(DiscordBridge.text(m, "id"), DiscordBridge.text(m.getAsJsonObject("author"), "id"), nameOf(null, m.getAsJsonObject("author")),
+                text.isEmpty() ? "Picture or file" : text);
     }
 
     static String avatarOf(JsonObject user) {

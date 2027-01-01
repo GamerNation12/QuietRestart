@@ -32,8 +32,12 @@ public enum ServerSetting {
             "Get new QuietRestart versions from GitHub."),
     UPDATE_RESTART(QuietRestartConfig.UPDATE_RESTART, SWITCH, "Restart to update",
             "Warn everyone and restart once an update has downloaded."),
+    UPDATE_CHANNEL(QuietRestartConfig.BETA_UPDATES, SWITCH, "Update channel",
+            "Beta also gets test versions, which can have bugs. After changing it, type /qr update. Going back to Stable keeps the version you have until a newer stable one is out.", 0, 1),
     OFFLINE_SKINS(QuietRestartConfig.OFFLINE_SKINS, SWITCH, "Real skins",
             "Only matters when online-mode is false in server.properties."),
+    CHAT_HISTORY(QuietRestartConfig.CHAT_HISTORY, SWITCH, "Earlier messages",
+            "Players see the last chat messages when they join."),
     HOST_RESTART(QuietRestartConfig.HOST_RESTART, SWITCH, "Restart through host",
             "Closes the server fully so your host starts it again. Resets the uptime in its panel. Only works if the host restarts crashed servers."),
     WEB_ENABLED(QuietRestartConfig.WEB_ENABLED, SWITCH, "Web console",
@@ -95,7 +99,7 @@ public enum ServerSetting {
             o.addProperty("about", s.description);
             o.addProperty("value", s.current());
             if (s.isWeb()) o.addProperty("web", true);
-            if (s.kind != SWITCH) {
+            if (s.kind != SWITCH || s == UPDATE_CHANNEL) {
                 JsonArray choices = new JsonArray();
                 java.util.stream.IntStream.concat(java.util.Arrays.stream(s.steps), java.util.stream.IntStream.of(s.current()))
                         .distinct().sorted().forEach(v -> {
@@ -117,7 +121,7 @@ public enum ServerSetting {
 
     public String format(int value) {
         return switch (kind) {
-            case SWITCH -> value != 0 ? "On" : "Off";
+            case SWITCH -> this == UPDATE_CHANNEL ? value != 0 ? "Beta" : "Stable" : value != 0 ? "On" : "Off";
             case PERCENT -> value + "%";
             case TIME -> time(value);
             case PORT -> Integer.toString(value);

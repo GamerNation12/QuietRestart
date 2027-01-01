@@ -15,6 +15,7 @@ public final class QuietRestartConfig {
     public static final ForgeConfigSpec.BooleanValue EMPTY_NEEDS_VISIT;
     public static final ForgeConfigSpec.BooleanValue AUTO_UPDATE;
     public static final ForgeConfigSpec.BooleanValue UPDATE_RESTART;
+    public static final ForgeConfigSpec.BooleanValue BETA_UPDATES;
     public static final ForgeConfigSpec.BooleanValue OFFLINE_SKINS;
     public static final ForgeConfigSpec.BooleanValue HOST_RESTART;
     public static final ForgeConfigSpec.BooleanValue WEB_ENABLED;
@@ -22,6 +23,7 @@ public final class QuietRestartConfig {
     public static final ForgeConfigSpec.BooleanValue WEB_CHAT;
     public static final ForgeConfigSpec.BooleanValue WEB_COMMANDS;
     public static final ForgeConfigSpec.ConfigValue<String> WEB_ADDRESS;
+    public static final ForgeConfigSpec.BooleanValue CHAT_HISTORY;
     public static final ForgeConfigSpec.BooleanValue DISCORD_CHAT;
     public static final ForgeConfigSpec.BooleanValue DISCORD_IN_GAME;
     public static final ForgeConfigSpec.BooleanValue DISCORD_PINGS;
@@ -59,10 +61,16 @@ public final class QuietRestartConfig {
                 .define("automatic", true);
         UPDATE_RESTART = b.comment("Restart the server by itself once a new version is downloaded, after warning everyone.")
                 .define("restartServer", true);
+        BETA_UPDATES = b.comment("The update channel: true also gets test versions, false only finished ones.")
+                .define("beta", false);
         b.pop();
         b.push("offlineMode");
         OFFLINE_SKINS = b.comment("With online-mode=false, show each player the skin of the Minecraft account with their name.")
                 .define("realSkins", true);
+        b.pop();
+        b.push("chat");
+        CHAT_HISTORY = b.comment("Show players the last messages when they join.")
+                .define("showEarlierMessages", true);
         b.pop();
         b.push("hosting");
         HOST_RESTART = b.comment(
@@ -106,7 +114,7 @@ public final class QuietRestartConfig {
         b.pop();
         SPEC = b.build();
         ALL = List.of(VOTE_PERCENT, VOTE_WINDOW_SECONDS, VOTE_COUNTDOWN_SECONDS, EMPTY_RESTART, EMPTY_LIMIT_SECONDS,
-                EMPTY_NEEDS_VISIT, AUTO_UPDATE, UPDATE_RESTART, OFFLINE_SKINS, HOST_RESTART, WEB_ENABLED, WEB_PORT, WEB_CHAT, WEB_COMMANDS, WEB_ADDRESS,
+                EMPTY_NEEDS_VISIT, AUTO_UPDATE, UPDATE_RESTART, BETA_UPDATES, OFFLINE_SKINS, CHAT_HISTORY, HOST_RESTART, WEB_ENABLED, WEB_PORT, WEB_CHAT, WEB_COMMANDS, WEB_ADDRESS,
                 DISCORD_CHAT, DISCORD_IN_GAME, DISCORD_PINGS, DISCORD_EVENTS, DISCORD_STATUS, DISCORD_COMMANDS, KLIPY_KEY);
     }
 

@@ -128,6 +128,63 @@
   .pictures img{display:block;max-width:100%;height:auto;border-radius:6px;background:var(--raised)}
   .files{display:flex;flex-wrap:wrap;gap:12px}
   #log time{color:#8a929d;font-size:12px;margin-left:8px;font-variant-numeric:tabular-nums}
+  #log li{position:relative}
+  #log .quote{display:flex;gap:6px;align-items:baseline;width:100%;min-height:0;margin:0 0 2px;padding:0 0 0 14px;background:none;border:0;color:var(--sub);font-size:13px;font-weight:400;text-align:left;position:relative}
+  #log .quote::before{content:'';position:absolute;left:2px;top:9px;width:8px;height:9px;border:solid var(--strong);border-width:2px 0 0 2px;border-top-left-radius:4px}
+  #log .quote b{flex:none}#log .quote span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #log .quote:hover{color:var(--text)}#log .quote:active{transform:none}
+  #log li.seek{animation:seek 1.6s ease-out}
+  @keyframes seek{0%,40%{background:#1ed76038}}
+  .reacts{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+  .reacts:empty{display:none}
+  .reacts button{display:flex;align-items:center;gap:6px;min-height:28px;padding:0 8px;border-radius:8px;background:var(--raised);border:1px solid var(--line);font-size:13px;font-variant-numeric:tabular-nums;animation:pop .3s var(--ease)}
+  .reacts button[aria-pressed=true]{border-color:var(--accent);background:#1ed76022;color:var(--accent)}
+  .reacts button:disabled{color:var(--text)}
+  .reacts img,.quick img{width:18px;height:18px;object-fit:contain}
+  .acts{position:absolute;right:12px;top:-12px;display:none;background:var(--panel);border:1px solid var(--strong);border-radius:8px;box-shadow:0 4px 14px #0008;z-index:1}
+  .canSay #log li:hover>.acts,.canSay #log li:focus-within>.acts,.canSay #log li.on>.acts{display:flex}
+  #log li:first-child .acts{top:0}
+  .acts button{min-height:32px;width:36px;padding:0;background:none;border:0;display:grid;place-items:center;color:var(--sub);font-size:18px}
+  .acts button:hover{color:var(--text);background:var(--line)}
+  .acts svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  .quick{display:flex;border-right:1px solid var(--line)}
+  .quick[hidden]{display:none}
+  #log li.whisper{background:#e5a3ff14;box-shadow:inset 3px 0 #e5a3ff}
+  #log li.whisper b{color:#e5a3ff}
+  .tag.whisper{background:#e5a3ff26;color:#e5a3ff}
+  #answering{display:flex;align-items:center;gap:8px;margin:0 16px 10px;padding:8px 8px 8px 12px;border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:6px;background:var(--raised);font-size:14px;color:var(--sub);animation:arrive .2s var(--ease)}
+  #answering[hidden]{display:none}
+  #answering b{color:var(--accent);flex:none}#answeringText{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #answering button{min-height:28px;width:28px;padding:0;background:none;border:0;color:var(--sub);font-size:18px;line-height:1}
+  #players li .tag{margin-left:0}
+  #players li.canMsg{cursor:pointer}#players li.canMsg:hover{color:var(--accent)}
+  #discordLogin{width:100%;margin-top:10px;background:#5865F2;border-color:#5865F2;color:#fff}
+  #discordLogin:hover{background:#6b77f5;border-color:#6b77f5}
+  #discordLogin[hidden]{display:none}
+
+  .wikiTop{padding:12px 16px;border-bottom:1px solid var(--line)}
+  .wikiTop input{width:100%}
+  .wikiBody{flex:1;min-height:0;display:flex}
+  #wikiNav{position:relative;flex:none;width:172px;overflow-y:auto;padding:12px 8px;border-right:1px solid var(--line);display:grid;gap:2px;align-content:start}
+  #wikiNav button{min-height:36px;padding:0 12px;background:none;border:0;text-align:left;justify-content:flex-start;color:var(--sub);font-weight:500;white-space:nowrap}
+  #wikiNav button:hover{color:var(--text);background:var(--raised)}
+  #wikiNav button[aria-current=page]{color:var(--text);background:var(--line)}
+  #wiki{flex:1;min-width:0;overflow-y:auto;overscroll-behavior:contain;padding:20px 24px 32px;scrollbar-width:thin;scrollbar-color:var(--strong) transparent}
+  #wiki:focus-visible{outline-offset:-2px}
+  #wiki article{max-width:640px;animation:show .25s}
+  #wiki article[hidden],#wiki section[hidden],#wikiNone[hidden]{display:none}
+  #wiki h3{margin:0 0 4px;font-size:22px}
+  #wiki .lead{margin:0 0 20px;color:var(--sub);text-wrap:pretty}
+  #wiki h4{margin:20px 0 4px;font-size:16px}
+  #wiki section p,#wiki ul{margin:0;color:#c9ced6}
+  #wiki ul{padding-left:20px}#wiki li{margin:4px 0}
+  #wiki a{color:var(--accent)}
+  #wiki code,#login code{white-space:nowrap}
+  kbd{padding:1px 7px;border:1px solid var(--strong);border-bottom-width:2px;border-radius:5px;background:var(--raised);font:600 13px ui-monospace,Consolas,monospace}
+  #wiki dl{display:grid;grid-template-columns:minmax(0,auto) minmax(0,1fr);gap:8px 20px;margin:8px 0 0}
+  #wiki dt{color:var(--accent);font:600 14px/1.6 ui-monospace,Consolas,monospace}#wiki dd{margin:0;color:#c9ced6}
+  #wiki.all article+article{margin-top:32px}
+  @media(max-width:620px){.wikiBody{flex-direction:column}#wikiNav{width:auto;display:flex;overflow-x:auto;scrollbar-width:none;padding:8px 12px;border-right:0;border-bottom:1px solid var(--line)}#wiki{padding:16px}#wiki dl{grid-template-columns:1fr;gap:0}#wiki dd{margin-bottom:10px}}
   .tag{margin-left:8px;padding:1px 6px;border-radius:4px;background:var(--line);color:var(--sub);font-size:12px}
   .tag.discord{background:#5865F2;color:#fff;font-weight:600}
   #log li.event{color:var(--sub);font-size:14px;align-items:center;padding-block:4px}
@@ -165,9 +222,10 @@
   #found{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;position:relative;padding:0 8px 8px}
   #found,#log,#settings,#players{scrollbar-width:thin;scrollbar-color:var(--strong) transparent}
   #found h3{position:sticky;top:0;z-index:1;margin:0;padding:8px 4px 4px;background:var(--panel);color:var(--sub);font-size:12px;font-weight:600}
-  .cells{display:grid;grid-template-columns:repeat(auto-fill,minmax(40px,1fr))}
-  .cells button{min-height:40px;padding:0;background:none;border:0;font-size:24px;line-height:1;contain:content}
-  .cells button:hover,.cells button:focus-visible{background:var(--line)}
+  .cells{display:grid;grid-template-columns:repeat(auto-fill,minmax(42px,1fr));gap:2px}
+  .cells button{position:relative;min-height:42px;padding:0;background:none;border:0;border-radius:8px;font-size:25px;line-height:1;contain:content;touch-action:manipulation;-webkit-touch-callout:none;user-select:none;transition:background-color .12s,font-size .12s}
+  .cells button:hover,.cells button:focus-visible{background:var(--line);font-size:29px}
+  .cells button.fav::after{content:'\2605';position:absolute;top:2px;right:3px;font-size:10px;color:#ffc83d}
   .gifs{display:flex;gap:8px;align-items:flex-start;padding-top:8px}
   .gifs>div{flex:1;min-width:0;display:grid;gap:8px}
   .gif{position:relative}
@@ -197,7 +255,12 @@
   .mention.mine{background:#ffc83d33;color:#ffdb80}
   .gifs img{display:block;width:100%;height:100%;object-fit:cover}
   #found .none{margin:0;padding:40px 16px;text-align:center;color:var(--sub);text-wrap:balance}
-  #hint{padding:8px 12px;border-top:1px solid var(--line);color:var(--sub);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #hint{display:flex;align-items:center;gap:12px;min-height:52px;padding:6px 12px;border-top:1px solid var(--line);background:var(--raised);color:var(--sub);font-size:13px}
+  #hint div{flex:1;min-width:0}#hintName,#hintText{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #hintName{color:var(--text);font-size:14px}#hintName:empty,#hintFace:empty{display:none}
+  #hintFace{font-size:30px;line-height:1}#hintFace img{display:block;width:34px;height:34px;object-fit:contain}
+  #hintStar{flex:none;width:36px;min-height:36px;padding:0;background:none;border:0;color:var(--sub);font-size:20px;line-height:1}
+  #hintStar[aria-pressed=true]{color:#ffc83d}#hintStar[hidden]{display:none}
   #month{margin:12px 0 0;padding-top:12px;border-top:1px solid var(--line);color:var(--sub);font-size:14px}
 
   #settings{flex:1;overflow-y:auto;padding:8px 20px}
@@ -260,23 +323,83 @@
       <section class="card" id="get"><h2>Play here <span>QuietRestart {{version}}</span></h2>
         <p>You need this mod to join. Put it in your mods folder for Minecraft 1.20.1 with Forge.</p>
         <div><a class="button" href="https://github.com/GamerNation12/QuietRestart/releases/download/v{{version}}/quietrestart-{{version}}.jar" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-5-5 5 5 5-5"/><path d="M5 20h14"/></svg>Download the mod</a>
-          <a href="https://github.com/GamerNation12/QuietRestart/releases" target="_blank" rel="noopener">All versions</a></div></section>
+          <a href="https://github.com/GamerNation12/QuietRestart/releases" target="_blank" rel="noopener">All versions</a> <a href="#wiki">How it works</a></div></section>
     </div>
     <section class="card talk">
-      <div class="tabs" role="tablist"><button role="tab" id="tabChat" aria-selected="true" aria-controls="chatView">Chat</button><button role="tab" id="tabSettings" aria-selected="false" aria-controls="settingsView" hidden>Settings</button><i id="mark"></i></div>
+      <div class="tabs" role="tablist"><button role="tab" id="tabChat" aria-selected="true" aria-controls="chatView">Chat</button><button role="tab" id="tabSettings" aria-selected="false" aria-controls="settingsView" hidden>Settings</button><button role="tab" id="tabWiki" aria-selected="false" aria-controls="wikiView">Wiki</button><i id="mark"></i></div>
       <div class="view" id="chatView" role="tabpanel" aria-labelledby="tabChat">
         <ul id="log" tabindex="0" aria-label="Chat messages"><li class="empty">No messages yet</li></ul>
         <button id="jump" class="main" hidden>New messages</button>
         <div class="foot" id="login"><p><b id="why">Log in to chat and vote.</b> In Minecraft, type <code>/qr login</code>, then enter the code here.</p>
-          <form id="loginForm"><input id="code" aria-label="Login code" placeholder="ABCD-2345" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="12"><button class="main">Log in</button></form></div>
+          <form id="loginForm"><input id="code" aria-label="Login code" placeholder="ABCD-2345" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="12"><button class="main">Log in</button></form>
+          <button id="discordLogin" hidden>Log in with Discord</button></div>
+        <div id="answering" hidden><b>Replying to <span id="answeringName"></span></b><span id="answeringText"></span><button type="button" id="answeringStop" aria-label="Don't reply">×</button></div>
         <form class="foot" id="sayForm" hidden><input id="say" aria-label="Message or command" autocomplete="off" maxlength="256">
           <button type="button" class="pick" id="openEmojis" aria-label="Emojis" aria-expanded="false" aria-controls="picker"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.5a4.5 4.5 0 0 0 7 0M9 9.5v.01M15 9.5v.01"/></svg></button>
           <button type="button" class="pick" id="openGifs" aria-label="GIFs" aria-expanded="false" aria-controls="picker">GIF</button>
           <button class="main">Send</button>
           <div id="picker" role="dialog" aria-label="Emojis and GIFs" hidden>
             <div class="top"><input id="find" autocomplete="off" maxlength="50"></div>
-            <button type="button" id="back" hidden></button><div id="groups"></div><div id="found"></div><div id="hint"></div></div>
+            <button type="button" id="back" hidden></button><div id="groups"></div><div id="found"></div><div id="hint"><span id="hintFace"></span><div><span id="hintName"></span><span id="hintText"></span></div><button type="button" id="hintStar" hidden></button></div></div>
           <ul id="offers" role="listbox" aria-label="People to ping" hidden></ul></form>
+      </div>
+      <div class="view" id="wikiView" role="tabpanel" aria-labelledby="tabWiki" hidden>
+        <div class="wikiTop"><input id="wikiFind" type="search" aria-label="Search the wiki" placeholder="Search the wiki" autocomplete="off" maxlength="40"></div>
+        <div class="wikiBody"><nav id="wikiNav" aria-label="Wiki pages"></nav><div id="wiki" tabindex="0">
+          <article id="wiki-start" data-title="Start here"><p class="lead">QuietRestart lets players vote for a restart, connects the chat with this page and Discord, and keeps itself up to date.</p>
+            <section><h4>Get the mod</h4><p>You need it to join. Press <b>Download the mod</b> on this page and put the file in your <b>mods</b> folder for Minecraft 1.20.1 with Forge. New versions download by themselves after that.</p></section>
+            <section><h4>Open the menu</h4><p>Press <kbd>K</kbd> in the game, or type <code>/qr</code>. You see the restart status there and can vote.</p></section>
+            <section><h4>Log in to this page</h4><p>Type <code>/qr login</code> in the game and click the link. Your browser stays logged in for 30 days. <code>/qr logout</code> logs you out everywhere.</p></section>
+            <section><h4>Why do I have to update?</h4><p>The server and your game need matching versions. When there is a new one, a window in the game shows it and restarts Minecraft for you. If it says <b>Close Minecraft</b>, start the game again in your launcher.</p></section>
+          </article>
+          <article id="wiki-restarts" data-title="Restarts"><p class="lead">The server closes, starts again and is back by itself.</p>
+            <section><h4>Vote for one</h4><p>Press <kbd>K</kbd> and vote, or type <code>/qr vote</code>. Once enough players agree, a countdown starts. <code>/qr withdraw</code> takes your vote back.</p></section>
+            <section><h4>How many votes does it take?</h4><p>60% of the players who are online, unless an operator changed it. This page shows the number while you can vote.</p></section>
+            <section><h4>When nobody is playing</h4><p>After everyone has left, the server can restart by itself. Normally that's after 5 minutes.</p></section>
+            <section><h4>Hide the bar</h4><p>Type <code>/qr settings</code>, open <b>My game</b> and turn off <b>Restart bar</b>. You still get a warning in the chat.</p></section>
+            <section><h4>For operators</h4><p><code>/qr schedule 600 Lunch break</code> restarts in 10 minutes and shows why. <code>/qr cancel</code> stops a vote or a restart. <code>/qr pause</code> turns voting off, and <code>/qr resume</code> turns it on.</p></section>
+          </article>
+          <article id="wiki-chat" data-title="Chat"><p class="lead">The game, this page and Discord share one chat.</p>
+            <section><h4>Reply</h4><p>In the game, open the chat and click a message. Here, point at a message and press the arrow. On Discord, reply as usual. The message you answer shows in small letters above yours.</p></section>
+            <section><h4>React</h4><p>Point at a message and press the smiley. Click a reaction to add yours, or to take it off again.</p></section>
+            <section><h4>Ping someone</h4><p>Type <b>@</b> and pick a person from the list. Players hear a bell. People on Discord get a real ping.</p></section>
+            <section><h4>If you get pinged while you're away</h4><p>You see it the next time you join, together with the last messages.</p></section>
+            <section><h4>Private messages</h4><p>Type <code>/msg Steve hi</code>. It reaches Steve in the game, on this page, or on Discord if Steve isn't here and has connected an account. Nobody else sees it in the chat.</p></section>
+          </article>
+          <article id="wiki-emojis" data-title="Emojis and GIFs"><p class="lead">The buttons are next to the chat box, here and in the game.</p>
+            <section><h4>Favorite emojis</h4><p>Right-click an emoji in the picker, or hold your finger on it. Favorites come first. The game and this page each keep their own.</p></section>
+            <section><h4>Type them</h4><p>Names work too, like <code>:tada:</code>.</p></section>
+            <section><h4>Save a GIF</h4><p>Click the star on it, here in the picker or the chat. In the game's chat, right-click the GIF. Saved ones are under <b>Saved</b>.</p></section>
+            <section><h4>Emojis from Discord</h4><p>Emojis of every Discord server the bot is in show under <b>Discord</b> in the picker.</p></section>
+          </article>
+          <article id="wiki-discord" data-title="Discord"><p class="lead">Connect your account once, and Discord and Minecraft know you're the same person.</p>
+            <section><h4>Connect it</h4><p>Log in to this page, then press <b>Connect Discord</b>. If there is no such button, this server hasn't set it up.</p></section>
+            <section><h4>What you get</h4><ul><li>A bell in the game when someone pings you on Discord</li><li>Your player's name and head on what you write on Discord</li><li>Private messages from the bot while you're away, which you can answer there</li><li><b>Log in with Discord</b> on this page, without a code</li><li><code>/vote</code> on Discord counts as your vote while you're in the game</li></ul></section>
+            <section><h4>No more private messages from the bot</h4><p>Write <b>stop</b> to the bot. <b>start</b> turns them on again.</p></section>
+            <section><h4>Commands on Discord</h4><p><code>/status</code>, <code>/players</code> and <code>/vote</code> are for everyone. <code>/restart</code> and <code>/cancel</code> need the Manage Server permission.</p></section>
+          </article>
+          <article id="wiki-music" data-title="Music"><p class="lead">Show everyone what you're listening to.</p>
+            <section><h4>Link your music</h4><p>Type <code>/fm login</code> and click the link. <code>/fm logout</code> removes it.</p></section>
+            <section><h4>Post your song</h4><p><code>/fm</code> puts your current song in the chat with its cover. <code>/fm top</code> lists your top 5 tracks. <code>/fm</code> with a name shows that person's song, only to you.</p></section>
+          </article>
+          <article id="wiki-commands" data-title="Commands"><p class="lead">Type these in the game. Most also work in the chat on this page.</p>
+            <section><h4>Everyone</h4><dl><dt>/qr</dt><dd>Opens the menu</dd><dt>/qr vote</dt><dd>Votes for a restart</dd><dt>/qr withdraw</dt><dd>Takes your vote back</dd><dt>/qr status</dt><dd>Shows what's going on</dd><dt>/qr settings</dt><dd>Opens the settings</dd><dt>/qr changelog</dt><dd>Shows what changed in every version</dd><dt>/qr login</dt><dd>Gives you a link to log in here</dd><dt>/qr logout</dt><dd>Logs you out of this page everywhere</dd><dt>/fm</dt><dd>Posts your song</dd><dt>/msg name text</dt><dd>Writes to one person</dd></dl></section>
+            <section><h4>Operators</h4><dl><dt>/qr schedule seconds reason</dt><dd>Restarts later. The reason is optional</dd><dt>/qr cancel</dt><dd>Stops a vote or restart</dd><dt>/qr pause, /qr resume</dt><dd>Turns voting off or on</dd><dt>/qr update</dt><dd>Looks for a new version now</dd><dt>/qr address address</dt><dd>Sets this page's own address</dd></dl></section>
+          </article>
+          <article id="wiki-settings" data-title="Settings"><p class="lead">Type <code>/qr settings</code> in the game.</p>
+            <section><h4>My game</h4><p>Colors, sounds, music, pictures and the restart bar. These only change your own game.</p></section>
+            <section><h4>Server</h4><p>Operators change the rules there: votes, countdown, updates and earlier messages. Most of them are also in the <b>Settings</b> tab on this page.</p></section>
+            <section><h4>Update channel</h4><p><b>Stable</b> only gets finished versions. <b>Beta</b> also gets test versions, which can have bugs. The server has its own under <b>Server</b>, and your game has one under <b>My game</b>.</p></section>
+            <section><h4>Web and Discord</h4><p>Operators turn this page, its chat and its commands on or off under <b>Web</b>, and choose what goes to Discord under <b>Discord</b>.</p></section>
+          </article>
+          <article id="wiki-help" data-title="Problems"><p class="lead">Try these first.</p>
+            <section><h4>I don't hear pings</h4><p>Check that <b>Sounds</b> is on under <b>My game</b> in <code>/qr settings</code>.</p></section>
+            <section><h4>My login code doesn't work</h4><p>A code works once, for 3 minutes. Type <code>/qr login</code> again for a new one.</p></section>
+            <section><h4>The bot doesn't write to me</h4><p>Allow direct messages from members of this Discord server in your Discord privacy settings. If you wrote <b>stop</b> before, write <b>start</b>.</p></section>
+            <section><h4>The page says the server is offline</h4><p>It reconnects by itself. After a restart that usually takes a few minutes.</p></section>
+            <section><h4>Something else is broken</h4><p><a href="https://github.com/GamerNation12/QuietRestart/issues" target="_blank" rel="noopener">Report it on GitHub</a> and say what you did and what happened.</p></section>
+          </article>
+          <p id="wikiNone" hidden>Nothing found. Try another word.</p></div></div>
       </div>
       <div class="view" id="settingsView" role="tabpanel" aria-labelledby="tabSettings" hidden>
         <div id="settings"></div>
@@ -333,7 +456,7 @@
   // Only redraws when something changed, so the heads don't flicker.
   function fill(box,key,make){const k=JSON.stringify(key);if(box.dataset.key===k)return;box.dataset.key=k;box.replaceChildren(...make());}
 
-  let me=null,chatOn=true,commandsOn=true,status=null,online=false,last=0,armed=null,armTimer;
+  let visitors=[],loginApp=null,me=null,chatOn=true,commandsOn=true,status=null,online=false,last=0,armed=null,armTimer;
   let downSince=0,restarting=false,tab='chat',unread=0;
   function disarm(){if(armed)armed.classList.remove('armed');armed=null;clearTimeout(armTimer);}
 
@@ -415,7 +538,11 @@
     $('cancel').disabled=!counting&&!voting;set('cancel',voting?'Cancel vote':'Cancel restart');
     set('server',s.server||'QuietRestart');
     set('count',players.length+' of '+s.maxPlayers);
-    fill($('players'),players,()=>players.length?players.map(p=>{const li=el('li');li.append(head(p.id,p.name),p.name);return li;}):[el('li','none','Nobody is online')]);
+    const guests=me?visitors.filter(v=>!players.some(p=>p.name===v.name)):[];
+    fill($('players'),[players,guests,me&&me.name],()=>players.length||guests.length?[...players,...guests.map(g=>({...g,guest:true}))].map(p=>{
+      const li=el('li');li.append(head(p.id,p.name),p.name);if(p.guest)li.append(el('span','tag','On this page'));
+      if(me&&p.name!==me.name){li.className='canMsg';li.title='Write to '+p.name;li.onclick=()=>writeTo(p.name);}
+      return li;}):[el('li','none','Nobody is online')]);
     title(counting?clock(left)+' until restart':'');
   }
   function title(note){
@@ -426,7 +553,7 @@
     fill($('meHead'),me&&[me.id,me.name],()=>me?[head(me.id,me.name)]:[]);
     set('meName',me?me.name:'');$('me').hidden=!me;$('me').title=me?'Logged in as '+me.name:'';
     const write=me&&(chatOn||commandsOn);
-    $('login').hidden=!!me||!online;$('sayForm').hidden=!write;
+    $('login').hidden=!!me||!online;$('sayForm').hidden=!write;$('discordLogin').hidden=!loginApp;document.body.classList.toggle('canSay',!!me&&chatOn&&online);if(!write||!chatOn)answer(null);
     set('why',chatOn?'Log in to chat and vote.':'Log in to vote.');
     $('say').placeholder=chatOn?commandsOn?'Message everyone, or type / for a command':'Message everyone':'Type / for a command';
     $('say').disabled=!online;$('sayForm').querySelectorAll(':scope>button').forEach(b=>b.disabled=!online);$('openGifs').hidden=!chatOn;if(!write||!online||!chatOn&&picking==='gifs')closePicker();
@@ -434,7 +561,7 @@
     const empty=$('log').querySelector('.empty');if(empty)empty.textContent=chatOn?'No messages yet':'Chat is turned off on this page';
     const d=online&&me&&me.discord;$('discord').hidden=!d||!d.ready&&!d.setUp&&!d.user;
     if(d){
-      set('discordText',d.user?'Connected as '+d.user+'. When someone pings you there, you hear it in Minecraft.':'Connect your account, so you hear it in Minecraft when someone pings you on Discord.');
+      set('discordText',d.user?'Connected as '+d.user+'. Pings reach you in Minecraft, and private messages reach you on Discord while you\'re away.':'Connect your account to hear Discord pings in Minecraft, get private messages on Discord while you\'re away, and log in here without a code.');
       $('discordSetUp').hidden=!d.setUp;$('connect').hidden=!!d.user||!d.ready;$('disconnect').hidden=!d.user;
       if(d.setUp){$('redirect').value=location.origin+'/';$('portal').href='https://discord.com/developers/applications/'+d.app+'/oauth2';}
     }
@@ -486,23 +613,68 @@
     }
     return d;
   }
+  const arrow='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7 4 12l5 5"/><path d="M4 12h10a6 6 0 0 1 6 6v1"/></svg>',smile='<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.5a4.5 4.5 0 0 0 7 0M9 9.5v.01M15 9.5v.01"/></svg>';
+  let answers=null,reactTo=0;
+  function answer(m){
+    answers=m;$('answering').hidden=!m;if(!m)return;
+    set('answeringName',m.name);set('answeringText',m.text||(m.pictures?'Picture':'File'));$('say').focus();
+  }
+  const answerTo=()=>answers?'?to='+answers.id:'';
+  function writeTo(name){if(!me)return;open('chat');$('say').value='/msg '+name+' ';$('say').oninput();$('say').focus();}
+  const react=(id,emoji)=>post('/api/react?to='+id,emoji);
+  function emojiFace(text){
+    const m=/^<(a?):(\w+):(\d+)>$/.exec(text);if(!m)return text;
+    const i=new Image();i.alt=':'+m[2]+':';i.referrerPolicy='no-referrer';i.src='https://cdn.discordapp.com/emojis/'+m[3]+(m[1]?'.gif':'.png')+'?size=48';return i;
+  }
+  function showReactions(li,m){
+    const box=li.querySelector('.reacts');if(!box)return;
+    box.replaceChildren(...(m.reactions||[]).map(r=>{
+      const b=el('button');b.type='button';b.append(emojiFace(r.emoji),String(r.count));b.ariaPressed=r.mine;
+      b.title=r.names.join(', ')+(r.count>r.names.length?' and '+(r.count-r.names.length)+' more':'');
+      b.onclick=()=>{if(me)react(m.id,r.emoji);else toast('Log in to react.');};return b;
+    }));
+  }
+  function actions(li,m){
+    const box=el('div','acts'),quick=el('div','quick'),reply=el('button'),more=el('button');
+    quick.hidden=true;reply.type=more.type='button';reply.innerHTML=arrow;more.innerHTML=smile;
+    reply.title=reply.ariaLabel='Reply';more.title=more.ariaLabel='React';more.ariaExpanded=false;
+    reply.onclick=()=>{li.classList.remove('on');answer(m);};
+    const close=()=>{quick.hidden=true;more.ariaExpanded=false;};
+    for(const e of ['\u{1f44d}','\u2764\ufe0f','\u{1f602}','\u{1f62e}','\u{1f622}','\u{1f389}']){const b=el('button','',e);b.type='button';b.ariaLabel='React with '+e;b.onclick=()=>{close();b.blur();li.classList.remove('on');react(m.id,e);};quick.append(b);}
+    const any=el('button','pick','+');any.type='button';any.title=any.ariaLabel='More emojis';any.onclick=()=>{close();closePicker();openPicker('emojis',m.id);};quick.append(any);
+    more.onclick=()=>{quick.hidden=!quick.hidden;more.ariaExpanded=!quick.hidden;};
+    li.onmouseleave=close;box.append(quick,reply,more);li.append(box);
+    li.addEventListener('click',e=>{if(!matchMedia('(hover:none)').matches||e.target.closest('a,button'))return;const on=li.classList.contains('on');document.querySelectorAll('#log li.on').forEach(x=>x.classList.remove('on'));li.classList.toggle('on',!on);});
+  }
+  function quoted(q){
+    const b=el('button','quote');b.type='button';b.append(el('b','',q.name),el('span','',q.text));
+    b.onclick=()=>{const to=$('log').querySelector('[data-id="'+q.id+'"]');if(!to){toast('That message is too old to show.');return;}
+      to.scrollIntoView({block:'center',behavior:'smooth'});to.classList.remove('seek');void to.offsetWidth;to.classList.add('seek');};
+    return b;
+  }
   const time=id=>new Date(id).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
   function addMessages(list){
     const log=$('log'),first=last===0,follow=first||atEnd();
-    let added=0;
+    let added=0;const before=last;
     for(const m of list){
-      if(m.id<=last)continue; // two answers can overlap
-      last=m.id;added++;
-      const li=el('li',(m.output?'output':m.name?'':'event')+(first?'':' new'));
+      last=Math.max(last,m.id,m.changed||0);
+      const there=log.querySelector('[data-id="'+m.id+'"]');
+      if(there){showReactions(there,m);continue;} // someone reacted, or two answers overlap
+      if(m.id<=before)continue; // it has scrolled out of this page
+      added++;
+      const li=el('li',(m.output?'output':m.name?'':'event')+(first?'':' new'));li.dataset.id=m.id;
       if(m.output){li.textContent=m.text;if(m.text.startsWith('> '))li.classList.add('typed');}
       else if(m.name){
-        const d=el('div'),t=el('time','',time(m.id));d.append(el('b','',m.name));
+        const d=el('div'),t=el('time','',time(m.id));if(m.quote)d.append(quoted(m.quote));d.append(el('b','',m.whisper==='out'?'To '+m.name:m.name));
+        if(m.whisper){li.classList.add('whisper');d.append(el('span','tag whisper','Private'));}
         if(m.tag)d.append(el('span','tag '+m.tag,m.tag==='discord'?'Discord':m.tag));
         d.append(t);if(m.text)d.append(rich(m.text,m.mentions));
-        if(m.mentions&&m.mentions.some(isMe))li.classList.add('ping');
+        if(m.mentions&&m.mentions.some(isMe)||m.quote&&m.quote.player&&isMe('@'+m.quote.player)&&!isMe('@'+m.name))li.classList.add('ping');
         if(m.pictures)d.append(pictures(m.pictures));
         if(m.files){const p=el('p','files');for(const f of m.files)p.append(link('Open the '+(f.label==='spoiler'?'hidden file':f.label),f.url));d.append(p);}
-        li.append(head(m.player,m.name,m.picture),d);
+        li.append(head(m.player,m.name,m.player?'':m.picture),d);
+        if(!m.whisper){d.append(el('div','reacts'));showReactions(li,m);actions(li,m);}
+        else if(m.whisper==='in'){const b=el('button','small','Reply');b.type='button';b.onclick=()=>writeTo(m.name);li.append(b);}
         if(document.hidden&&!first)unread++;
       }else{li.append(head(m.player,m.text));const d=el('div','',m.text);d.append(el('time','',time(m.id)));li.append(d);}
       log.append(li);
@@ -528,7 +700,7 @@
       const [s,c]=await Promise.all([get('/api/status'),get('/api/chat?after='+last)]);
       if(s.uptimeSeconds==null)throw 0;
       const who=me&&me.id;
-      status=s;me=c.me||null;chatOn=c.chat;commandsOn=!!c.commands;
+      status=s;me=c.me||null;visitors=c.visitors||[];loginApp=me?null:c.discordLogin||null;chatOn=c.chat;commandsOn=!!c.commands;
       if(downSince){
         const took=Math.round((Date.now()-downSince)/1000);
         if(restarting&&took>3){store.set('restartTook',took);toast('The server is back. That took '+dur(took)+'.');}
@@ -576,7 +748,8 @@
     const text=$('say').value;if(!text.trim())return;
     typed.push(text);if(typed.length>50)typed.shift();back=0;
     $('say').value='';$('say').oninput();
-    if(!await post('/api/say',text)&&!$('say').value){$('say').value=text;$('say').oninput();}
+    const to=text.startsWith('/')?null:answers;if(to)answer(null);
+    if(!await post('/api/say'+(to?'?to='+to.id:''),text)&&!$('say').value){$('say').value=text;$('say').oninput();if(to)answer(to);}
     else toEnd(true);
   };
 
@@ -584,14 +757,26 @@
   let picking=null,usual=null,own=[],gifKey=null,spot=null,findTimer,ask=0;
   const known=new Map();
   const choose=(a,b)=>picking===null?null:picking==='gifs'?b:a;
-  function closePicker(){if(!picking)return;picking=null;ask++;$('picker').hidden=true;$('openEmojis').setAttribute('aria-expanded',false);$('openGifs').setAttribute('aria-expanded',false);}
-  async function openPicker(what){
+  function closePicker(){if(!picking)return;picking=null;reactTo=0;ask++;$('picker').hidden=true;$('openEmojis').setAttribute('aria-expanded',false);$('openGifs').setAttribute('aria-expanded',false);}
+  function hint(text,e){
+    set('hintText',text);set('hintName',e?e.name:'');$('hintFace').replaceChildren(...(e?[face(e)]:[]));
+    const s=$('hintStar'),on=e&&favs().includes(e.text);s.hidden=!e;if(!e)return;
+    s.textContent=on?'\u2605':'\u2606';s.ariaPressed=!!on;s.title=s.ariaLabel=on?'Not a favorite any more':'Add to favorites';s.onclick=()=>{favorite(e);hint(text,e);};
+  }
+  const favs=()=>{try{const l=JSON.parse(store.get('favoriteEmojis'));return Array.isArray(l)?l:[];}catch(e){return [];}};
+  function favorite(e){
+    const all=favs(),on=all.includes(e.text);
+    if(!on&&all.length>=100){toast('That\'s the most favorites you can have.',true);return;}
+    store.set('favoriteEmojis',JSON.stringify(on?all.filter(x=>x!==e.text):[...all,e.text]));
+    const box=$('found'),tall=box.scrollHeight,at=box.scrollTop;showEmojis();box.scrollTop=at>0?at+box.scrollHeight-tall:0; // stays where it was
+  }
+  async function openPicker(what,forMessage){
     if(picking===what){closePicker();$('say').focus();return;}
     if(!picking)spot=document.activeElement===$('say')||$('say').value?[$('say').selectionStart,$('say').selectionEnd]:null;
-    picking=what;$('picker').hidden=false;$('find').value='';
+    reactTo=forMessage||0;picking=what;$('picker').hidden=false;$('find').value='';
     $('openEmojis').setAttribute('aria-expanded',what==='emojis');$('openGifs').setAttribute('aria-expanded',what==='gifs');
     $('find').placeholder=choose('Search emojis','Search KLIPY');$('find').setAttribute('aria-label',$('find').placeholder);
-    set('hint',choose('Hold Shift to pick more than one','Powered by KLIPY'));
+    hint(reactTo?'Pick a reaction':choose('Hold Shift to pick more than one','Powered by KLIPY'));
     $('groups').replaceChildren();$('back').hidden=true;$('found').replaceChildren(el('p','none','Loading...'));$('find').focus();
     const mine=++ask;
     try{
@@ -642,7 +827,7 @@
     const d=el('div','gif'),b=el('button'),s=starOf(g),i=new Image(),ratio=g.height/g.width,to=wall.tall[1]<wall.tall[0]?1:0;
     b.type='button';b.title=b.ariaLabel=title;i.alt='';i.loading='lazy';i.referrerPolicy='no-referrer';b.style.aspectRatio=Math.max(.6,Math.min(3,1/ratio));
     i.src=g.show;b.append(i);wall.tall[to]+=Math.min(1.7,ratio)+.05;d.append(b,s);wall.children[to].append(d);
-    b.onclick=async()=>{closePicker();$('say').focus();if(await post('/api/gif',JSON.stringify(g)))toEnd(true);};
+    b.onclick=async()=>{closePicker();$('say').focus();const to=answerTo();answer(null);if(await post('/api/gif'+to,JSON.stringify(g)))toEnd(true);};
   }
   function face(e){if(!e.image)return e.text;const i=new Image();i.alt=e.name;i.loading='lazy';i.referrerPolicy='no-referrer';i.src=e.image;return i;}
   function showEmojis(){
@@ -650,21 +835,28 @@
     const all=own.concat(...groups.map(g=>g[1])),q=$('find').value.trim().toLowerCase().replace(/ /g,'_').replace(/:/g,'');
     let recent=[];try{recent=JSON.parse(store.get('emojis'))||[];}catch(e){}
     const shown=q?[['',all.map(e=>[e,Math.min(...e.names.map(n=>n===q?0:n.startsWith(q)?1:n.includes(q)?2:3))]).filter(x=>x[1]<3).sort((a,b)=>a[1]-b[1]).map(x=>x[0])]]
-      :[['Recent',recent.map(t=>all.find(e=>e.text===t)).filter(Boolean)],['Discord',own],...groups].filter(g=>g[1].length);
-    const box=$('found'),heads=[];box.scrollTop=0;
+      :[['Favorites',favs().map(t=>all.find(e=>e.text===t)).filter(Boolean)],['Recent',recent.map(t=>all.find(e=>e.text===t)).filter(Boolean)],['Discord',own],...groups].filter(g=>g[1].length);
+    const box=$('found'),heads=[],stars=new Set(favs());box.scrollTop=0;
     if(!shown.length||!shown[0][1].length){box.replaceChildren(el('p','none','No emojis found.'));$('groups').replaceChildren();return;}
     box.replaceChildren(...shown.flatMap(([name,list])=>{
       const cells=el('div','cells');
-      cells.append(...list.map(e=>{const b=el('button');b.type='button';b.append(face(e));b.title=b.ariaLabel=e.name;b.onclick=x=>{pickEmoji(e);if(!x.shiftKey){closePicker();$('say').focus();}};b.onmouseenter=b.onfocus=()=>set('hint',e.name);return b;}));
+      cells.append(...list.map(e=>{const b=el('button',stars.has(e.text)?'fav':'');b.type='button';b.append(face(e));b.title=b.ariaLabel=e.name;hold(b,e);b.onclick=x=>{if(b.held){b.held=false;return;}if(reactTo){const id=reactTo;closePicker();react(id,e.text);return;}pickEmoji(e);if(!x.shiftKey){closePicker();$('say').focus();}};b.onmouseenter=b.onfocus=()=>hint('Right-click to '+(stars.has(e.text)?'remove from':'add to')+' favorites',e);return b;}));
       if(!name)return [cells];
       const h=el('h3','',name);heads.push([h,cells]);return [h,cells];
     }));
     $('groups').replaceChildren(...(q?[]:shown).map(([name,list],i)=>{
-      const b=el('button');b.type='button';b.title=b.ariaLabel=name;b.append(face(list[0]));
+      const b=el('button');b.type='button';b.title=b.ariaLabel=name;if(name==='Favorites')b.textContent='\u2b50';else b.append(face(list[0]));
       b.onclick=()=>{box.scrollTop=heads[i][1].offsetTop-heads[i][0].offsetHeight;};return b;
     }));
     const where=()=>{let at=0;heads.forEach(([h,c],i)=>{if(c.offsetTop-h.offsetHeight<=box.scrollTop+4)at=i;});[...$('groups').children].forEach((b,i)=>b.classList.toggle('at',i===at));};
     box.onscroll=where;where();
+  }
+  // Right-click, or a finger that stays on it.
+  function hold(b,e){
+    let timer=0;const stop=()=>clearTimeout(timer);
+    b.oncontextmenu=x=>{x.preventDefault();if(x.pointerType!=='touch'&&!timer)favorite(e);};
+    b.onpointerdown=x=>{b.held=false;if(x.pointerType==='touch'){stop();timer=setTimeout(()=>{b.held=true;favorite(e);toast(favs().includes(e.text)?'Added to favorites.':'Removed from favorites.');},480);}};
+    b.onpointerup=b.onpointercancel=b.onpointerleave=stop;
   }
   function pickEmoji(e){
     const t=$('say'),[from,to]=spot||[t.value.length,t.value.length],add=e.text+' ';
@@ -763,14 +955,15 @@
 
   // Settings
   let settings=[],edits={};
-  function mark(){const t=tab==='chat'?$('tabChat'):$('tabSettings');$('mark').style.left=t.offsetLeft+'px';$('mark').style.width=t.offsetWidth+'px';}
+  const tabs={chat:'tabChat',settings:'tabSettings',wiki:'tabWiki'};
+  function mark(){const t=$(tabs[tab]);$('mark').style.left=t.offsetLeft+'px';$('mark').style.width=t.offsetWidth+'px';}
   function open(name){
     tab=name;
-    for(const [n,t,v] of [['chat','tabChat','chatView'],['settings','tabSettings','settingsView']]){
-      $(t).setAttribute('aria-selected',n===name);$(v).hidden=n!==name;
+    for(const n in tabs){
+      $(tabs[n]).setAttribute('aria-selected',n===name);$(n+'View').hidden=n!==name;
     }
     mark();
-    if(name==='settings')load();else toEnd();
+    closePicker();if(name==='settings')load();else if(name==='chat')toEnd();else showWiki();
   }
   async function load(){
     try{settings=await get('/api/settings');edits={};renderSettings();}
@@ -798,19 +991,23 @@
   }
   $('undo').onclick=()=>{edits={};renderSettings();};
   $('save').onclick=async()=>{$('save').disabled=true;if(await post('/api/settings',JSON.stringify(edits))){toast('Settings saved.');await load();}else renderSave();};
-  $('tabChat').onclick=()=>open('chat');$('tabSettings').onclick=()=>open('settings');
+  $('answeringStop').onclick=()=>{answer(null);$('say').focus();};
+  $('say').addEventListener('keydown',e=>{if(e.key==='Escape'&&answers)answer(null);});
+  $('tabChat').onclick=()=>open('chat');$('tabSettings').onclick=()=>open('settings');$('tabWiki').onclick=()=>open('wiki');
   document.querySelector('.tabs').onkeydown=e=>{
-    if((e.key==='ArrowRight'||e.key==='ArrowLeft')&&!$('tabSettings').hidden){open(tab==='chat'?'settings':'chat');$(tab==='chat'?'tabChat':'tabSettings').focus();}
+    if(e.key!=='ArrowRight'&&e.key!=='ArrowLeft')return;
+    const all=Object.keys(tabs).filter(n=>!$(tabs[n]).hidden),n=all[(all.indexOf(tab)+(e.key==='ArrowRight'?1:-1)+all.length)%all.length];open(n);$(tabs[n]).focus();
   };
   addEventListener('resize',mark);mark();
   addEventListener('beforeunload',e=>{if(Object.keys(edits).length)e.preventDefault();});
 
   // Discord asks the player, and sends them back here with a login that only says who they are.
-  $('connect').onclick=()=>{
+  function askDiscord(app,kind){
     const state=[...crypto.getRandomValues(new Uint8Array(16))].map(b=>b.toString(16).padStart(2,'0')).join('');
-    try{sessionStorage.setItem('discord',state);}catch(e){toast('Your browser blocks storage, so this can\'t work here.',true);return;}
-    location.href='https://discord.com/oauth2/authorize?'+new URLSearchParams({response_type:'token',client_id:me.discord.app,scope:'identify',state,redirect_uri:location.origin+'/'});
+    try{sessionStorage.setItem('discord',kind+state);}catch(e){toast('Your browser blocks storage, so this can\'t work here.',true);return;}
+    location.href='https://discord.com/oauth2/authorize?'+new URLSearchParams({response_type:'token',client_id:app,scope:'identify',state,redirect_uri:location.origin+'/'});
   };
+  $('connect').onclick=()=>askDiscord(me.discord.app,'');$('discordLogin').onclick=()=>askDiscord(loginApp,'login:');
   $('disconnect').onclick=async()=>{if(await post('/api/discord',''))toast('Your Discord account is disconnected.');};
   $('redirect').onfocus=()=>$('redirect').select();
   async function fromDiscord(){
@@ -818,8 +1015,10 @@
     if(!state||!p.get('access_token')&&!p.get('error'))return;
     history.replaceState(null,'','/');
     let mine=null;try{mine=sessionStorage.getItem('discord');sessionStorage.removeItem('discord');}catch(e){}
-    if(state!==mine){toast('That came from somewhere else. Press Connect Discord again.',true);return;} // not started by this player
-    if(p.get('error')){toast('Discord wasn\'t connected.',true);return;}
+    const logIn=mine==='login:'+state;
+    if(!logIn&&state!==mine){toast('That came from somewhere else. Try again on this page.',true);return;} // not started by this player
+    if(p.get('error')){toast(logIn?'You weren\'t logged in.':'Discord wasn\'t connected.',true);return;}
+    if(logIn){if(await post('/api/login/discord',p.get('access_token'))){await refresh();if(me)toast('Logged in as '+me.name+'.');}return;}
     if(await post('/api/discord',p.get('access_token')))toast('Discord is connected'+(me&&me.discord&&me.discord.user?' as '+me.discord.user:'')+'.');
   }
   fromDiscord();
@@ -830,6 +1029,31 @@
     $('code').value=location.hash.slice(1);history.replaceState(null,'','/');
   }
   takeCode();addEventListener('hashchange',takeCode);
+
+  // Wiki. Its pages are in this file, so it also works while the server is off.
+  const pages=[...document.querySelectorAll('#wiki article')];let page='start';
+  for(const a of pages){
+    const b=el('button','',a.dataset.title);b.type='button';b.onclick=()=>{$('wikiFind').value='';history.replaceState(null,'','#'+a.id);turn(a.id.slice(5));};
+    a.prepend(el('h3','',a.dataset.title));$('wikiNav').append(b);
+  }
+  function turn(name){page=name;showWiki();$('wiki').scrollTop=0;}
+  function showWiki(){
+    const words=$('wikiFind').value.toLowerCase().split(/\s+/).filter(Boolean);let any=false;
+    pages.forEach((a,i)=>{
+      let here=false;const title=a.dataset.title.toLowerCase();
+      for(const s of a.querySelectorAll('section')){const t=title+' '+s.textContent.toLowerCase(),on=words.every(w=>t.includes(w));s.hidden=!on;here=here||on;}
+      a.hidden=words.length?!here:a.id!=='wiki-'+page;any=any||!a.hidden;a.querySelector('.lead').hidden=!!words.length;
+      const b=$('wikiNav').children[i];if(!words.length&&!a.hidden){b.setAttribute('aria-current','page');const n=$('wikiNav');n.scrollLeft=b.offsetLeft-(n.clientWidth-b.offsetWidth)/2;}else b.removeAttribute('aria-current');
+    });
+    $('wiki').classList.toggle('all',!!words.length);$('wikiNone').hidden=any;
+  }
+  $('wikiFind').oninput=()=>{showWiki();$('wiki').scrollTop=0;};
+  function takePage(){
+    const m=/^#wiki(?:-([a-z]+))?$/.exec(location.hash);if(!m)return;
+    $('wikiFind').value='';turn(m[1]&&$('wiki-'+m[1])?m[1]:'start');open('wiki');
+    if(innerWidth<=860)document.querySelector('.talk').scrollIntoView();
+  }
+  showWiki();takePage();addEventListener('hashchange',takePage);
 
   // The drifting pixels from the mod's own screens.
   (function(){

@@ -1,10 +1,12 @@
 package com.quietrestart.client;
 
 import com.mojang.authlib.minecraft.MinecraftProfileTexture;
+import com.quietrestart.ChatNote;
 import com.quietrestart.ChatPicture;
 import com.quietrestart.LoginCard;
 import com.quietrestart.QuietRestart;
 import com.quietrestart.WebChat;
+import com.quietrestart.Whispers;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.GuiMessage;
 import net.minecraft.client.Minecraft;
@@ -14,6 +16,7 @@ import net.minecraft.client.gui.components.PlayerFaceRenderer;
 import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.multiplayer.resolver.ServerAddress;
+import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.network.chat.MutableComponent;
@@ -47,7 +50,7 @@ final class ChatHeads {
     private static final int NAME_COLOR = 0x8C9EFF, BLURPLE = 0xFF5865F2;
     /** The spaces under the Discord badge. */
     private static final TextColor BADGE = TextColor.fromRgb(0xFE01FB);
-    private static final int BADGE_WIDTH = 13;
+    private static final int BADGE_WIDTH = 13, WHISPER = 0xE5A3FF;
     private static final String[] LOGO = {".XX...XX.", "XXXXXXXXX", "XX.XXX.XX", "XX.XXX.XX", "XXXXXXXXX", ".XX...XX."};
 
     private static final Map<String, ResourceLocation> skins = new HashMap<>();
@@ -58,6 +61,22 @@ final class ChatHeads {
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onMessage(ClientChatReceivedEvent event) {
         if (event instanceof ClientChatReceivedEvent.System system && system.isOverlay()) return;
+        ChatNote note = ChatNote.find(event.getMessage());
+        Component before = event.getMessage();
+        PingList.quiet = note != null && note.old();
+        show(event);
+        if (note != null) {
+            Object[] args = before.getContents() instanceof TranslatableContents t ? t.getArgs() : new Object[0];
+            String name = args.length > 1 ? text(args[0]) : "", said = args.length > 1 ? text(args[1]) : before.getString();
+            if (note.quote() != null && ChatActions.isMe(note.quote().player()) && !ChatActions.isMe(name)) PingList.ring();
+            Component body = event.getMessage();
+            if (note.old()) body = body.copy().withStyle(s -> s.getColor() == null ? s.withColor(ChatFormatting.GRAY) : s);
+            event.setMessage(ChatActions.wrap(note, name.isEmpty() ? "this" : name, said, body));
+        }
+        PingList.quiet = false;
+    }
+
+    private static void show(ClientChatReceivedEvent event) {
         Component message = event.getMessage();
         TranslatableContents known = message.getContents() instanceof TranslatableContents t ? t : null;
         String key = known == null ? "" : known.getKey();
@@ -66,18 +85,32 @@ final class ChatHeads {
         if (key.equals(WebChat.WEB_KEY) && args.length >= 2) {
             String name = text(args[0]);
             if (args.length > 2) useSkin(name, text(args[2]));
-            event.setMessage(line(name, Component.literal(name), args[1], "web", List.of()));
+            event.setMessage(line(name, answerTo(name, name, -1), args[1], "web", List.of()));
+            return;
+        }
+        if (key.startsWith(Whispers.KEY) && args.length >= 2) {
+            boolean in = key.endsWith("in");
+            String other = text(args[0]), shown = in ? other : "You";
+            if (args.length > 2) useSkin(other, text(args[2]));
+            if (in) PingList.ring();
+            event.setMessage(line(other, answerTo(other, in ? shown + " whispers to you" : "You whisper to " + other, WHISPER), args[1], null, List.of()));
             return;
         }
         if (key.equals(WebChat.GIF_KEY) && args.length >= 5) {
             String name = text(args[0]), from = text(args[4]);
             useSkin(name, text(args[2]));
             List<ChatPicture> gif = GuiStyle.pictures ? ChatMedia.read(text(args[3])) : List.of();
-            event.setMessage(line(name, Component.literal(name), gif.isEmpty() ? args[1] : Component.empty(), from.isEmpty() ? null : from, gif));
+            event.setMessage(line(name, answerTo(name, name, -1), gif.isEmpty() ? args[1] : Component.empty(), from.isEmpty() ? null : from, gif));
             return;
         }
         if (key.equals(WebChat.DISCORD_KEY) && args.length >= 2) {
-            String name = text(args[0]);
+            String name = text(args[0]), player = args.length > 6 ? text(args[5]) : "";
+            if (!player.isEmpty()) { // they connected their account
+                useSkin(player, text(args[6]));
+                event.setMessage(line(player, answerTo(player, player, -1), GuiStyle.pictures ? args[3] : args[1], DISCORD,
+                        GuiStyle.pictures ? ChatMedia.read(text(args[4])) : List.of()));
+                return;
+            }
             if (pictures.size() >= MAX_SKINS) pictures.clear();
             pictures.put(DISCORD + name, args.length > 2 ? text(args[2]) : "");
             if (GuiStyle.chatHeads) CoverArt.request(pictures.get(DISCORD + name));
@@ -108,6 +141,13 @@ final class ChatHeads {
         } else {
             headInside(event, message);
         }
+    }
+
+    /** A name that starts a private message when it's clicked, like the game's own names do. */
+    private static Component answerTo(String name, String shown, int color) {
+        return Component.literal(shown).withStyle(s -> (color < 0 ? s : s.withColor(color).withItalic(true))
+                .withClickEvent(new ClickEvent(ClickEvent.Action.SUGGEST_COMMAND, "/msg " + name + " "))
+                .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, Component.literal("Click to whisper to " + name))));
     }
 
     /** Where this game connected to. The web page runs on the same machine. */
@@ -204,6 +244,7 @@ final class ChatHeads {
         skins.clear();
         pictures.clear();
         ChatMedia.reset();
+        ChatActions.reset();
         PingList.reset();
     }
 
@@ -238,8 +279,10 @@ final class ChatHeads {
             } else if (ChatMedia.isEmoji(style, codePoint)) {
                 ChatMedia.drawEmoji(g, style, Math.round(x[0]), textY);
             } else if (codePoint == ' ') {
-                String key = ChatMedia.pictureKey(style);
+                String key = ChatMedia.pictureKey(style), part = key == null ? ChatActions.key(style) : null;
                 if (key != null && !key.equals(last[0])) ChatMedia.drawPicture(g, key, Math.round(x[0]), y, lineH);
+                if (part != null && !part.equals(last[0])) ChatActions.drawPart(g, part, Math.round(x[0]), textY, y, lineH);
+                if (key == null) key = part;
                 last[0] = key;
             }
             x[0] += font.getSplitter().stringWidth(FormattedCharSequence.codepoint(codePoint, style));

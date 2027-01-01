@@ -39,15 +39,19 @@ final class DiscordBridge {
     /** Another address is only for testing. The bot's token is sent there. */
     private static final String API = System.getProperty("quietrestart.discordApi", "https://discord.com/api/v10");
     private static final String AGENT = "DiscordBot (https://github.com/GamerNation12/QuietRestart, " + Updater.currentVersion() + ")";
-    private static final int INTENTS = 1 | 1 << 3 | 1 << 9 | 1 << 15; // servers, their emojis and messages, and what those say
+    private static final int INTENTS = 1 | 1 << 3 | 1 << 9 | 1 << 10 | 1 << 12 | 1 << 15; // servers, their emojis, messages and reactions, private messages, and what messages say
     /** See the channel, write, embed, and manage webhooks (for the players' names and heads). */
-    private static final long PERMISSIONS = 1L << 10 | 1L << 11 | 1L << 14 | 1L << 29;
+    private static final long PERMISSIONS = 1L << 6 | 1L << 10 | 1L << 11 | 1L << 14 | 1L << 16 | 1L << 29;
     private static final long PICTURE_WAIT_MS = 3500L;
     /** Messages that are just a link, until Discord has its picture. Only used on the link thread. */
     private static final Map<String, JsonObject> expecting = new HashMap<>();
     private static final String WEBHOOK_NAME = "QuietRestart";
     private static final String CODE_LETTERS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
     private static final String NO_WEBHOOKS = "Heads need Manage Webhooks. Press Invite the bot, allow it, then Refresh.";
+    private static final String NO_REACTIONS = "The bot may not add reactions. Press Invite the bot, allow it, then Refresh.";
+    /** The bot tried to react for a player and wasn't allowed. */
+    private static volatile boolean reactionsRefused = false;
+    private static volatile String botUser = "";
     private static final String NO_COMMANDS = "The bot may not add its commands. Press Invite the bot again, then Refresh.";
     static final int CODE_MINUTES = 10;
     private static final int MAX_WAITING = 200, MAX_RETRY_SECONDS = 300, MAX_SERVERS = 20, MAX_CHANNELS = 200;
@@ -354,7 +358,10 @@ final class DiscordBridge {
             webhookAgainAt = 0L;
             if (webhook().isEmpty()) return NO_WEBHOOKS;
             if (commandsRefused) commandsRefused = !DiscordBotCommands.sync(botId, guild, DiscordBotCommands.isOn());
-            return commandsRefused ? NO_COMMANDS : "";
+            if (commandsRefused) return NO_COMMANDS;
+            boolean refused = reactionsRefused;
+            reactionsRefused = false; // the next one tells
+            return refused ? NO_REACTIONS : "";
         });
     }
 
@@ -375,18 +382,25 @@ final class DiscordBridge {
     // ---- From the game to Discord ----
 
     /** A chat message, with the player's name and head on it. */
-    static void chat(UUID player, String name, String text) {
+    static void chat(WebChat.Line line, WebChat.Line answers) {
         if (server == null || !isLinked() || !ConfigEdits.get(QuietRestartConfig.DISCORD_CHAT)) return;
+        UUID player = line.player;
+        String name = line.name, text = line.text.isEmpty() && !line.pictures.isEmpty() ? line.pictures.get(0).link() : line.text;
+        boolean pings = ConfigEdits.get(QuietRestartConfig.DISCORD_PINGS);
         post(() -> {
             String hook = webhook();
-            Mentions.Ready ready = Mentions.toDiscord(text);
+            Mentions.Ready ready = withQuote(Mentions.toDiscord(text), line.quote, answers, pings);
             JsonObject body = message(ready.text());
             allow(body, ready);
             if (!hook.isEmpty()) {
                 body.addProperty("username", name);
                 body.addProperty("avatar_url", headOf(player, name));
-                int status = call("POST", "/webhooks/" + hook, body, false).statusCode();
-                if (status < 300) return;
+                HttpResponse<String> res = call("POST", "/webhooks/" + hook + "?wait=true", body, false); // it answers with the message's number
+                int status = res.statusCode();
+                if (status < 300) {
+                    line.discord = idOf(res.body());
+                    return;
+                }
                 if (status == 404) webhook = null; // someone deleted it
             }
             // Discord refuses a few names, and some bots may not use webhooks.
@@ -394,7 +408,41 @@ final class DiscordBridge {
             card.getAsJsonArray("embeds").get(0).getAsJsonObject().addProperty("description", ready.text());
             if (!ready.ids().isEmpty()) card.addProperty("content", ready.tags());
             allow(card, ready);
-            toChannel(card);
+            line.discord = idOf(toChannel(card));
+        });
+    }
+
+    private static String idOf(String message) {
+        try {
+            return text(JsonParser.parseString(message).getAsJsonObject(), "id");
+        } catch (RuntimeException e) {
+            return "";
+        }
+    }
+
+    /** Webhooks can't reply, so what a message answers goes above it in small letters, with a link. */
+    private static Mentions.Ready withQuote(Mentions.Ready ready, ChatNote.Quote quote, WebChat.Line answers, boolean pings) {
+        if (quote == null) return ready;
+        java.util.Set<String> ids = new java.util.LinkedHashSet<>(ready.ids());
+        String who = DiscordText.escape(quote.name()), to = answers == null ? "" : answers.discord;
+        if (answers != null && answers.author.matches("\\d{5,21}") && pings) {
+            who = "<@" + answers.author + ">";
+            ids.add(answers.author);
+        }
+        String said = DiscordText.toDiscord(Emojis.cut(quote.text().replaceAll("https?://\\S+", "link"), 80));
+        String arrow = to.isEmpty() || guild.isEmpty() ? "\u21a9" : "[\u21a9 Reply to](https://discord.com/channels/" + guild + "/" + settings.channel() + "/" + to + ")";
+        return new Mentions.Ready("-# " + arrow + " " + who + ": " + said + "\n" + ready.text(), ids);
+    }
+
+    /** The bot's own reaction stands for all players who used this emoji. */
+    static void react(WebChat.Line line, String emoji, boolean on) {
+        if (server == null || !isLinked() || !ConfigEdits.get(QuietRestartConfig.DISCORD_CHAT)) return;
+        post(() -> {
+            if (line.discord.isEmpty()) return;
+            String name = java.net.URLEncoder.encode(emoji.replaceAll("^<a?:|>$", ""), StandardCharsets.UTF_8);
+            int status = call(on ? "PUT" : "DELETE", "/channels/" + settings.channel() + "/messages/" + line.discord + "/reactions/" + name + "/@me", null, true).statusCode();
+            if (on && status == 403 && !reactionsRefused) System.out.println("[QuietRestart] Discord: " + NO_REACTIONS);
+            if (on) reactionsRefused = status == 403;
         });
     }
 
@@ -460,13 +508,16 @@ final class DiscordBridge {
         return body;
     }
 
-    private static void toChannel(JsonObject body) throws Exception {
-        int status = call("POST", "/channels/" + settings.channel() + "/messages", body, true).statusCode();
+    /** Returns Discord's answer. */
+    private static String toChannel(JsonObject body) throws Exception {
+        HttpResponse<String> res = call("POST", "/channels/" + settings.channel() + "/messages", body, true);
+        int status = res.statusCode();
         if (status == 403 || status == 404) {
             fail("The bot can't write in " + channelName() + ". Allow Send Messages for it there.");
         } else if (status < 300 && isReady()) {
             problem = "";
         }
+        return res.body();
     }
 
     private interface Task {
@@ -609,24 +660,129 @@ final class DiscordBridge {
 
     /** Asks Discord whose login this is. Returns what went wrong, or null. The login is used once and not kept. */
     static String connectAccount(UUID player, String name, String login) {
-        if (!login.matches("[\\w.\\-]{10,400}") || botId.isEmpty()) return "Discord's answer could not be read. Try again.";
+        Account a = whoIs(login);
+        if (a.problem == null) DiscordLinks.connect(player, new DiscordLinks.Link(name, a.id, a.name, false));
+        return a.problem;
+    }
+
+    /** The bot's number if people can log in to the page at this address with Discord, or null. */
+    static String loginApp(String site) {
+        Socket s = socket;
+        List<String> ready = redirects;
+        return s != null && s.ready && isLinked() && ready != null && ready.contains(site) && !DiscordLinks.all().isEmpty() ? botId : null;
+    }
+
+    /** Someone on Discord, or what went wrong. */
+    record Account(String id, String name, String problem) {
+        private static Account failed(String problem) {
+            return new Account("", "", problem);
+        }
+    }
+
+    /** Asks Discord whose login this is. */
+    static Account whoIs(String login) {
+        if (!login.matches("[\\w.\\-]{10,400}") || botId.isEmpty()) return Account.failed("Discord's answer could not be read. Try again.");
         try {
             HttpResponse<String> res = HTTP.send(HttpRequest.newBuilder(URI.create(API + "/oauth2/@me")).timeout(Duration.ofSeconds(8))
                     .header("User-Agent", AGENT).header("Authorization", "Bearer " + login).build(), HttpResponse.BodyHandlers.ofString());
-            if (res.statusCode() != 200) return "Discord didn't accept that login. Try again.";
+            if (res.statusCode() != 200) return Account.failed("Discord didn't accept that login. Try again.");
             JsonObject o = JsonParser.parseString(res.body()).getAsJsonObject(), user = o.getAsJsonObject("user");
             // A login made for another app could have been taken from someone there.
-            if (!botId.equals(text(o.getAsJsonObject("application"), "id")) || user == null) return "That login is for another app.";
+            if (!botId.equals(text(o.getAsJsonObject("application"), "id")) || user == null) return Account.failed("That login is for another app.");
             String id = text(user, "id");
-            if (!id.matches("\\d{5,21}")) return "Discord didn't say who you are. Try again.";
-            DiscordLinks.connect(player, new DiscordLinks.Link(name, id, DiscordText.nameOf(new JsonObject(), user)));
-            return null;
+            if (!id.matches("\\d{5,21}")) return Account.failed("Discord didn't say who you are. Try again.");
+            return new Account(id, DiscordText.nameOf(new JsonObject(), user), null);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            return "The server is stopping.";
+            return Account.failed("The server is stopping.");
         } catch (Exception e) {
-            return "Could not reach Discord. Try again in a moment.";
+            return Account.failed("Could not reach Discord. Try again in a moment.");
         }
+    }
+
+    // ---- Private messages with players who connected their account ----
+
+    /** Who wrote the private message with this number, and who wrote last to each account. Only used on the sender thread. */
+    private static final Map<String, UUID> writers = new java.util.LinkedHashMap<>();
+    private static final Map<String, UUID> lastWriter = new HashMap<>();
+    private static final Map<String, String> privateChannels = new HashMap<>();
+
+    static boolean canMessage() {
+        Socket s = socket;
+        return server != null && s != null && s.ready && isLinked();
+    }
+
+    /** Sends it from the bot, with the writer's name and head. Gives back what went wrong, or null. */
+    static CompletableFuture<String> whisper(DiscordLinks.Link to, UUID from, String fromName, String text) {
+        CompletableFuture<String> done = new CompletableFuture<>();
+        String head = headOf(from, fromName);
+        post(() -> {
+            try {
+                String channel = privateChannel(to.id());
+                if (channel.isEmpty()) {
+                    done.complete(to.player() + " can't get messages on Discord right now.");
+                    return;
+                }
+                JsonObject body = embed(fromName, head, 0xE5A3FF), card = body.getAsJsonArray("embeds").get(0).getAsJsonObject(), foot = new JsonObject();
+                card.addProperty("description", DiscordText.toDiscord(text));
+                foot.addProperty("text", "From Minecraft. Write back here to answer, or write stop to get no more of these.");
+                card.add("footer", foot);
+                HttpResponse<String> res = call("POST", "/channels/" + channel + "/messages", body, true);
+                if (res.statusCode() >= 300) {
+                    done.complete(res.statusCode() == 403 ? to.player() + " doesn't take messages from the bot on Discord." : "Discord didn't take that message. Try again.");
+                    return;
+                }
+                writers.put(idOf(res.body()), from);
+                if (writers.size() > 500) writers.remove(writers.keySet().iterator().next());
+                lastWriter.put(to.id(), from);
+                done.complete(null);
+            } finally {
+                done.complete("Could not reach Discord. Try again in a moment.");
+            }
+        });
+        return done.completeOnTimeout("Discord is too slow right now. Try again later.", 25, TimeUnit.SECONDS);
+    }
+
+    private static String privateChannel(String person) throws Exception {
+        String known = privateChannels.get(person);
+        if (known != null) return known;
+        JsonObject body = new JsonObject();
+        body.addProperty("recipient_id", person);
+        HttpResponse<String> res = call("POST", "/users/@me/channels", body, true);
+        String id = res.statusCode() < 300 ? idOf(res.body()) : "";
+        if (!id.isEmpty()) privateChannels.put(person, id);
+        return id;
+    }
+
+    /** Something a person wrote to the bot itself. */
+    private static void answered(JsonObject d) {
+        String person = text(d.getAsJsonObject("author"), "id"), channel = text(d, "channel_id"), id = text(d, "id");
+        Map.Entry<UUID, DiscordLinks.Link> link = DiscordLinks.find(person);
+        MinecraftServer mc = server;
+        if (link == null || mc == null) return; // strangers get no answer
+        String word = text(d, "content").strip().toLowerCase(java.util.Locale.ROOT);
+        if (word.equals("stop") || word.equals("start")) {
+            DiscordLinks.setQuiet(link.getKey(), word.equals("stop"));
+            privately(channel, word.equals("stop") ? "You won't get private messages from Minecraft here any more. Write **start** to turn them on again."
+                    : "Private messages from Minecraft are on again.");
+            return;
+        }
+        DiscordText.Message m = DiscordText.toGame(d);
+        String said = m == null ? "" : m.text();
+        JsonObject reference = d.has("message_reference") && d.get("message_reference").isJsonObject() ? d.getAsJsonObject("message_reference") : new JsonObject();
+        post(() -> {
+            UUID to = writers.getOrDefault(text(reference, "message_id"), lastWriter.get(person));
+            if (to == null) privately(channel, "Nobody has written to you since the server started, so there is nobody to answer.");
+            else if (said.isBlank()) privately(channel, "Only text gets through to Minecraft.");
+            else mc.execute(() -> Whispers.fromDiscord(mc, link.getKey(), link.getValue().player(), to, said).thenAccept(problem -> {
+                if (problem != null) privately(channel, problem);
+                else post(() -> call("PUT", "/channels/" + channel + "/messages/" + id + "/reactions/%E2%9C%85/@me", null, true));
+            }));
+        });
+    }
+
+    private static void privately(String channel, String text) {
+        post(() -> call("POST", "/channels/" + channel + "/messages", message(text), true));
     }
 
     // ---- From Discord to the game ----
@@ -741,6 +897,7 @@ final class DiscordBridge {
                     if (text(o, "t").equals("READY")) ready(d);
                     else if (text(o, "t").equals("MESSAGE_CREATE")) message(d);
                     else if (text(o, "t").equals("MESSAGE_UPDATE")) updated(d);
+                    else if (text(o, "t").startsWith("MESSAGE_REACTION_")) reacted(text(o, "t").substring(17), d);
                     else if (text(o, "t").equals("GUILD_EMOJIS_UPDATE")) useEmojis(text(d, "guild_id"), d.getAsJsonArray("emojis"));
                     else if (text(o, "t").equals("GUILD_CREATE") && d.has("emojis")) useEmojis(text(d, "id"), d.getAsJsonArray("emojis"));
                     else if (text(o, "t").equals("GUILD_DELETE") && !"true".equals(text(d, "unavailable"))) { // the bot was removed
@@ -800,6 +957,7 @@ final class DiscordBridge {
         private void ready(JsonObject d) throws Exception {
             botName = text(d.getAsJsonObject("user"), "username");
             botId = text(d.getAsJsonObject("application"), "id");
+            botUser = text(d.getAsJsonObject("user"), "id");
             ready = true;
             retrySeconds = 5;
             problem = "";
@@ -822,6 +980,10 @@ final class DiscordBridge {
         private void message(JsonObject d) throws Exception {
             JsonObject author = d.getAsJsonObject("author");
             if (author == null || d.has("webhook_id") || author.has("bot") && author.get("bot").getAsBoolean()) return;
+            if (text(d, "guild_id").isEmpty()) {
+                answered(d);
+                return;
+            }
             String content = text(d, "content").strip(), channel = text(d, "channel_id");
             if (content.toUpperCase(java.util.Locale.ROOT).matches("LINK\\s+[A-Z0-9]{4}-?[A-Z0-9]{4}")) {
                 String typed = content.substring(4).strip().toUpperCase(java.util.Locale.ROOT).replace("-", "");
@@ -852,6 +1014,22 @@ final class DiscordBridge {
             if (waited == null) return;
             waited.add("embeds", d.get("embeds"));
             show(waited);
+        }
+
+        private void reacted(String how, JsonObject d) {
+            MinecraftServer mc = server;
+            String person = text(d, "user_id"), message = text(d, "message_id"), emoji = null;
+            if (mc == null || !text(d, "channel_id").equals(settings.channel()) || person.equals(botUser) && !person.isEmpty()) return;
+            if (!how.equals("REMOVE_ALL")) {
+                JsonObject e = d.getAsJsonObject("emoji");
+                String id = text(e, "id"), name = text(e, "name");
+                emoji = id.isEmpty() ? Emojis.usual(name) : id.matches("\\d{15,21}") && name.matches("\\w{2,32}") ? "<" + ("true".equals(text(e, "animated")) ? "a" : "") + ":" + name + ":" + id + ">" : null;
+                if (emoji == null) return;
+            }
+            JsonObject member = d.has("member") && d.get("member").isJsonObject() ? d.getAsJsonObject("member") : null;
+            String shown = !how.equals("ADD") ? null : member == null || !member.has("user") ? "Someone" : DiscordText.nameOf(member), used = emoji;
+            boolean all = how.startsWith("REMOVE_");
+            mc.execute(() -> WebChat.reactedOnDiscord(mc, message, used, all ? null : person, shown));
         }
 
         private void show(JsonObject d) {

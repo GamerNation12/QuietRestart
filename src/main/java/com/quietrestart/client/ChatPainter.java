@@ -8,6 +8,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.ChatComponent;
 import net.minecraft.client.gui.screens.ChatScreen;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.ChatVisiblity;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.CustomizeGuiOverlayEvent;
@@ -20,6 +21,7 @@ import net.minecraftforge.fml.util.ObfuscationReflectionHelper;
 
 import java.lang.reflect.Field;
 import java.util.List;
+import java.util.function.UnaryOperator;
 
 /** Paints covers and heads over the chat's own lines, takes the grey bars off them, and slides new ones in. */
 @Mod.EventBusSubscriber(modid = QuietRestart.MOD_ID, value = Dist.CLIENT)
@@ -73,6 +75,60 @@ final class ChatPainter {
             return (List<GuiMessage.Line>) TRIMMED_MESSAGES.get(chat);
         } catch (IllegalAccessException e) {
             return List.of();
+        }
+    }
+
+    /** Changes messages that are already in the chat. */
+    @SuppressWarnings("unchecked")
+    static void replace(UnaryOperator<Component> change) {
+        ChatComponent chat = Minecraft.getInstance().gui.getChat();
+        try {
+            boolean[] any = {false};
+            ((List<GuiMessage>) ALL_MESSAGES.get(chat)).replaceAll(m -> {
+                Component now = change.apply(m.content());
+                if (now == m.content()) return m;
+                any[0] = true;
+                return new GuiMessage(m.addedTime(), now, m.signature(), isPlainBar(m.tag()) ? null : m.tag());
+            });
+            if (!any[0]) return;
+            int scroll = scroll(chat);
+            chat.rescaleChat(); // breaks all messages into lines again
+            SCROLL.setInt(chat, Math.min(scroll, Math.max(0, lines(chat).size() - chat.getLinesPerPage())));
+            newest = lines(chat).isEmpty() ? null : lines(chat).get(0);
+        } catch (IllegalAccessException ignored) {
+            // The message stays as it was.
+        }
+    }
+
+    /** A message in the open chat, in the screen's own pixels. */
+    record Hit(Component message, int left, int top, int right, int bottom) {}
+
+    @SuppressWarnings("unchecked")
+    static Hit at(double mouseX, double mouseY) {
+        Minecraft mc = Minecraft.getInstance();
+        ChatComponent chat = mc.gui.getChat();
+        List<GuiMessage.Line> lines = lines(chat);
+        double scale = chat.getScale();
+        int lineH = lineHeight(mc), bottom = (int) Math.floor((mc.getWindow().getGuiScaledHeight() - 40) / scale), scroll = scroll(chat);
+        int width = (int) Math.ceil(chat.getWidth() / scale) + 8;
+        double x = (mouseX - offsetX) / scale, up = bottom - (mouseY - offsetY) / scale;
+        int row = (int) Math.floor(up / lineH), visible = Math.min(chat.getLinesPerPage(), lines.size() - scroll);
+        if (x < 0 || x >= width || row < 0 || row >= visible) return null;
+        int number = -1, first = 0;
+        for (int i = 0; i <= row + scroll; i++) {
+            if (!lines.get(i).endOfEntry()) continue;
+            number++;
+            first = i;
+        }
+        int last = row + scroll;
+        while (last + 1 < scroll + visible && !lines.get(last + 1).endOfEntry()) last++;
+        try {
+            List<GuiMessage> all = (List<GuiMessage>) ALL_MESSAGES.get(chat);
+            if (number < 0 || number >= all.size()) return null;
+            return new Hit(all.get(number).content(), offsetX, (int) Math.round((bottom - (last - scroll + 1) * lineH) * scale) + offsetY,
+                    (int) Math.round(width * scale) + offsetX, (int) Math.round((bottom - Math.max(0, first - scroll) * lineH) * scale) + offsetY);
+        } catch (IllegalAccessException e) {
+            return null;
         }
     }
 
