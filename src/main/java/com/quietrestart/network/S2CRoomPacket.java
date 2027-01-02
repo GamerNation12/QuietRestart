@@ -15,8 +15,9 @@ import java.util.function.Supplier;
  * @param mine which messages this player wrote from the game and can change, or null from servers that don't say
  * @param as   the name their messages get on Discord
  * @param linked whether that is their own Discord account
+ * @param guilds the Discord servers that belong to this one, or null from servers that don't say
  */
-public record S2CRoomPacket(List<Room> rooms, String room, int version, String note, List<Line> lines, List<Long> mine, String as, boolean linked) {
+public record S2CRoomPacket(List<Room> rooms, String room, int version, String note, List<Line> lines, List<Long> mine, String as, boolean linked, List<Long> guilds) {
     public record Room(String id, String name, String server) {}
 
     /** {@code pictures} is written by ChatPicture, and {@code file} says what else is attached. */
@@ -43,6 +44,7 @@ public record S2CRoomPacket(List<Room> rooms, String room, int version, String n
         buf.writeCollection(p.mine, FriendlyByteBuf::writeLong); // beta.8 stops reading before this
         buf.writeUtf(p.as);
         buf.writeBoolean(p.linked);
+        buf.writeCollection(p.guilds, FriendlyByteBuf::writeLong); // beta.9 stops reading before this
     }
 
     public static S2CRoomPacket decode(FriendlyByteBuf buf) {
@@ -52,7 +54,8 @@ public record S2CRoomPacket(List<Room> rooms, String room, int version, String n
         String note = buf.readUtf();
         List<Line> lines = buf.readList(b -> new Line(b.readLong(), b.readUtf(), b.readUtf(), b.readUtf(), b.readUtf(), b.readUtf(), b.readBoolean()));
         boolean more = buf.isReadable();
-        return new S2CRoomPacket(rooms, room, version, note, lines, more ? buf.readList(FriendlyByteBuf::readLong) : null, more ? buf.readUtf() : "", more && buf.readBoolean());
+        return new S2CRoomPacket(rooms, room, version, note, lines, more ? buf.readList(FriendlyByteBuf::readLong) : null, more ? buf.readUtf() : "", more && buf.readBoolean(),
+                buf.isReadable() ? buf.readList(FriendlyByteBuf::readLong) : null);
     }
 
     public static void handle(S2CRoomPacket msg, Supplier<NetworkEvent.Context> ctx) {

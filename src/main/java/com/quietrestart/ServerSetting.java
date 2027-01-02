@@ -65,7 +65,7 @@ public enum ServerSetting {
     DISCORD_STATUS(QuietRestartConfig.DISCORD_STATUS, SWITCH, "Server status",
             "Posts restart votes, restarts, and when the server goes online or offline."),
     DISCORD_COMMANDS(QuietRestartConfig.DISCORD_COMMANDS, SWITCH, "Bot commands",
-            "/players and /status for everyone. /restart and /cancel for people who can manage your Discord server.");
+            "/status, /stats and more for everyone. /restart, /cancel and /announce for people who can manage your Discord server.");
 
     public enum Kind { SWITCH, PERCENT, TIME, PORT }
 

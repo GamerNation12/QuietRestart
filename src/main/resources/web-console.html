@@ -113,27 +113,27 @@
   .tabs button:active{transform:none}
   #mark{position:absolute;bottom:-1px;left:0;height:2px;width:0;background:var(--accent);transition:left .3s var(--ease),width .3s var(--ease)}
   .view{flex:1;min-height:0;display:flex;flex-direction:column;position:relative;animation:show .25s}
-  #log{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;margin:0;padding:12px 8px;list-style:none}
-  #log li{display:flex;gap:12px;padding:6px 12px;border-radius:6px;overflow-wrap:anywhere}
-  #log li.new{animation:arrive .35s var(--ease)}
+  :is(#log,#roomLog){flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;margin:0;padding:12px 8px;list-style:none}
+  :is(#log,#roomLog) li{display:flex;gap:12px;padding:6px 12px;border-radius:6px;overflow-wrap:anywhere}
+  :is(#log,#roomLog) li.new{animation:arrive .35s var(--ease)}
   @keyframes arrive{from{opacity:0;transform:translateY(10px)}}
-  #log li:hover{background:var(--raised)}
-  #log .head{width:36px;height:36px}
-  #log li>div{min-width:0;flex:1}
-  #log p{margin:0;white-space:pre-wrap}
-  #log p.big{font-size:34px;line-height:1.3}
+  :is(#log,#roomLog) li:hover{background:var(--raised)}
+  :is(#log,#roomLog) .head{width:36px;height:36px}
+  :is(#log,#roomLog) li>div{min-width:0;flex:1}
+  :is(#log,#roomLog) p{margin:0;white-space:pre-wrap}
+  :is(#log,#roomLog) p.big{font-size:34px;line-height:1.3}
   .emoji{height:1.4em;width:auto;max-width:4em;object-fit:contain;vertical-align:-.3em}
   .pictures{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
   .pictures a{display:block;max-width:100%}
   .pictures img{display:block;max-width:100%;height:auto;border-radius:6px;background:var(--raised)}
   .files{display:flex;flex-wrap:wrap;gap:12px}
-  #log time{color:#8a929d;font-size:12px;margin-left:8px;font-variant-numeric:tabular-nums}
-  #log li{position:relative}
-  #log .quote{display:flex;gap:6px;align-items:baseline;width:100%;min-height:0;margin:0 0 2px;padding:0 0 0 14px;background:none;border:0;color:var(--sub);font-size:13px;font-weight:400;text-align:left;position:relative}
-  #log .quote::before{content:'';position:absolute;left:2px;top:9px;width:8px;height:9px;border:solid var(--strong);border-width:2px 0 0 2px;border-top-left-radius:4px}
-  #log .quote b{flex:none}#log .quote span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  #log .quote:hover{color:var(--text)}#log .quote:active{transform:none}
-  #log li.seek{animation:seek 1.6s ease-out}
+  :is(#log,#roomLog) time{color:#8a929d;font-size:12px;margin-left:8px;font-variant-numeric:tabular-nums}
+  :is(#log,#roomLog) li{position:relative}
+  :is(#log,#roomLog) .quote{display:flex;gap:6px;align-items:baseline;width:100%;min-height:0;margin:0 0 2px;padding:0 0 0 14px;background:none;border:0;color:var(--sub);font-size:13px;font-weight:400;text-align:left;position:relative}
+  :is(#log,#roomLog) .quote::before{content:'';position:absolute;left:2px;top:9px;width:8px;height:9px;border:solid var(--strong);border-width:2px 0 0 2px;border-top-left-radius:4px}
+  :is(#log,#roomLog) .quote b{flex:none}:is(#log,#roomLog) .quote span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  :is(#log,#roomLog) .quote:hover{color:var(--text)}:is(#log,#roomLog) .quote:active{transform:none}
+  :is(#log,#roomLog) li.seek{animation:seek 1.6s ease-out}
   @keyframes seek{0%,40%{background:#1ed76038}}
   .reacts{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
   .reacts:empty{display:none}
@@ -142,8 +142,8 @@
   .reacts button:disabled{color:var(--text)}
   .reacts img,.quick img{width:18px;height:18px;object-fit:contain}
   .acts{position:absolute;right:12px;top:-12px;display:none;background:var(--panel);border:1px solid var(--strong);border-radius:8px;box-shadow:0 4px 14px #0008;z-index:1}
-  .canSay #log li:hover>.acts,.canSay #log li:focus-within>.acts,.canSay #log li.on>.acts{display:flex}
-  #log li:first-child .acts{top:0}
+  .canSay :is(#log,#roomLog) li:hover>.acts,.canSay :is(#log,#roomLog) li:focus-within>.acts,.canSay :is(#log,#roomLog) li.on>.acts{display:flex}
+  :is(#log,#roomLog) li:first-child .acts{top:0}
   .acts button{min-height:32px;width:36px;padding:0;background:none;border:0;display:grid;place-items:center;color:var(--sub);font-size:18px}
   .acts .del:hover,.acts .sure{color:var(--danger)}.acts .sure{width:auto;padding:0 10px;font-size:13px;font-weight:600}
   .edited{margin-left:6px;font-size:12px;color:var(--sub)}
@@ -151,8 +151,8 @@
   .acts svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
   .quick{display:flex;border-right:1px solid var(--line)}
   .quick[hidden]{display:none}
-  #log li.whisper{background:#e5a3ff14;box-shadow:inset 3px 0 #e5a3ff}
-  #log li.whisper b{color:#e5a3ff}
+  :is(#log,#roomLog) li.whisper{background:#e5a3ff14;box-shadow:inset 3px 0 #e5a3ff}
+  :is(#log,#roomLog) li.whisper b{color:#e5a3ff}
   .tag.whisper{background:#e5a3ff26;color:#e5a3ff}
   #answering{display:flex;align-items:center;gap:8px;margin:0 16px 10px;padding:8px 8px 8px 12px;border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:6px;background:var(--raised);font-size:14px;color:var(--sub);animation:arrive .2s var(--ease)}
   #answering[hidden]{display:none}
@@ -189,11 +189,11 @@
   @media(max-width:620px){.wikiBody{flex-direction:column}#wikiNav{width:auto;display:flex;overflow-x:auto;scrollbar-width:none;padding:8px 12px;border-right:0;border-bottom:1px solid var(--line)}#wiki{padding:16px}#wiki dl{grid-template-columns:1fr;gap:0}#wiki dd{margin-bottom:10px}}
   .tag{margin-left:8px;padding:1px 6px;border-radius:4px;background:var(--line);color:var(--sub);font-size:12px}
   .tag.discord{background:#5865F2;color:#fff;font-weight:600}
-  #log li.event{color:var(--sub);font-size:14px;align-items:center;padding-block:4px}
-  #log li.event .head{width:20px;height:20px;font-size:11px;margin:0 8px}
-  #log li.output{margin:0 12px 0 60px;padding:2px 12px;border-left:2px solid var(--strong);border-radius:0;font:13px/1.55 ui-monospace,Consolas,monospace;color:var(--sub)}
-  #log li.output.typed{color:var(--accent);margin-top:6px}
-  #log li.empty{color:var(--sub);justify-content:center;padding:48px 12px}
+  :is(#log,#roomLog) li.event{color:var(--sub);font-size:14px;align-items:center;padding-block:4px}
+  :is(#log,#roomLog) li.event .head{width:20px;height:20px;font-size:11px;margin:0 8px}
+  :is(#log,#roomLog) li.output{margin:0 12px 0 60px;padding:2px 12px;border-left:2px solid var(--strong);border-radius:0;font:13px/1.55 ui-monospace,Consolas,monospace;color:var(--sub)}
+  :is(#log,#roomLog) li.output.typed{color:var(--accent);margin-top:6px}
+  :is(#log,#roomLog) li.empty{color:var(--sub);justify-content:center;padding:48px 12px}
   #jump{position:absolute;left:50%;bottom:84px;transform:translateX(-50%);min-height:34px;border-radius:17px;font-size:14px;box-shadow:0 6px 20px #0009}
   .foot{border-top:1px solid var(--line);padding:14px 16px}
   form{display:flex;gap:8px}
@@ -222,7 +222,7 @@
   #groups button.at{border-bottom-color:var(--accent)}
   #groups img,.cells img{width:1.25em;height:1.25em;object-fit:contain;vertical-align:-.2em}
   #found{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;position:relative;padding:0 8px 8px}
-  #found,#log,#settings,#players{scrollbar-width:thin;scrollbar-color:var(--strong) transparent}
+  #found,:is(#log,#roomLog),#settings,#players{scrollbar-width:thin;scrollbar-color:var(--strong) transparent}
   #found h3{position:sticky;top:0;z-index:1;margin:0;padding:8px 4px 4px;background:var(--panel);color:var(--sub);font-size:12px;font-weight:600}
   .cells{display:grid;grid-template-columns:repeat(auto-fill,minmax(42px,1fr));gap:2px}
   .cells button{position:relative;min-height:42px;padding:0;background:none;border:0;border-radius:8px;font-size:25px;line-height:1;contain:content;touch-action:manipulation;-webkit-touch-callout:none;user-select:none;transition:background-color .12s,font-size .12s}
@@ -253,7 +253,7 @@
   #offers b,#offers small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   #offers small{margin-left:auto;color:var(--sub);font-size:13px}
   .mention{padding:0 3px;border-radius:4px;background:#5865F240;color:#c3caff;font-weight:600}
-  #log li.ping{background:#ffc83d1c;box-shadow:inset 3px 0 #ffc83d}
+  :is(#log,#roomLog) li.ping{background:#ffc83d1c;box-shadow:inset 3px 0 #ffc83d}
   .mention.mine{background:#ffc83d33;color:#ffdb80}
   .gifs img{display:block;width:100%;height:100%;object-fit:cover}
   #found .none{margin:0;padding:40px 16px;text-align:center;color:var(--sub);text-wrap:balance}
@@ -299,8 +299,14 @@
   #get a:not(.button){color:var(--sub);font-size:14px}#get a:not(.button):hover{color:var(--text)}
   @media(max-width:860px){.cols{grid-template-columns:minmax(0,1fr)}.talk{position:relative;top:0;height:560px}}
   @media(max-width:520px){.page{padding:0 12px 16px}header{flex-wrap:wrap}#state{order:2}#me{order:3;width:100%}#me .small{margin-left:auto}.card{padding:16px}.talk{padding:0}
-    #log li.output{margin-left:20px}#settings{padding:4px 16px}}
+    :is(#log,#roomLog) li.output{margin-left:20px}#settings{padding:4px 16px}}
   @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}#pixels{display:none}}
+  #rooms{display:flex;gap:6px;padding:8px 12px;border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none;flex:none}
+  #rooms[hidden],#roomLog[hidden],#log[hidden]{display:none}
+  #rooms button{flex:none;min-height:32px;padding:0 12px;border-radius:8px;background:none;border:1px solid transparent;color:var(--sub);font-weight:500;white-space:nowrap}
+  #rooms button:hover{background:var(--raised);color:var(--text)}
+  #rooms button[aria-pressed=true]{background:var(--raised);border-color:var(--line);color:var(--text)}
+  #rooms img{width:16px;height:16px;object-fit:contain;vertical-align:-3px}
 </style></head><body><canvas id="pixels" aria-hidden="true"></canvas>
 <div class="page">
   <header><img src="/logo.png" alt=""><div><h1 id="server">QuietRestart</h1><a href="https://github.com/GamerNation12" target="_blank" rel="noopener">QuietRestart by GamerNation12</a></div>
@@ -330,6 +336,8 @@
     <section class="card talk">
       <div class="tabs" role="tablist"><button role="tab" id="tabChat" aria-selected="true" aria-controls="chatView">Chat</button><button role="tab" id="tabSettings" aria-selected="false" aria-controls="settingsView" hidden>Settings</button><button role="tab" id="tabWiki" aria-selected="false" aria-controls="wikiView">Wiki</button><i id="mark"></i></div>
       <div class="view" id="chatView" role="tabpanel" aria-labelledby="tabChat">
+        <div id="rooms" role="group" aria-label="Channels" hidden></div>
+        <ul id="roomLog" tabindex="0" aria-label="Discord messages" hidden></ul>
         <ul id="log" tabindex="0" aria-label="Chat messages"><li class="empty">No messages yet</li></ul>
         <button id="jump" class="main" hidden>New messages</button>
         <div class="foot" id="login"><p><b id="why">Log in to chat and vote.</b> In Minecraft, type <code>/qr login</code>, then enter the code here.</p>
@@ -367,7 +375,7 @@
             <section><h4>React</h4><p>Point at a message and press the smiley. Click a reaction to add yours, or to take it off again.</p></section>
             <section><h4>Ping someone</h4><p>Type <b>@</b> and pick a person from the list. Players hear a bell. People on Discord get a real ping.</p></section>
             <section><h4>If you get pinged while you're away</h4><p>You see it the next time you join, together with the last messages.</p></section>
-            <section><h4>Your Discord DMs (test)</h4><p>In Minecraft, open the chat and press <b>DMs</b>. You write from your own Discord account, and this server never sees it. Reply, edit or delete by pointing at a message. The green dot only shows who's online, and <b>Voice</b> joins voice channels through your Discord app. Discord only gives games the last 3 days of messages. It only works on Windows for now.</p><p>Point at a friend and press the <b>x</b> to hide them. <b>Call</b> lets you talk with a friend who also uses QuietRestart and is logged in to the DMs tab. GIFs show in the chat, but uploaded photos only open in Discord.</p></section>
+            <section><h4>Your Discord DMs (test)</h4><p>In Minecraft, open the chat and press <b>DMs</b>. You write from your own Discord account, and this server never sees it. Reply, edit or delete by pointing at a message. The green dot only shows who's online, and <b>Voice</b> joins voice channels on this server's own Discord through your Discord app. Discord only gives games the last 3 days of messages. It only works on Windows for now.</p><p>Point at a friend and press the <b>x</b> to hide them. <b>Call</b> lets you talk with a friend who also uses QuietRestart and is logged in to the DMs tab. GIFs show in the chat, but uploaded photos only open in Discord.</p></section>
             <section><h4>Discord channels in the game (test)</h4><p>The <b>Servers</b> page of the DMs tab shows channels from Discord, and you can write in them. They go through this server's Discord bot, so whoever manages the bot picks them: open <code>/qr settings</code>, then <b>Discord</b> and <b>Bot and channel</b>, and tick the box behind a channel. Everyone who plays here can read and write in the channels you tick, so don't pick private ones.</p></section>
             <section><h4>Private messages</h4><p>Type <code>/msg Steve hi</code>. It reaches Steve in the game, on this page, or on Discord if Steve isn't here and has connected an account. Nobody else sees it in the chat.</p></section>
           </article>
@@ -381,7 +389,8 @@
             <section><h4>Connect it</h4><p>Log in to this page, then press <b>Connect Discord</b>. If there is no such button, this server hasn't set it up.</p></section>
             <section><h4>What you get</h4><ul><li>A bell in the game when someone pings you on Discord</li><li>Your player's name and head on what you write on Discord</li><li>Private messages from the bot while you're away, which you can answer there</li><li><b>Log in with Discord</b> on this page, without a code</li><li><code>/vote</code> on Discord counts as your vote while you're in the game</li></ul></section>
             <section><h4>No more private messages from the bot</h4><p>Write <b>stop</b> to the bot. <b>start</b> turns them on again.</p></section>
-            <section><h4>Commands on Discord</h4><p><code>/status</code>, <code>/players</code> and <code>/vote</code> are for everyone. <code>/restart</code> and <code>/cancel</code> need the Manage Server permission.</p></section>
+            <section><h4>Commands on Discord</h4><p><code>/status</code>, <code>/players</code>, <code>/stats</code>, <code>/top</code>, <code>/world</code>, <code>/vote</code>, <code>/mod</code> and <code>/help</code> are for everyone. <code>/restart</code>, <code>/cancel</code> and <code>/announce</code> need the Manage Server permission.</p></section>
+            <section><h4>More channels</h4><p>If this server shares more Discord channels, they are above the chat on this page once you log in. In the game they are on the <b>Servers</b> page of the DMs tab.</p></section>
           </article>
           <article id="wiki-music" data-title="Music"><p class="lead">Show everyone what you're listening to.</p>
             <section><h4>Link your music</h4><p>Type <code>/fm login</code> and click the link. <code>/fm logout</code> removes it.</p></section>
@@ -559,9 +568,9 @@
     fill($('meHead'),me&&[me.id,me.name],()=>me?[head(me.id,me.name)]:[]);
     set('meName',me?me.name:'');$('me').hidden=!me;$('me').title=me?'Logged in as '+me.name:'';
     const write=me&&(chatOn||commandsOn);
-    $('login').hidden=!!me||!online;$('sayForm').hidden=!write;$('discordLogin').hidden=!loginApp;document.body.classList.toggle('canSay',!!me&&chatOn&&online);if(!write||!chatOn)answer(null);
+    $('login').hidden=!!me||!online;$('sayForm').hidden=!write;$('discordLogin').hidden=!loginApp;document.body.classList.toggle('canSay',!!me&&chatOn&&online);if(!write||!chatOn)answer(null);showRooms();
     set('why',chatOn?'Log in to chat and vote.':'Log in to vote.');
-    $('say').placeholder=chatOn?commandsOn?'Message everyone, or type / for a command':'Message everyone':'Type / for a command';
+    $('say').placeholder=room?'Message '+roomName(room):chatOn?commandsOn?'Message everyone, or type / for a command':'Message everyone':'Type / for a command';
     $('say').disabled=!online;$('sayForm').querySelectorAll(':scope>button').forEach(b=>b.disabled=!online);$('openGifs').hidden=!chatOn;if(!write||!online||!chatOn&&picking==='gifs')closePicker();
     $('month').hidden=!me||me.monthly==null;if(me&&me.monthly!=null)set('month',me.monthly+(me.monthly===1?' player':' different players')+' in the last 30 days. Only you see this.');
     const empty=$('log').querySelector('.empty');if(empty)empty.textContent=chatOn?'No messages yet':'Chat is turned off on this page';
@@ -576,8 +585,8 @@
   }
 
   // Chat
-  const atEnd=()=>{const l=$('log');return l.scrollHeight-l.scrollTop-l.clientHeight<60;};
-  function toEnd(smooth){$('log').scrollTo({top:$('log').scrollHeight,behavior:smooth&&!matchMedia('(prefers-reduced-motion:reduce)').matches?'smooth':'auto'});$('jump').hidden=true;}
+  const atEnd=()=>{const l=$(room?'roomLog':'log');return l.scrollHeight-l.scrollTop-l.clientHeight<60;};
+  function toEnd(smooth){const l=$(room?'roomLog':'log');l.scrollTo({top:l.scrollHeight,behavior:smooth&&!matchMedia('(prefers-reduced-motion:reduce)').matches?'smooth':'auto'});$('jump').hidden=true;}
   const finished=/<(a?):(\w{2,32}):(\d{15,21})>|https?:\/\/[^\s<>]+/g;
   function link(text,url){const a=el('a','',text);a.href=url;a.target='_blank';a.rel='noopener noreferrer';return a;}
   // Text with its links and Discord emojis. A message of only emojis shows them big.
@@ -634,7 +643,7 @@
     set('answeringWhat','Replying to');set('answeringName',m.name);set('answeringText',m.text||(m.pictures?'Picture':'File'));$('say').focus();
   }
   const answerTo=()=>answers?'?to='+answers.id:'';
-  function writeTo(name){if(!me)return;open('chat');$('say').value='/msg '+name+' ';$('say').oninput();$('say').focus();}
+  function writeTo(name){if(!me)return;open('chat');chooseRoom('');$('say').value='/msg '+name+' ';$('say').oninput();$('say').focus();}
   const react=(id,emoji)=>post('/api/react?to='+id,emoji);
   function emojiFace(text){
     const m=/^<(a?):(\w+):(\d+)>$/.exec(text);if(!m)return text;
@@ -706,11 +715,65 @@
     if(!added)return;
     const empty=log.querySelector('.empty');if(empty)empty.remove();
     while(log.children.length>300)log.firstChild.remove();
+    if(room)return;
     if(follow)toEnd(!first);else $('jump').hidden=false;
   }
   function clearChat(){$('log').replaceChildren(el('li','empty','No messages yet'));last=0;$('jump').hidden=true;}
-  $('log').onscroll=()=>{if(atEnd())$('jump').hidden=true;};
+  $('roomLog').onscroll=$('log').onscroll=()=>{if(atEnd())$('jump').hidden=true;};
   $('jump').onclick=()=>toEnd(true);
+
+  // More channels from Discord, for players who are logged in. '' is the Minecraft chat.
+  let room='',roomList=[],roomVersion=-1,roomsAt=0;
+  const roomName=id=>{const r=roomList.find(r=>r.id===id);return'#'+(r&&r.name||'...');};
+  function showRooms(){
+    const on=!!me&&!!me.rooms&&roomList.length>0;
+    if(!on&&room&&online&&!(me&&me.rooms))chooseRoom('');
+    $('rooms').hidden=!on;
+    fill($('rooms'),[roomList,room],()=>[{id:'',name:'Minecraft chat'},...roomList].map(r=>{
+      const b=el('button');b.type='button';b.ariaPressed=r.id===room;b.append(...rich(r.id?'#'+(r.name||'...'):r.name).childNodes);b.title=r.server||'';b.onclick=()=>{chooseRoom(r.id);$('say').focus();};return b;}));
+  }
+  function chooseRoom(id){
+    if(id===room)return;
+    answer(null);closePicker();room=id;roomVersion=-1;roomsAt=0;
+    $('log').hidden=!!id;$('roomLog').hidden=!id;$('roomLog').replaceChildren(...(id?[el('li','empty','Loading messages')]:[]));$('jump').hidden=true;
+    renderUser();if(id)loadRooms();else toEnd();
+  }
+  async function loadRooms(){
+    if(!me||!me.rooms){roomList=[];return;}
+    if(!room&&Date.now()-roomsAt<(roomList.length&&roomList.every(r=>r.name)?30000:1000))return;
+    roomsAt=Date.now();const asked=room;
+    let r;try{r=await get('/api/rooms'+(room?'?room='+room+'&version='+roomVersion:''));}catch(e){return;}
+    roomList=r.rooms;if(asked!==room)return;
+    if(room&&!r.room){chooseRoom('');toast('That channel isn\'t here any more.',true);}
+    renderUser();
+    if(!r.messages)return;
+    const first=roomVersion===-1,follow=first||atEnd(),log=$('roomLog');roomVersion=r.version;
+    const keep=new Set(r.messages.map(m=>m.id));
+    if(editing&&editing.room&&!keep.has(editing.id))stopEditing();
+    const old=new Map([...log.children].map(li=>[li.dataset.id,li]));
+    log.replaceChildren(...(r.messages.length?r.messages.map(m=>{const said=JSON.stringify(m),there=old.get(m.id);return there&&there.dataset.said===said?there:roomLine(m,said,first||there);}):[el('li','empty',r.note||'No messages yet')]));
+    if(r.note&&r.messages.length)toast(r.note,true);
+    if(follow)toEnd(!first);else $('jump').hidden=false;
+  }
+  function roomLine(m,said,calm){
+    const li=el('li',calm?'':'new'),d=el('div'),cut=m.text.startsWith('> ')?m.text.indexOf('\n'):-1;li.dataset.id=m.id;li.dataset.said=said;
+    if(cut>0){const q=el('div','quote');q.append(el('span','',m.text.slice(2,cut)));d.append(q);}
+    const text=cut>0?m.text.slice(cut+1):m.text,day=new Date(m.at);
+    d.append(el('b','',m.name),el('time','',(day.toDateString()===new Date().toDateString()?'':day.toLocaleDateString([],{month:'short',day:'numeric'})+', ')+time(m.at)));
+    if(text)d.append(rich(text));
+    if(m.pictures)d.append(pictures(m.pictures));
+    if(m.file){const p=el('p','files');p.append(link('Open the '+(m.file==='spoiler'?'hidden file':m.file)+' on Discord',m.open));d.append(p);}
+    li.append(head(null,m.name,m.picture),d);
+    if(m.mine){
+      const box=el('div','acts'),change=el('button'),del=el('button','del');change.type=del.type='button';change.innerHTML=pen;change.title=change.ariaLabel='Edit';
+      const reset=()=>{del.classList.remove('sure');del.innerHTML=bin;del.title=del.ariaLabel='Delete for everyone';};reset();li.onmouseleave=reset;
+      change.hidden=!!m.pictures;change.onclick=()=>{li.classList.remove('on');edit({id:m.id,text,room});};
+      del.onclick=()=>{if(!del.classList.contains('sure')){del.classList.add('sure');del.textContent='Delete?';del.ariaLabel='Click again to delete';return;}if(editing&&editing.id===m.id)stopEditing();post('/api/rooms?room='+room+'&message='+m.id,'');};
+      box.append(change,del);li.append(box);
+      li.addEventListener('click',e=>{if(matchMedia('(hover:none)').matches&&!e.target.closest('a,button'))li.classList.toggle('on');});
+    }
+    return li;
+  }
 
   // Connection
   async function get(path){
@@ -736,6 +799,7 @@
       if(who!==(me&&me.id)&&who!==null){clearChat();c.messages=null;}
       renderUser();render();
       if(c.messages)addMessages(c.messages);
+      await loadRooms();
     }catch(e){
       if(!downSince){downSince=Date.now();restarting=!!status&&status.restartCountdown>=0&&status.restartCountdown<=12;}
       online=false;renderUser();render();
@@ -761,7 +825,7 @@
     if(await post('/api/login',$('code').value)){$('code').value='';await refresh();if(me)toast('Logged in as '+me.name+'.');$('say').focus();}
   };
   const typed=[];let back=0;
-  $('say').oninput=()=>$('say').classList.toggle('command',$('say').value.startsWith('/'));
+  $('say').oninput=()=>$('say').classList.toggle('command',!room&&$('say').value.startsWith('/'));
   $('say').onkeydown=e=>{ // arrow up brings back what was sent, like in the game
     if(e.key!=='ArrowUp'&&e.key!=='ArrowDown'||!typed.length)return;
     e.preventDefault();back=Math.max(0,Math.min(typed.length,back+(e.key==='ArrowUp'?1:-1)));
@@ -770,11 +834,12 @@
   $('sayForm').onsubmit=async e=>{
     e.preventDefault();
     const text=$('say').value;if(!text.trim())return;
+    if(room&&!editing&&text.startsWith('/')){toast('Commands only work in the Minecraft chat.',true);return;}
     typed.push(text);if(typed.length>50)typed.shift();back=0;
     $('say').value='';$('say').oninput();
-    if(editing){const m=editing;stopEditing();if(text!==m.text&&!await post('/api/edit?to='+m.id,text)&&!editing){edit(m);$('say').value=text;}return;}
+    if(editing){const m=editing;stopEditing();if(text!==m.text&&!await post(m.room?'/api/rooms?room='+m.room+'&message='+m.id:'/api/edit?to='+m.id,text)&&!editing){edit(m);$('say').value=text;}return;}
     const to=text.startsWith('/')?null:answers;if(to)answer(null);
-    if(!await post('/api/say'+(to?'?to='+to.id:''),text)&&!$('say').value){$('say').value=text;$('say').oninput();if(to)answer(to);}
+    if(!await post(room?'/api/rooms?room='+room:'/api/say'+(to?'?to='+to.id:''),text)&&!$('say').value){$('say').value=text;$('say').oninput();if(to)answer(to);}
     else toEnd(true);
   };
 
@@ -852,7 +917,7 @@
     const d=el('div','gif'),b=el('button'),s=starOf(g),i=new Image(),ratio=g.height/g.width,to=wall.tall[1]<wall.tall[0]?1:0;
     b.type='button';b.title=b.ariaLabel=title;i.alt='';i.loading='lazy';i.referrerPolicy='no-referrer';b.style.aspectRatio=Math.max(.6,Math.min(3,1/ratio));
     i.src=g.show;b.append(i);wall.tall[to]+=Math.min(1.7,ratio)+.05;d.append(b,s);wall.children[to].append(d);
-    b.onclick=async()=>{closePicker();$('say').focus();const to=answerTo();answer(null);if(await post('/api/gif'+to,JSON.stringify(g)))toEnd(true);};
+    b.onclick=async()=>{closePicker();$('say').focus();const to=answerTo();answer(null);if(await(room?post('/api/rooms?room='+room,g.link):post('/api/gif'+to,JSON.stringify(g))))toEnd(true);};
   }
   function face(e){if(!e.image)return e.text;const i=new Image();i.alt=e.name;i.loading='lazy';i.referrerPolicy='no-referrer';i.src=e.image;return i;}
   function showEmojis(){

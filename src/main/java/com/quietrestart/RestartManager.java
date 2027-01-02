@@ -675,6 +675,20 @@ public final class RestartManager {
     }
 
     /** JSON snapshot for the web console. Call on the server thread. */
+    /** The color of the bot's dot on Discord, and what it says next to it. */
+    static String[] forBot(MinecraftServer server) {
+        if (restartCountdown >= 0) {
+            int minutes = (restartCountdown + 59) / 60;
+            return new String[]{"dnd", restartCountdown < 60 ? "\ud83d\udd04 Restarting any moment now" : "\ud83d\udd04 Restarting in " + (minutes == 1 ? "1 minute" : minutes < 90 ? minutes + " minutes" : Math.round(minutes / 60f) + " hours")};
+        }
+        java.util.List<ServerPlayer> online = server.getPlayerList().getPlayers();
+        if (!voters.isEmpty()) return new String[]{"online", "\ud83d\uddf3\ufe0f Restart vote: " + voters.size() + " of " + requiredVotesFor(online.size())};
+        if (online.isEmpty()) return new String[]{"idle", "\ud83d\udca4 Nobody is playing right now"};
+        String first = online.get(0).getGameProfile().getName();
+        return new String[]{"online", "\u26cf\ufe0f " + (online.size() == 1 ? first + " is playing" : online.size() == 2 ? first + " and " + online.get(1).getGameProfile().getName() + " are playing"
+                : online.size() + " of " + server.getMaxPlayers() + " players online")};
+    }
+
     public static String statusJson(MinecraftServer server) {
         long uptime = Math.max(0L, (System.currentTimeMillis() - startTimeMs) / 1000L);
         int online = server == null ? 0 : server.getPlayerCount();

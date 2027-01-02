@@ -68,7 +68,7 @@ Type `@` to ping someone, in the game or on the web page, and pick them from the
 
 To hear it in the game when someone pings you on Discord, type `/qr login`, open the link and press **Connect Discord** on the web page. Discord only tells the server your name and account number. This needs one address added to the bot first: the operator who set it up sees it on the web page, and adds it on the bot's **OAuth2** page under **Redirects**. Players who haven't connected are told about it when they join, three times at most. Connected accounts are kept in `config/quietrestart-discord-players.json` on the server.
 
-Your bot also gets commands: `/players` and `/status` for everyone, and `/restart` and `/cancel` for people with **Manage Server** in your Discord server.
+Your bot also gets commands: `/status`, `/players`, `/stats`, `/top`, `/world`, `/vote`, `/mod` and `/help` for everyone, and `/restart`, `/cancel` and `/announce` for people with **Manage Server** in your Discord server.
 
 The token is like a password. It's only kept in `config/quietrestart-discord.properties` on the server and never sent back to anyone, so don't share that file or type the token in chat. If your server is in offline mode, the connection to it isn't encrypted, so you may prefer to put the token in that file yourself, after `token=`.
 

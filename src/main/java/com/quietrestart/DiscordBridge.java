@@ -311,6 +311,11 @@ final class DiscordBridge {
         });
     }
 
+    /** The Discord server of the chat's channel, or "". */
+    static String guild() {
+        return guild;
+    }
+
     static List<String> more() {
         return settings.more();
     }
@@ -912,7 +917,8 @@ final class DiscordBridge {
         private ScheduledFuture<?> beat;
         private boolean answered = true;
         private JsonElement sequence = JsonNull.INSTANCE;
-        private int shownPlayers = -1;
+        private String shownStatus = "";
+        private ScheduledFuture<?> face = null;
 
         @Override
         public CompletionStage<?> onText(WebSocket ws, CharSequence data, boolean last) {
@@ -983,7 +989,11 @@ final class DiscordBridge {
                         for (JsonElement id : d.getAsJsonArray("ids")) deleted(text(d, "channel_id"), id.getAsString());
                     else if (text(o, "t").startsWith("MESSAGE_REACTION_")) reacted(text(o, "t").substring(17), d);
                     else if (text(o, "t").equals("GUILD_EMOJIS_UPDATE")) useEmojis(text(d, "guild_id"), d.getAsJsonArray("emojis"));
-                    else if (text(o, "t").equals("GUILD_CREATE") && d.has("emojis")) useEmojis(text(d, "id"), d.getAsJsonArray("emojis"));
+                    else if (text(o, "t").equals("CHANNEL_UPDATE")) DiscordRooms.changed(d);
+                    else if (text(o, "t").equals("GUILD_CREATE")) {
+                        DiscordRooms.learn(d);
+                        if (d.has("emojis")) useEmojis(text(d, "id"), d.getAsJsonArray("emojis"));
+                    }
                     else if (text(o, "t").equals("GUILD_DELETE") && !"true".equals(text(d, "unavailable"))) { // the bot was removed
                         emojis.remove(text(d, "id"));
                         mixEmojis();
@@ -1015,27 +1025,42 @@ final class DiscordBridge {
             try {
                 answered = false;
                 send(1, sequence);
-                showPlayers();
             } catch (Exception e) {
                 lost(0);
             }
         }
 
-        /** "Watching 3 players" below the bot's name. */
-        private void showPlayers() throws Exception {
+        /** What's going on, below the bot's name. Only sent when it changes. */
+        private void showStatus() {
             MinecraftServer mc = server;
-            if (!ready || mc == null || mc.getPlayerCount() == shownPlayers) return;
-            shownPlayers = mc.getPlayerCount();
-            JsonObject activity = new JsonObject(), d = new JsonObject();
-            activity.addProperty("name", shownPlayers == 1 ? "1 player" : shownPlayers + " players");
-            activity.addProperty("type", 3);
-            JsonArray activities = new JsonArray();
-            activities.add(activity);
-            d.add("since", JsonNull.INSTANCE);
-            d.add("activities", activities);
-            d.addProperty("status", "online");
-            d.addProperty("afk", false);
-            send(3, d);
+            if (socket != this) {
+                if (face != null) face.cancel(false);
+                return;
+            }
+            if (!ready || mc == null) return;
+            mc.execute(() -> {
+                String[] now = RestartManager.forBot(mc);
+                link.execute(() -> {
+                    String all = String.join(" ", now);
+                    if (socket != this || all.equals(shownStatus)) return;
+                    shownStatus = all;
+                    JsonObject activity = new JsonObject(), d = new JsonObject();
+                    activity.addProperty("name", "Custom Status");
+                    activity.addProperty("type", 4);
+                    activity.addProperty("state", now[1]);
+                    JsonArray activities = new JsonArray();
+                    activities.add(activity);
+                    d.add("since", JsonNull.INSTANCE);
+                    d.add("activities", activities);
+                    d.addProperty("status", now[0]);
+                    d.addProperty("afk", false);
+                    try {
+                        send(3, d);
+                    } catch (Exception e) {
+                        shownStatus = ""; // the next try is in a moment
+                    }
+                });
+            });
         }
 
         private void ready(JsonObject d) throws Exception {
@@ -1054,11 +1079,14 @@ final class DiscordBridge {
             }
             System.out.println("[QuietRestart] Discord bot " + botName + " is connected"
                     + (isLinked() ? " to " + channelName() : ". Type /qr discord to choose a channel") + ".");
-            showPlayers();
+            shownStatus = "";
+            showStatus();
+            if (face == null) face = link.scheduleAtFixedRate(this::showStatus, 10, 10, TimeUnit.SECONDS);
             redirects = null;
             redirectsAgainAt = 0L;
             loadRedirects();
             DiscordRooms.forget(); // messages may have been missed
+            DiscordRooms.loadAll();
             settled.complete(null);
         }
 

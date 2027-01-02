@@ -105,6 +105,7 @@ public final class WebConsole {
             if (isOwnPost(ex)) act(ex, false, (user, text) -> !WebChat.isOn() ? "Chat is turned off on this page."
                     : WebChat.delete(mcServer, user.id(), target(ex)));
         });
+        http.createContext("/api/rooms", WebConsole::handleRooms);
         http.createContext("/emojis.json", WebConsole::handleEmojis);
         http.createContext("/api/picker", WebConsole::handlePicker);
         http.createContext("/api/people", WebConsole::handlePeople);
@@ -400,11 +401,32 @@ public final class WebConsole {
             me.addProperty("operator", user.operator());
             if (MonthlyPlayers.maySee(mcServer, user.name(), user.operator())) me.addProperty("monthly", MonthlyPlayers.count(mcServer));
             me.addProperty("inGame", user.inGame() != null);
+            if (DiscordRooms.onWeb()) me.addProperty("rooms", true);
             JsonObject discord = DiscordBridge.accountFor(user.id(), site + "/", DiscordCommand.mayManage(user.name(), user.operator()));
             if (discord != null) me.add("discord", discord);
             out.add("me", me);
             return out.toString();
         });
+        if (json == null) sendError(ex, 503, "The server did not respond in time.");
+        else send(ex, 200, JSON, json);
+    }
+
+    private static final java.util.regex.Pattern ROOM = java.util.regex.Pattern.compile("room=(\\d{5,19})(?:&(?:message=(\\d{5,19})|version=(-?\\d{1,9})))?");
+
+    /** Discord channels: reads with GET; POST writes, or changes a message. */
+    private static void handleRooms(HttpExchange ex) throws IOException {
+        String query = ex.getRequestURI().getQuery();
+        java.util.regex.Matcher m = ROOM.matcher(query == null ? "" : query);
+        boolean found = m.matches();
+        if ("POST".equals(ex.getRequestMethod())) {
+            if (!isOwnPost(ex)) return;
+            if (!found) sendError(ex, 400, "That channel doesn't exist.");
+            else act(ex, false, (user, text) -> DiscordRooms.fromWeb(mcServer, user, m.group(1), m.group(2) == null ? "" : m.group(2), text));
+            return;
+        }
+        if (!isGet(ex)) return;
+        String key = key(ex), json = runOnServer(() -> DiscordRooms.forWeb(WebLogins.user(mcServer, key), found ? m.group(1) : "",
+                found && m.group(3) != null ? Integer.parseInt(m.group(3)) : -1));
         if (json == null) sendError(ex, 503, "The server did not respond in time.");
         else send(ex, 200, JSON, json);
     }

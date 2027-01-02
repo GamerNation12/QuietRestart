@@ -14,6 +14,7 @@ import java.util.List;
 
 /** Discord channels that this Minecraft server's own bot shares. Each one is kept like a person in the DMs. */
 final class ServerRooms {
+    private static final String NAMELESS = "#...";
     private static final long EVERY_MS = 1500L, PATIENCE_MS = 6000L, DISCORD_EPOCH = 1420070400000L;
 
     /** {@code game} is the name of its Discord server here. */
@@ -23,6 +24,8 @@ final class ServerRooms {
     /** The name messages get on Discord, and whether that is the player's own account there. */
     static String as = "";
     static boolean linked = false, canEdit = false;
+    /** The Discord servers of this Minecraft server, or null while that isn't known. */
+    static List<Long> guilds = null;
     private static int version = -1;
     private static long nextAsk = 0L, firstAsk = 0L;
     private static boolean answered = false;
@@ -34,6 +37,7 @@ final class ServerRooms {
         chosen = 0L;
         problem = as = "";
         linked = canEdit = false;
+        guilds = null;
         version = -1;
         nextAsk = firstAsk = 0L;
         answered = false;
@@ -63,12 +67,25 @@ final class ServerRooms {
         ModNetwork.CHANNEL.sendToServer(new C2SRoomPacket(room == null ? "" : Long.toUnsignedString(room.id), Math.max(0, version), text, target));
     }
 
+    static boolean hasAnswered() {
+        return answered;
+    }
+
+    static boolean gaveUp() {
+        return !answered && firstAsk != 0L && Util.getMillis() - firstAsk > PATIENCE_MS;
+    }
+
+    /** While any page of the DMs is open, so the names are there before the click. */
+    static void prepare() {
+        if (!answered || all.stream().anyMatch(p -> p.name.equals(NAMELESS))) show();
+    }
+
     /** While the page is on screen. */
     static void show() {
         long now = Util.getMillis();
         if (firstAsk == 0L) firstAsk = now;
         if (now < nextAsk || !answered && now - firstAsk > PATIENCE_MS) return;
-        nextAsk = now + (answered && room() != null ? EVERY_MS : 3000L);
+        nextAsk = now + (all.stream().anyMatch(p -> p.name.equals(NAMELESS)) ? 500L : answered && room() != null ? EVERY_MS : 3000L);
         ask("", 0L);
     }
 
@@ -87,11 +104,12 @@ final class ServerRooms {
 
     static void onAnswer(S2CRoomPacket packet) {
         answered = true;
+        guilds = packet.guilds();
         List<Person> now = new ArrayList<>();
         for (S2CRoomPacket.Room r : packet.rooms()) {
             long id = Long.parseUnsignedLong(r.id());
             Person p = all.stream().filter(old -> old.id == id).findFirst().orElseGet(() -> new Person(id));
-            p.name = "#" + (r.name().isEmpty() ? "..." : r.name());
+            p.name = r.name().isEmpty() ? NAMELESS : "#" + r.name();
             p.game = r.server();
             now.add(p);
         }

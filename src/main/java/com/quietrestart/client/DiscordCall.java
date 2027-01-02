@@ -35,7 +35,7 @@ final class DiscordCall {
 
     static State state = State.NONE;
     static Person with = null;
-    static boolean muted = false;
+    static boolean muted = false, deafened = false;
     /** Someone who is calling right now. */
     static Person caller = null;
     private static Pointer invite = null, call = null;
@@ -94,7 +94,7 @@ final class DiscordCall {
         with = p;
         secret = name;
         mine = calling;
-        muted = invited = wasConnected = false;
+        muted = deafened = invited = wasConnected = false;
         voiceError = "";
         log(calling ? "calling" : "answering");
         if (calling && p.game.isEmpty()) DiscordDms.problem = p.name + " doesn't seem to be in Minecraft with this mod, so this may not ring.";
@@ -197,6 +197,13 @@ final class DiscordCall {
         DiscordDms.sdk().call("Call_SetSelfMute", call, muted ? 1 : 0);
     }
 
+    /** Nobody is heard, and the microphone is off meanwhile. */
+    static void deafen() {
+        if (call == null) return;
+        deafened = !deafened;
+        DiscordDms.sdk().call("Call_SetSelfDeaf", call, deafened ? 1 : 0);
+    }
+
     /** {@code why} is empty when the player did it. */
     static void end(String why) {
         forgetCaller();
@@ -277,10 +284,10 @@ final class DiscordCall {
         if (!busy() && caller == null || mc.options.renderDebug || ChatDms.active()) return;
         GuiGraphics g = event.getGuiGraphics();
         Font font = mc.font;
-        String text = label() + (muted ? "  muted" : "");
+        String text = label() + (deafened ? "  deafened" : muted ? "  muted" : "");
         int w = font.width(text) + 20;
         Round.box(g, 4, 4, w, 15, 5, GuiStyle.theme.panel, GuiStyle.theme.line);
-        Round.fill(g, 9, 9, 5, 5, 3, caller != null ? 0xFFF0B232 : muted ? GuiStyle.DANGER : 0xFF23A55A);
+        Round.fill(g, 9, 9, 5, 5, 3, caller != null ? 0xFFF0B232 : muted || deafened ? GuiStyle.DANGER : 0xFF23A55A);
         g.drawString(font, text, 18, 8, GuiStyle.TEXT, false);
     }
 }

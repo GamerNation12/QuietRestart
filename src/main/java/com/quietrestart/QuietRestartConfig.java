@@ -114,8 +114,8 @@ public final class QuietRestartConfig {
                 .define("postPlayerEvents", true);
         DISCORD_STATUS = b.comment("Post restart votes, restarts, and when the server goes online or offline.")
                 .define("postServerStatus", true);
-        DISCORD_COMMANDS = b.comment("Give the bot commands: /players and /status for everyone,",
-                        "/restart and /cancel for people who may manage the Discord server.")
+        DISCORD_COMMANDS = b.comment("Give the bot commands: /players, /status, /stats and more for everyone,",
+                        "/restart, /cancel and /announce for people who may manage the Discord server.")
                 .define("commands", true);
         b.pop();
         b.push("gifs");

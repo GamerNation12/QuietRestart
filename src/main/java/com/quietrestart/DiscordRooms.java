@@ -23,11 +23,12 @@ import java.util.UUID;
  * The newest messages are kept in memory only. A player's game asks for them while it shows a channel.
  */
 public final class DiscordRooms {
-    private static final int KEEP = 50, MAX_QUOTE = 60;
+    private static final int CATEGORY = 4, KEEP = 50, MAX_QUOTE = 60;
     private static final long SEND_EVERY_MS = 700L, TRY_AGAIN_MS = 30_000L;
 
     private static final class Room {
         final String id;
+        int category = -1, position = 0;
         String name = "", server = "", guild = "", note = "", hook = null;
         /** Null until they are asked for. */
         List<S2CRoomPacket.Line> lines = null;
@@ -66,32 +67,152 @@ public final class DiscordRooms {
         }
     }
 
+    /** So names and messages are there before someone opens the page. */
+    static synchronized void loadAll() {
+        if (!isOn()) return;
+        for (String id : DiscordBridge.more()) {
+            Room r = room(id);
+            if (r != null) load(r);
+        }
+    }
+
+    /** Discord describes each of the bot's servers right after connecting, which is faster than asking for every channel. */
+    static synchronized void learn(JsonObject server) {
+        if (!server.has("channels") || !server.get("channels").isJsonArray()) return;
+        Map<String, Integer> categories = new HashMap<>();
+        for (JsonElement e : server.getAsJsonArray("channels")) {
+            if (number(e.getAsJsonObject(), "type") == CATEGORY) categories.put(DiscordBridge.text(e.getAsJsonObject(), "id"), number(e.getAsJsonObject(), "position"));
+        }
+        for (JsonElement e : server.getAsJsonArray("channels")) {
+            JsonObject c = e.getAsJsonObject();
+            Room r = room(DiscordBridge.text(c, "id"));
+            if (r == null) continue;
+            name(r, DiscordBridge.text(c, "name"), DiscordBridge.text(server, "name"), DiscordBridge.text(server, "id"));
+            r.category = categories.getOrDefault(DiscordBridge.text(c, "parent_id"), -1);
+            r.position = number(c, "position");
+        }
+    }
+
+    /** Someone renamed or moved a channel in Discord. */
+    static synchronized void changed(JsonObject c) {
+        Room r = room(DiscordBridge.text(c, "id"));
+        if (r == null) return;
+        name(r, DiscordBridge.text(c, "name"), "", "");
+        r.position = number(c, "position");
+    }
+
+    private static int number(JsonObject o, String key) {
+        return o.has(key) && o.get(key).isJsonPrimitive() ? o.get(key).getAsInt() : 0;
+    }
+
+    /** In the order that Discord shows them. */
+    private static synchronized List<Room> inOrder() {
+        return DiscordBridge.more().stream().map(DiscordRooms::room).filter(java.util.Objects::nonNull)
+                .sorted(java.util.Comparator.<Room, String>comparing(r -> r.server, String.CASE_INSENSITIVE_ORDER).thenComparingInt(r -> r.category).thenComparingInt(r -> r.position)).toList();
+    }
+
+    private static synchronized void name(Room r, String name, String server, String guild) {
+        if (!name.isEmpty()) r.name = DiscordText.cut(DiscordText.plain(name), 100);
+        if (!server.isEmpty()) r.server = DiscordText.cut(DiscordText.plain(server), 100);
+        if (!guild.isEmpty()) r.guild = guild;
+    }
+
+    /** The Discord servers that belong to this Minecraft server: where its chat and its other channels are. */
+    private static synchronized List<Long> guilds() {
+        if (!DiscordBridge.isReady() || !ConfigEdits.get(QuietRestartConfig.DISCORD_BOT)) return List.of();
+        java.util.Set<Long> all = new java.util.LinkedHashSet<>();
+        if (DiscordBridge.guild().matches("\\d{1,20}")) all.add(Long.parseUnsignedLong(DiscordBridge.guild()));
+        for (String id : DiscordBridge.more()) {
+            Room r = room(id);
+            if (r != null && r.guild.matches("\\d{1,20}")) all.add(Long.parseUnsignedLong(r.guild));
+        }
+        return List.copyOf(all);
+    }
+
     public static void handle(ServerPlayer player, C2SRoomPacket packet) {
         if (!isOn()) {
-            ModNetwork.sendRoom(player, new S2CRoomPacket(List.of(), "", 0, "", List.of(), List.of(), "", false));
+            ModNetwork.sendRoom(player, new S2CRoomPacket(List.of(), "", 0, "", List.of(), List.of(), "", false, guilds()));
             return;
         }
         Room room = room(packet.room());
-        String note = room == null ? "" : packet.target() != 0L ? change(player, room, packet.target(), packet.text()) : packet.text().isBlank() ? "" : send(player, room, packet.text());
+        String note = room == null ? "" : packet.target() != 0L ? change(player.getUUID(), player.getGameProfile().getName(), room, packet.target(), packet.text()) : packet.text().isBlank() ? "" : send(player.getServer(), player.getUUID(), player.getGameProfile().getName(), room, packet.text());
         List<S2CRoomPacket.Room> list = new ArrayList<>();
         synchronized (DiscordRooms.class) {
-            for (String id : DiscordBridge.more()) {
-                Room r = room(id);
-                if (r == null) continue;
+            for (Room r : inOrder()) {
                 load(r);
-                list.add(new S2CRoomPacket.Room(id, r.name, r.server));
+                list.add(new S2CRoomPacket.Room(r.id, r.name, r.server));
             }
             if (room == null) {
-                ModNetwork.sendRoom(player, new S2CRoomPacket(list, "", 0, "", List.of(), List.of(), "", false));
+                ModNetwork.sendRoom(player, new S2CRoomPacket(list, "", 0, "", List.of(), List.of(), "", false, guilds()));
             } else if (!note.isEmpty() || packet.version() != room.version) {
                 List<S2CRoomPacket.Line> lines = room.lines == null ? List.of() : List.copyOf(room.lines);
                 DiscordLinks.Link link = DiscordLinks.all().get(player.getUUID());
                 Who who = link == null ? null : known.get(room.guild + "/" + link.id());
                 ModNetwork.sendRoom(player, new S2CRoomPacket(list, room.id, room.version, note.isEmpty() ? room.note : note, lines,
                         lines.stream().map(S2CRoomPacket.Line::id).filter(id -> player.getUUID().equals(ChatStore.writerOf(Long.toUnsignedString(id)))).toList(),
-                        link == null ? player.getGameProfile().getName() : who == null ? link.user() : who.name, link != null));
+                        link == null ? player.getGameProfile().getName() : who == null ? link.user() : who.name, link != null, guilds()));
             }
         }
+    }
+
+    // ---- On the web page, for players who are logged in there ----
+
+    static boolean onWeb() {
+        return WebChat.isOn() && isOn() && !DiscordBridge.more().isEmpty();
+    }
+
+    /** The channels, and the messages of one if they changed since {@code version}. */
+    static String forWeb(WebLogins.User user, String id, int version) {
+        JsonObject out = new JsonObject();
+        JsonArray list = new JsonArray();
+        out.add("rooms", list);
+        if (user == null || !onWeb()) return out.toString();
+        synchronized (DiscordRooms.class) {
+            for (Room r : inOrder()) {
+                load(r);
+                JsonObject o = new JsonObject();
+                o.addProperty("id", r.id);
+                o.addProperty("name", r.name);
+                o.addProperty("server", r.server);
+                list.add(o);
+            }
+            Room r = room(id);
+            if (r == null) return out.toString();
+            out.addProperty("room", r.id);
+            out.addProperty("version", r.version);
+            out.addProperty("note", r.note);
+            out.addProperty("loading", r.lines == null);
+            if (r.version == version || r.lines == null) return out.toString();
+            JsonArray messages = new JsonArray();
+            for (S2CRoomPacket.Line l : r.lines) {
+                String message = Long.toUnsignedString(l.id());
+                JsonObject o = new JsonObject();
+                o.addProperty("id", message); // too long for a number in a browser
+                o.addProperty("at", (l.id() >>> 22) + 1420070400000L);
+                o.addProperty("name", l.name());
+                o.addProperty("picture", l.avatar());
+                o.addProperty("text", l.text());
+                if (!l.pictures().isEmpty()) o.add("pictures", JsonParser.parseString(l.pictures()));
+                if (!l.file().isEmpty()) {
+                    o.addProperty("file", l.file());
+                    o.addProperty("open", "https://discord.com/channels/" + r.guild + "/" + r.id + "/" + message);
+                }
+                if (user.id().equals(ChatStore.writerOf(message))) o.addProperty("mine", true);
+                messages.add(o);
+            }
+            out.add("messages", messages);
+        }
+        return out.toString();
+    }
+
+    /** Writes, changes or, with an empty text, deletes. Returns what went wrong, or null. */
+    static String fromWeb(MinecraftServer server, WebLogins.User user, String id, String message, String text) {
+        Room r = onWeb() ? room(id) : null;
+        if (r == null) return "That channel isn't here any more.";
+        if (text.length() > 1900) return "That message is too long.";
+        String problem = message.isEmpty() ? send(server, user.id(), user.name(), r, Emojis.finish(text))
+                : change(user.id(), user.name(), r, Long.parseUnsignedLong(message), Emojis.finish(text));
+        return problem.isEmpty() ? null : problem;
     }
 
     /** The channel's name and its newest messages, once. */
@@ -100,13 +221,12 @@ public final class DiscordRooms {
         r.askedAt = System.currentTimeMillis();
         DiscordBridge.post(() -> {
             HttpResponse<String> about = DiscordBridge.call("GET", "/channels/" + r.id, null, true);
-            String name = "", server = "", in = "";
             if (about.statusCode() == 200) {
                 JsonObject c = JsonParser.parseString(about.body()).getAsJsonObject();
-                name = DiscordText.cut(DiscordText.plain(DiscordBridge.text(c, "name")), 100);
-                in = DiscordBridge.text(c, "guild_id");
+                String in = DiscordBridge.text(c, "guild_id");
+                name(r, DiscordBridge.text(c, "name"), "", in);
                 HttpResponse<String> guild = DiscordBridge.call("GET", "/guilds/" + in, null, true);
-                if (guild.statusCode() == 200) server = DiscordText.cut(DiscordText.plain(DiscordBridge.text(JsonParser.parseString(guild.body()).getAsJsonObject(), "name")), 100);
+                if (guild.statusCode() == 200) name(r, "", DiscordBridge.text(JsonParser.parseString(guild.body()).getAsJsonObject(), "name"), "");
             }
             HttpResponse<String> res = DiscordBridge.call("GET", "/channels/" + r.id + "/messages?limit=" + KEEP, null, true);
             List<S2CRoomPacket.Line> lines = new ArrayList<>();
@@ -118,9 +238,6 @@ public final class DiscordRooms {
                 }
             }
             synchronized (DiscordRooms.class) {
-                r.name = name;
-                r.server = server;
-                r.guild = in;
                 r.note = res.statusCode() == 200 ? "" : "The bot can't read this channel any more.";
                 r.lines = lines;
                 r.version++;
@@ -167,10 +284,10 @@ public final class DiscordRooms {
         }
     }
 
-    private static boolean isTooFast(ServerPlayer player) {
+    private static boolean isTooFast(UUID player) {
         long now = System.currentTimeMillis();
-        if (now - sentAt.getOrDefault(player.getUUID(), 0L) < SEND_EVERY_MS) return true;
-        sentAt.put(player.getUUID(), now);
+        if (now - sentAt.getOrDefault(player, 0L) < SEND_EVERY_MS) return true;
+        sentAt.put(player, now);
         return false;
     }
 
@@ -211,11 +328,10 @@ public final class DiscordRooms {
         }
     }
 
-    private static String change(ServerPlayer player, Room r, long message, String typed) {
-        String id = Long.toUnsignedString(message), name = player.getGameProfile().getName(), text = DiscordText.plain(typed);
-        if (!player.getUUID().equals(ChatStore.writerOf(id))) return "You can only change what you wrote here from the game.";
-        if (isTooFast(player)) return "That was too fast. Try again.";
-        UUID uuid = player.getUUID();
+    private static String change(UUID uuid, String name, Room r, long message, String typed) {
+        String id = Long.toUnsignedString(message), text = DiscordText.plain(typed);
+        if (!uuid.equals(ChatStore.writerOf(id))) return "You can only change what you wrote from the game or the web page.";
+        if (isTooFast(uuid)) return "That was too fast. Try again.";
         DiscordLinks.Link link = DiscordLinks.all().get(uuid);
         System.out.println("[QuietRestart] #" + r.name + " on Discord <" + name + "> " + (text.isEmpty() ? "deleted a message" : "changed a message to: " + text));
         boolean pings = ConfigEdits.get(QuietRestartConfig.DISCORD_PINGS);
@@ -238,13 +354,11 @@ public final class DiscordRooms {
         return "";
     }
 
-    private static String send(ServerPlayer player, Room r, String typed) {
-        if (isTooFast(player)) return "That was too fast. Try again.";
-        String text = DiscordText.plain(typed), name = player.getGameProfile().getName();
+    private static String send(MinecraftServer server, UUID id, String name, Room r, String typed) {
+        if (isTooFast(id)) return "That was too fast. Try again.";
+        String text = DiscordText.plain(typed);
         if (text.isEmpty()) return "";
-        UUID id = player.getUUID();
         DiscordLinks.Link link = DiscordLinks.all().get(id);
-        MinecraftServer server = player.getServer();
         System.out.println("[QuietRestart] #" + r.name + " on Discord <" + name + "> " + text);
         boolean pings = ConfigEdits.get(QuietRestartConfig.DISCORD_PINGS);
         DiscordBridge.post(() -> {
