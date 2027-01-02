@@ -107,6 +107,10 @@ public final class QuietRestartClient {
         ChatActions.onReactions(packet);
     }
 
+    public static void applyEdit(com.quietrestart.network.S2CEditPacket packet) {
+        ChatActions.onEdit(packet);
+    }
+
     public static void applyRoom(com.quietrestart.network.S2CRoomPacket packet) {
         ServerRooms.onAnswer(packet);
     }

@@ -4,6 +4,7 @@ import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.quietrestart.network.ModNetwork;
+import com.quietrestart.network.S2CEditPacket;
 import com.quietrestart.network.S2CReactionsPacket;
 import net.minecraft.ChatFormatting;
 import net.minecraft.SharedConstants;
@@ -74,6 +75,8 @@ public final class WebChat {
         long changed;
         /** For each emoji, who put it there: their number, and their name. */
         Map<String, Map<String, String>> reactions = new LinkedHashMap<>();
+        /** The text isn't what it was at first. */
+        boolean edited;
         transient UUID only;
         /** "in" or "out" for a private message. */
         transient String whisper;
@@ -98,6 +101,8 @@ public final class WebChat {
     private static final Map<UUID, Long> busyUntil = new HashMap<>(), busyReacting = new HashMap<>();
     private static final Map<UUID, Answering> answering = new HashMap<>();
     private static final Map<UUID, Visitor> visitors = new HashMap<>();
+    /** Deleted messages and when that was, for pages that still show them. */
+    private static final Map<Long, Long> gone = new LinkedHashMap<>();
     private static long lastId = 0L;
     /** This mod already handles the message that is being checked. */
     private static boolean ours = false;
@@ -132,6 +137,7 @@ public final class WebChat {
         output.clear();
         visitors.clear();
         answering.clear();
+        gone.clear();
         lines.addAll(earlier);
         for (Line l : earlier) lastId = Math.max(lastId, Math.max(l.id, l.changed));
     }
@@ -231,6 +237,7 @@ public final class WebChat {
             if (!l.files.isEmpty()) o.add("files", GSON.toJsonTree(l.files));
             if (!l.mentions.isEmpty()) o.add("mentions", GSON.toJsonTree(l.mentions));
             if (l.quote != null) o.add("quote", GSON.toJsonTree(l.quote));
+            if (l.edited) o.addProperty("edited", true);
             if (l.changed > 0) {
                 o.addProperty("changed", l.changed);
                 o.add("reactions", GSON.toJsonTree(reactionsFor(l, viewer == null ? "" : viewer.toString())));
@@ -239,6 +246,14 @@ public final class WebChat {
             else if (l.only != null) o.addProperty("output", true);
             out.add(o);
         }
+        if (id > 0) gone.forEach((message, when) -> {
+            if (when <= id) return;
+            JsonObject o = new JsonObject();
+            o.addProperty("id", message);
+            o.addProperty("changed", when);
+            o.addProperty("gone", true);
+            out.add(o);
+        });
         return out;
     }
 
@@ -276,10 +291,20 @@ public final class WebChat {
         });
     }
 
+    private static ChatNote noteOf(Line l, boolean old) {
+        return new ChatNote(l.id, old, l.quote, isOwn(l, l.player) ? l.player.toString() : null, !l.pictures.isEmpty());
+    }
+
+    /** What someone wrote on Discord can only be changed there. */
+    private static boolean isOwn(Line l, UUID player) {
+        return l.player != null && l.player.equals(player) && !"discord".equals(l.tag);
+    }
+
     /** The message as the game gets it. Players' own mod turns these into a line with a head and pictures. */
     private static Component inGame(Line l, Component message, boolean old) {
-        ChatNote note = new ChatNote(l.id, old, l.quote);
+        ChatNote note = noteOf(l, old);
         if (message == null) message = Emojis.show(l.text);
+        if (l.edited) message = Component.empty().append(message).append(Component.literal(" (edited)").withStyle(ChatFormatting.DARK_GRAY));
         String url = l.player == null ? null : WebSkins.urlOf(l.player), skin = url == null ? "" : url; // for people who aren't in the game
         if ("discord".equals(l.tag)) {
             MutableComponent all = message.copy();
@@ -363,6 +388,83 @@ public final class WebChat {
                 if (error != null) player.sendSystemMessage(RestartMessages.status(error));
             }
         }
+    }
+
+    // ---- Changing and deleting ----
+
+    public static void handle(ServerPlayer player, com.quietrestart.network.C2SEditPacket packet) {
+        if (!ConfigEdits.chat()) return;
+        String error = packet.text().isBlank() ? delete(player.getServer(), player.getUUID(), packet.message())
+                : edit(player.getServer(), player.getUUID(), player, packet.message(), packet.text());
+        if (error != null) player.sendSystemMessage(RestartMessages.status(error));
+    }
+
+    /** Returns what went wrong, or null. Server thread only. */
+    static String edit(MinecraftServer server, UUID player, ServerPlayer inGame, long message, String typed) {
+        Line l = find(message);
+        if (l == null) return "That message is too old to change.";
+        if (!isOwn(l, player)) return "You can only change your own messages.";
+        if (!l.pictures.isEmpty()) return "A GIF can only be deleted.";
+        String text = SharedConstants.filterText(typed).replace("\u00a7", "").strip();
+        if (text.isEmpty()) return "Type a message first.";
+        if (text.length() > MAX_LENGTH) return "That message is too long.";
+        if (isTooFast(player)) return "Slow down a little.";
+        Component shown = Emojis.show(text);
+        String plain = shown.getString();
+        if (inGame != null) {
+            shown = check(inGame, text, shown);
+            if (shown == null) return "The server blocked that message.";
+        }
+        String full = Emojis.finish(shown.getString().equals(plain) ? text : shown.getString());
+        if (full.equals(l.text)) return null;
+        change(server, l, full);
+        System.out.println("[QuietRestart] <" + l.name + "> changed a message to: " + full);
+        DiscordBridge.edit(l, l.quote == null ? null : find(l.quote.id()));
+        return null;
+    }
+
+    static String delete(MinecraftServer server, UUID player, long message) {
+        Line l = find(message);
+        if (l == null) return "That message is too old to delete.";
+        if (!isOwn(l, player)) return "You can only delete your own messages.";
+        remove(server, l);
+        System.out.println("[QuietRestart] <" + l.name + "> deleted a message");
+        DiscordBridge.delete(l);
+        return null;
+    }
+
+    private static void change(MinecraftServer server, Line l, String text) {
+        synchronized (WebChat.class) {
+            l.text = text;
+            l.edited = true;
+            l.mentions = Mentions.in(text);
+            l.changed = nextId();
+        }
+        ChatStore.changed(l);
+        S2CEditPacket packet = new S2CEditPacket(l.id, inGame(l, null, false));
+        for (ServerPlayer p : server.getPlayerList().getPlayers()) ModNetwork.sendEdit(p, packet);
+    }
+
+    private static void remove(MinecraftServer server, Line l) {
+        synchronized (WebChat.class) {
+            lines.remove(l);
+            gone.put(l.id, nextId());
+            if (gone.size() > KEEP) gone.remove(gone.keySet().iterator().next());
+        }
+        ChatStore.forget(l.id);
+        for (ServerPlayer p : server.getPlayerList().getPlayers()) ModNetwork.sendEdit(p, new S2CEditPacket(l.id, null));
+    }
+
+    /** Someone changed their message on Discord. Pictures stay as they were. */
+    static void editedOnDiscord(MinecraftServer server, DiscordText.Message m) {
+        Line l = findOnDiscord(m.id());
+        if (l != null && "discord".equals(l.tag) && !m.text().isEmpty() && !m.text().equals(l.text)) change(server, l, m.text());
+    }
+
+    /** Deleted on Discord, by whoever wrote it or someone who looks after that channel. */
+    static void deletedOnDiscord(MinecraftServer server, String id) {
+        Line l = findOnDiscord(id);
+        if (l != null) remove(server, l);
     }
 
     // ---- Reactions ----
@@ -485,7 +587,7 @@ public final class WebChat {
             if (Emojis.hasNamed(typed) || Mentions.isIn(typed)) shown = Emojis.show(typed);
         } else typed = text;
         Line l = add(id, name, Emojis.finish(typed), null, "", List.of(), List.of(), quoteOf(takeAnswering(id)));
-        if (ConfigEdits.chat()) event.setMessage(ChatNote.attach(shown, new ChatNote(l.id, false, l.quote)));
+        if (ConfigEdits.chat()) event.setMessage(ChatNote.attach(shown, noteOf(l, false)));
         sent(event.getPlayer().getServer(), l, true);
     }
 

@@ -9,8 +9,14 @@ import net.minecraftforge.network.NetworkEvent;
 import java.util.List;
 import java.util.function.Supplier;
 
-/** The Discord channels this server shows, and the messages of the one that was asked for. */
-public record S2CRoomPacket(List<Room> rooms, String room, int version, String note, List<Line> lines) {
+/**
+ * The Discord channels this server shows, and the messages of the one that was asked for.
+ *
+ * @param mine which messages this player wrote from the game and can change, or null from servers that don't say
+ * @param as   the name their messages get on Discord
+ * @param linked whether that is their own Discord account
+ */
+public record S2CRoomPacket(List<Room> rooms, String room, int version, String note, List<Line> lines, List<Long> mine, String as, boolean linked) {
     public record Room(String id, String name, String server) {}
 
     /** {@code pictures} is written by ChatPicture, and {@code file} says what else is attached. */
@@ -34,11 +40,19 @@ public record S2CRoomPacket(List<Room> rooms, String room, int version, String n
             b.writeUtf(l.file);
             b.writeBoolean(l.fromGame);
         });
+        buf.writeCollection(p.mine, FriendlyByteBuf::writeLong); // beta.8 stops reading before this
+        buf.writeUtf(p.as);
+        buf.writeBoolean(p.linked);
     }
 
     public static S2CRoomPacket decode(FriendlyByteBuf buf) {
-        return new S2CRoomPacket(buf.readList(b -> new Room(b.readUtf(), b.readUtf(), b.readUtf())), buf.readUtf(), buf.readVarInt(), buf.readUtf(),
-                buf.readList(b -> new Line(b.readLong(), b.readUtf(), b.readUtf(), b.readUtf(), b.readUtf(), b.readUtf(), b.readBoolean())));
+        List<Room> rooms = buf.readList(b -> new Room(b.readUtf(), b.readUtf(), b.readUtf()));
+        String room = buf.readUtf();
+        int version = buf.readVarInt();
+        String note = buf.readUtf();
+        List<Line> lines = buf.readList(b -> new Line(b.readLong(), b.readUtf(), b.readUtf(), b.readUtf(), b.readUtf(), b.readUtf(), b.readBoolean()));
+        boolean more = buf.isReadable();
+        return new S2CRoomPacket(rooms, room, version, note, lines, more ? buf.readList(FriendlyByteBuf::readLong) : null, more ? buf.readUtf() : "", more && buf.readBoolean());
     }
 
     public static void handle(S2CRoomPacket msg, Supplier<NetworkEvent.Context> ctx) {

@@ -23,7 +23,7 @@ import java.util.concurrent.Executors;
  */
 final class ChatStore {
     private static final Gson GSON = new Gson();
-    private static final int SAVE_EVERY_TICKS = 1200, MAX_PLAYERS = 1000, MAX_MISSED = 20;
+    private static final int SAVE_EVERY_TICKS = 1200, MAX_PLAYERS = 1000, MAX_MISSED = 20, MAX_WRITTEN = 500;
     static final long KEEP_MS = 7L * 24 * 3600 * 1000;
 
     /** The file. */
@@ -32,6 +32,8 @@ final class ChatStore {
         /** The last one to join comes last. */
         Map<UUID, String> players = new LinkedHashMap<>();
         Map<UUID, List<WebChat.Line>> missed = new HashMap<>();
+        /** Who wrote which message in the other Discord channels. */
+        Map<String, UUID> written = new LinkedHashMap<>();
     }
 
     private static Saved saved = new Saved();
@@ -57,6 +59,9 @@ final class ChatStore {
                     if (id != null && name != null) saved.players.put(id, name);
                 });
                 if (read.lines != null) saved.lines.addAll(usable(read.lines));
+                if (read.written != null) read.written.forEach((id, player) -> {
+                    if (id != null && player != null) saved.written.put(id, player);
+                });
                 if (read.missed != null) read.missed.forEach((id, list) -> {
                     if (id != null && list != null) saved.missed.put(id, usable(list));
                 });
@@ -130,6 +135,28 @@ final class ChatStore {
         list.add(line);
         if (list.size() > MAX_MISSED) list.remove(0);
         touch();
+    }
+
+    /** Deleted everywhere. */
+    static void forget(long line) {
+        saved.missed.values().forEach(list -> list.removeIf(l -> l.id == line));
+        touch();
+    }
+
+    /** After a restart these are copies of the messages in the chat. */
+    static void changed(WebChat.Line now) {
+        saved.missed.values().forEach(list -> list.replaceAll(l -> l.id == now.id ? now : l));
+        touch();
+    }
+
+    static void wrote(String message, UUID player) {
+        saved.written.put(message, player);
+        if (saved.written.size() > MAX_WRITTEN) saved.written.remove(saved.written.keySet().iterator().next());
+        touch();
+    }
+
+    static UUID writerOf(String message) {
+        return saved.written.get(message);
     }
 
     static List<WebChat.Line> takeMissed(UUID player) {

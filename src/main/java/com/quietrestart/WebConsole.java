@@ -97,6 +97,14 @@ public final class WebConsole {
             if (isOwnPost(ex)) act(ex, false, (user, text) -> !WebChat.isOn() ? "Chat is turned off on this page."
                     : WebChat.react(mcServer, user.id(), user.name(), target(ex), text));
         });
+        http.createContext("/api/edit", ex -> {
+            if (isOwnPost(ex)) act(ex, false, (user, text) -> !WebChat.isOn() ? "Chat is turned off on this page."
+                    : WebChat.edit(mcServer, user.id(), user.inGame(), target(ex), text));
+        });
+        http.createContext("/api/delete", ex -> {
+            if (isOwnPost(ex)) act(ex, false, (user, text) -> !WebChat.isOn() ? "Chat is turned off on this page."
+                    : WebChat.delete(mcServer, user.id(), target(ex)));
+        });
         http.createContext("/emojis.json", WebConsole::handleEmojis);
         http.createContext("/api/picker", WebConsole::handlePicker);
         http.createContext("/api/people", WebConsole::handlePeople);

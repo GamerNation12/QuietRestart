@@ -145,6 +145,8 @@
   .canSay #log li:hover>.acts,.canSay #log li:focus-within>.acts,.canSay #log li.on>.acts{display:flex}
   #log li:first-child .acts{top:0}
   .acts button{min-height:32px;width:36px;padding:0;background:none;border:0;display:grid;place-items:center;color:var(--sub);font-size:18px}
+  .acts .del:hover,.acts .sure{color:var(--danger)}.acts .sure{width:auto;padding:0 10px;font-size:13px;font-weight:600}
+  .edited{margin-left:6px;font-size:12px;color:var(--sub)}
   .acts button:hover{color:var(--text);background:var(--line)}
   .acts svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
   .quick{display:flex;border-right:1px solid var(--line)}
@@ -333,7 +335,7 @@
         <div class="foot" id="login"><p><b id="why">Log in to chat and vote.</b> In Minecraft, type <code>/qr login</code>, then enter the code here.</p>
           <form id="loginForm"><input id="code" aria-label="Login code" placeholder="ABCD-2345" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="12"><button class="main">Log in</button></form>
           <button id="discordLogin" hidden>Log in with Discord</button></div>
-        <div id="answering" hidden><b>Replying to <span id="answeringName"></span></b><span id="answeringText"></span><button type="button" id="answeringStop" aria-label="Don't reply">×</button></div>
+        <div id="answering" hidden><b><span id="answeringWhat">Replying to</span> <span id="answeringName"></span></b><span id="answeringText"></span><button type="button" id="answeringStop" aria-label="Cancel">×</button></div>
         <form class="foot" id="sayForm" hidden><input id="say" aria-label="Message or command" autocomplete="off" maxlength="256">
           <button type="button" class="pick" id="openEmojis" aria-label="Emojis" aria-expanded="false" aria-controls="picker"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.5a4.5 4.5 0 0 0 7 0M9 9.5v.01M15 9.5v.01"/></svg></button>
           <button type="button" class="pick" id="openGifs" aria-label="GIFs" aria-expanded="false" aria-controls="picker">GIF</button>
@@ -361,10 +363,11 @@
           </article>
           <article id="wiki-chat" data-title="Chat"><p class="lead">The game, this page and Discord share one chat.</p>
             <section><h4>Reply</h4><p>In the game, open the chat and click a message. Here, point at a message and press the arrow. On Discord, reply as usual. The message you answer shows in small letters above yours.</p></section>
+            <section><h4>Edit and delete</h4><p>Point at your own message, in Minecraft or on this page, and press the pen or the bin. It changes for everyone, and on Discord too. Messages that are deleted on Discord also disappear here. GIFs can only be deleted, and very old messages can't be changed any more.</p></section>
             <section><h4>React</h4><p>Point at a message and press the smiley. Click a reaction to add yours, or to take it off again.</p></section>
             <section><h4>Ping someone</h4><p>Type <b>@</b> and pick a person from the list. Players hear a bell. People on Discord get a real ping.</p></section>
             <section><h4>If you get pinged while you're away</h4><p>You see it the next time you join, together with the last messages.</p></section>
-            <section><h4>Your Discord DMs (test)</h4><p>In Minecraft, open the chat and press <b>DMs</b>. You write from your own Discord account, and this server never sees it. Reply or delete by pointing at a message. The green dot only shows who's online, and <b>Voice</b> joins voice channels through your Discord app. Discord only gives games the last 3 days of messages. It only works on Windows for now.</p><p>Point at a friend and press the <b>x</b> to hide them. <b>Call</b> lets you talk with a friend who also uses QuietRestart and is logged in to the DMs tab. GIFs show in the chat, but uploaded photos only open in Discord.</p></section>
+            <section><h4>Your Discord DMs (test)</h4><p>In Minecraft, open the chat and press <b>DMs</b>. You write from your own Discord account, and this server never sees it. Reply, edit or delete by pointing at a message. The green dot only shows who's online, and <b>Voice</b> joins voice channels through your Discord app. Discord only gives games the last 3 days of messages. It only works on Windows for now.</p><p>Point at a friend and press the <b>x</b> to hide them. <b>Call</b> lets you talk with a friend who also uses QuietRestart and is logged in to the DMs tab. GIFs show in the chat, but uploaded photos only open in Discord.</p></section>
             <section><h4>Discord channels in the game (test)</h4><p>The <b>Servers</b> page of the DMs tab shows channels from Discord, and you can write in them. They go through this server's Discord bot, so whoever manages the bot picks them: open <code>/qr settings</code>, then <b>Discord</b> and <b>Bot and channel</b>, and tick the box behind a channel. Everyone who plays here can read and write in the channels you tick, so don't pick private ones.</p></section>
             <section><h4>Private messages</h4><p>Type <code>/msg Steve hi</code>. It reaches Steve in the game, on this page, or on Discord if Steve isn't here and has connected an account. Nobody else sees it in the chat.</p></section>
           </article>
@@ -617,10 +620,18 @@
     return d;
   }
   const arrow='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7 4 12l5 5"/><path d="M4 12h10a6 6 0 0 1 6 6v1"/></svg>',smile='<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.5a4.5 4.5 0 0 0 7 0M9 9.5v.01M15 9.5v.01"/></svg>';
-  let answers=null,reactTo=0;
+  const pen='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4L16 5l3 3L8 19z"/><path d="M14 7l3 3"/></svg>',bin='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></svg>';
+  let answers=null,editing=null,before='',reactTo=0;
+  function stopEditing(){if(!editing)return;editing=null;$('say').value=before;$('say').oninput();$('answering').hidden=!answers;}
+  function edit(m){
+    if(!editing)before=$('say').value;
+    answers=null;editing=m;$('answering').hidden=false;set('answeringWhat','Editing');set('answeringName','');set('answeringText',m.text);
+    $('say').value=m.text;$('say').oninput();$('say').focus();
+  }
   function answer(m){
+    stopEditing();
     answers=m;$('answering').hidden=!m;if(!m)return;
-    set('answeringName',m.name);set('answeringText',m.text||(m.pictures?'Picture':'File'));$('say').focus();
+    set('answeringWhat','Replying to');set('answeringName',m.name);set('answeringText',m.text||(m.pictures?'Picture':'File'));$('say').focus();
   }
   const answerTo=()=>answers?'?to='+answers.id:'';
   function writeTo(name){if(!me)return;open('chat');$('say').value='/msg '+name+' ';$('say').oninput();$('say').focus();}
@@ -647,6 +658,15 @@
     const any=el('button','pick','+');any.type='button';any.title=any.ariaLabel='More emojis';any.onclick=()=>{close();closePicker();openPicker('emojis',m.id);};quick.append(any);
     more.onclick=()=>{quick.hidden=!quick.hidden;more.ariaExpanded=!quick.hidden;};
     li.onmouseleave=close;box.append(quick,reply,more);li.append(box);
+    if(m.tag!=='discord'){
+      const change=el('button'),del=el('button','del');change.type=del.type='button';change.innerHTML=pen;change.title=change.ariaLabel='Edit';
+      const calm=()=>{del.classList.remove('sure');del.innerHTML=bin;del.title=del.ariaLabel='Delete for everyone';};calm();
+      change.onclick=()=>{li.classList.remove('on');edit(m);};
+      del.onclick=()=>{if(!del.classList.contains('sure')){del.classList.add('sure');del.textContent='Delete?';del.ariaLabel='Click again to delete';return;}li.classList.remove('on');if(editing&&editing.id===m.id)stopEditing();post('/api/delete?to='+m.id,'');};
+      const own=()=>{const mine=!!me&&m.player===me.id;change.hidden=!mine||!!m.pictures;del.hidden=!mine;};own();
+      li.addEventListener('mouseenter',own);li.addEventListener('focusin',own);li.addEventListener('click',own);li.addEventListener('mouseleave',calm);
+      box.append(change,del);
+    }
     li.addEventListener('click',e=>{if(!matchMedia('(hover:none)').matches||e.target.closest('a,button'))return;const on=li.classList.contains('on');document.querySelectorAll('#log li.on').forEach(x=>x.classList.remove('on'));li.classList.toggle('on',!on);});
   }
   function quoted(q){
@@ -662,25 +682,26 @@
     for(const m of list){
       last=Math.max(last,m.id,m.changed||0);
       const there=log.querySelector('[data-id="'+m.id+'"]');
-      if(there){showReactions(there,m);continue;} // someone reacted, or two answers overlap
-      if(m.id<=before)continue; // it has scrolled out of this page
-      added++;
-      const li=el('li',(m.output?'output':m.name?'':'event')+(first?'':' new'));li.dataset.id=m.id;
+      if(m.gone){if(there)there.remove();if(answers&&answers.id===m.id)answer(null);if(editing&&editing.id===m.id)stopEditing();continue;}
+      if(there&&there.dataset.said===m.text){showReactions(there,m);continue;} // someone reacted, or two answers overlap
+      if(!there&&m.id<=before)continue; // it has scrolled out of this page
+      if(!there)added++;
+      const li=el('li',(m.output?'output':m.name?'':'event')+(first||there?'':' new'));li.dataset.id=m.id;li.dataset.said=m.text;
       if(m.output){li.textContent=m.text;if(m.text.startsWith('> '))li.classList.add('typed');}
       else if(m.name){
         const d=el('div'),t=el('time','',time(m.id));if(m.quote)d.append(quoted(m.quote));d.append(el('b','',m.whisper==='out'?'To '+m.name:m.name));
         if(m.whisper){li.classList.add('whisper');d.append(el('span','tag whisper','Private'));}
         if(m.tag)d.append(el('span','tag '+m.tag,m.tag==='discord'?'Discord':m.tag));
-        d.append(t);if(m.text)d.append(rich(m.text,m.mentions));
+        d.append(t);if(m.edited)d.append(el('span','edited','edited'));if(m.text)d.append(rich(m.text,m.mentions));
         if(m.mentions&&m.mentions.some(isMe)||m.quote&&m.quote.player&&isMe('@'+m.quote.player)&&!isMe('@'+m.name))li.classList.add('ping');
         if(m.pictures)d.append(pictures(m.pictures));
         if(m.files){const p=el('p','files');for(const f of m.files)p.append(link('Open the '+(f.label==='spoiler'?'hidden file':f.label),f.url));d.append(p);}
         li.append(head(m.player,m.name,m.player?'':m.picture),d);
         if(!m.whisper){d.append(el('div','reacts'));showReactions(li,m);actions(li,m);}
         else if(m.whisper==='in'){const b=el('button','small','Reply');b.type='button';b.onclick=()=>writeTo(m.name);li.append(b);}
-        if(document.hidden&&!first)unread++;
+        if(document.hidden&&!first&&!there)unread++;
       }else{li.append(head(m.player,m.text));const d=el('div','',m.text);d.append(el('time','',time(m.id)));li.append(d);}
-      log.append(li);
+      if(there)there.replaceWith(li);else log.append(li);
     }
     if(!added)return;
     const empty=log.querySelector('.empty');if(empty)empty.remove();
@@ -751,6 +772,7 @@
     const text=$('say').value;if(!text.trim())return;
     typed.push(text);if(typed.length>50)typed.shift();back=0;
     $('say').value='';$('say').oninput();
+    if(editing){const m=editing;stopEditing();if(text!==m.text&&!await post('/api/edit?to='+m.id,text)&&!editing){edit(m);$('say').value=text;}return;}
     const to=text.startsWith('/')?null:answers;if(to)answer(null);
     if(!await post('/api/say'+(to?'?to='+to.id:''),text)&&!$('say').value){$('say').value=text;$('say').oninput();if(to)answer(to);}
     else toEnd(true);
@@ -995,7 +1017,7 @@
   $('undo').onclick=()=>{edits={};renderSettings();};
   $('save').onclick=async()=>{$('save').disabled=true;if(await post('/api/settings',JSON.stringify(edits))){toast('Settings saved.');await load();}else renderSave();};
   $('answeringStop').onclick=()=>{answer(null);$('say').focus();};
-  $('say').addEventListener('keydown',e=>{if(e.key==='Escape'&&answers)answer(null);});
+  $('say').addEventListener('keydown',e=>{if(e.key==='Escape'&&(answers||editing))answer(null);});
   $('tabChat').onclick=()=>open('chat');$('tabSettings').onclick=()=>open('settings');$('tabWiki').onclick=()=>open('wiki');
   document.querySelector('.tabs').onkeydown=e=>{
     if(e.key!=='ArrowRight'&&e.key!=='ArrowLeft')return;

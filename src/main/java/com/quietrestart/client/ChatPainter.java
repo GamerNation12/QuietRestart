@@ -78,13 +78,15 @@ final class ChatPainter {
         }
     }
 
-    /** Changes messages that are already in the chat. */
+    /** Changes messages that are already in the chat, or takes them out where {@code change} gives null. */
     @SuppressWarnings("unchecked")
     static void replace(UnaryOperator<Component> change) {
         ChatComponent chat = Minecraft.getInstance().gui.getChat();
         try {
             boolean[] any = {false};
-            ((List<GuiMessage>) ALL_MESSAGES.get(chat)).replaceAll(m -> {
+            List<GuiMessage> all = (List<GuiMessage>) ALL_MESSAGES.get(chat);
+            any[0] = all.removeIf(m -> change.apply(m.content()) == null);
+            all.replaceAll(m -> {
                 Component now = change.apply(m.content());
                 if (now == m.content()) return m;
                 any[0] = true;

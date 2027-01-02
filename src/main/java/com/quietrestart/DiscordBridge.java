@@ -447,7 +447,48 @@ final class DiscordBridge {
         });
     }
 
-    private static String idOf(String message) {
+    /** Changes a message that came from the game. Runs after the one that sent it. */
+    static void edit(WebChat.Line line, WebChat.Line answers) {
+        if (server == null || !isLinked()) return;
+        UUID player = line.player;
+        String name = line.name, text = line.text;
+        boolean pings = ConfigEdits.get(QuietRestartConfig.DISCORD_PINGS);
+        post(() -> {
+            if (line.discord.isEmpty()) return;
+            Mentions.Ready ready = withQuote(Mentions.toDiscord(text), line.quote, answers, pings);
+            change(settings.channel(), webhook(), line.discord, ready, pings, name, headOf(player, name));
+        });
+    }
+
+    /** Messages went out through the webhook, or as the bot's own card where that didn't work. */
+    static int change(String channel, String hook, String message, Mentions.Ready ready, boolean pings, String name, String head) throws Exception {
+        if (hook != null && !hook.isEmpty()) {
+            JsonObject body = message(ready.text());
+            if (pings) allow(body, ready);
+            int status = call("PATCH", "/webhooks/" + hook + "/messages/" + message, body, false).statusCode();
+            if (status != 404) return status;
+        }
+        JsonObject card = embed(name, head, GREEN);
+        card.getAsJsonArray("embeds").get(0).getAsJsonObject().addProperty("description", ready.text());
+        return call("PATCH", "/channels/" + channel + "/messages/" + message, card, true).statusCode();
+    }
+
+    static void delete(WebChat.Line line) {
+        if (server == null || !isLinked()) return;
+        post(() -> {
+            if (!line.discord.isEmpty()) erase(settings.channel(), webhook(), line.discord);
+        });
+    }
+
+    static int erase(String channel, String hook, String message) throws Exception {
+        if (hook != null && !hook.isEmpty()) {
+            int status = call("DELETE", "/webhooks/" + hook + "/messages/" + message, null, false).statusCode();
+            if (status != 404) return status;
+        }
+        return call("DELETE", "/channels/" + channel + "/messages/" + message, null, true).statusCode();
+    }
+
+    static String idOf(String message) {
         try {
             return text(JsonParser.parseString(message).getAsJsonObject(), "id");
         } catch (RuntimeException e) {
@@ -937,7 +978,9 @@ final class DiscordBridge {
                     if (text(o, "t").equals("READY")) ready(d);
                     else if (text(o, "t").equals("MESSAGE_CREATE")) message(d);
                     else if (text(o, "t").equals("MESSAGE_UPDATE")) updated(d);
-                    else if (text(o, "t").equals("MESSAGE_DELETE")) DiscordRooms.remove(text(d, "channel_id"), text(d, "id"));
+                    else if (text(o, "t").equals("MESSAGE_DELETE")) deleted(text(d, "channel_id"), text(d, "id"));
+                    else if (text(o, "t").equals("MESSAGE_DELETE_BULK") && d.has("ids"))
+                        for (JsonElement id : d.getAsJsonArray("ids")) deleted(text(d, "channel_id"), id.getAsString());
                     else if (text(o, "t").startsWith("MESSAGE_REACTION_")) reacted(text(o, "t").substring(17), d);
                     else if (text(o, "t").equals("GUILD_EMOJIS_UPDATE")) useEmojis(text(d, "guild_id"), d.getAsJsonArray("emojis"));
                     else if (text(o, "t").equals("GUILD_CREATE") && d.has("emojis")) useEmojis(text(d, "id"), d.getAsJsonArray("emojis"));
@@ -1051,8 +1094,20 @@ final class DiscordBridge {
         }
 
         /** Discord adds the picture of a link a moment after the message. */
+        private void deleted(String channel, String id) {
+            DiscordRooms.remove(channel, id);
+            expecting.remove(id);
+            MinecraftServer mc = server;
+            if (mc != null && channel.equals(settings.channel())) mc.execute(() -> WebChat.deletedOnDiscord(mc, id));
+        }
+
         private void updated(JsonObject d) {
             DiscordRooms.add(d);
+            MinecraftServer mc = server;
+            if (mc != null && text(d, "channel_id").equals(settings.channel()) && !text(d, "edited_timestamp").isEmpty() && d.has("author") && !d.has("webhook_id")) {
+                DiscordText.Message m = DiscordText.toGame(d);
+                if (m != null) mc.execute(() -> WebChat.editedOnDiscord(mc, m));
+            }
             if (!d.has("embeds") || !d.get("embeds").isJsonArray() || d.getAsJsonArray("embeds").isEmpty()) return;
             JsonObject waited = expecting.remove(text(d, "id"));
             if (waited == null) return;

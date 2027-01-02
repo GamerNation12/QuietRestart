@@ -12,8 +12,10 @@ import net.minecraft.network.chat.contents.TranslatableContents;
  *
  * @param old   sent before this player joined
  * @param quote what it answers, or null
+ * @param by    the number of the player who can change it, or null
+ * @param gif   it can only be deleted
  */
-public record ChatNote(long id, boolean old, Quote quote) {
+public record ChatNote(long id, boolean old, Quote quote, String by, boolean gif) {
     /**
      * @param id     0 when the server doesn't have that message any more
      * @param player the player who wrote it or who owns that Discord account, or empty. They hear about the answer.
@@ -36,7 +38,7 @@ public record ChatNote(long id, boolean old, Quote quote) {
                 ChatNote note = GSON.fromJson(s.substring(MARK.length()), ChatNote.class);
                 if (note == null || note.id <= 0) return null;
                 Quote q = note.quote;
-                return q == null || q.name != null && q.text != null && q.player != null ? note : new ChatNote(note.id, note.old, null);
+                return q == null || q.name != null && q.text != null && q.player != null ? note : new ChatNote(note.id, note.old, null, note.by, note.gif);
             } catch (RuntimeException e) {
                 return null;
             }

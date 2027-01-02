@@ -10,7 +10,7 @@ import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
-/** Shows the game on the player's Discord profile. Never which server they are on. */
+/** Shows the game on the player's Discord profile, and how many are playing. Never which server they are on. */
 @Mod.EventBusSubscriber(modid = QuietRestart.MOD_ID, value = Dist.CLIENT)
 final class DiscordProfile {
     private static final String ICON = "https://raw.githubusercontent.com/GamerNation12/QuietRestart/main/src/main/resources/logo.png";
@@ -32,7 +32,10 @@ final class DiscordProfile {
 
     private static String where() {
         Minecraft mc = Minecraft.getInstance();
-        return mc.level == null ? "In the menu" : mc.hasSingleplayerServer() ? "In their own world" : "On a server";
+        if (mc.level == null || mc.getConnection() == null) return "In the menu";
+        int players = mc.getConnection().getOnlinePlayers().size();
+        if (mc.hasSingleplayerServer()) return players > 1 ? "In their own world - " + players + " players" : "In their own world";
+        return "On a server" + (players < 1 ? "" : players == 1 ? " - 1 player online" : " - " + players + " players online");
     }
 
     @SubscribeEvent
@@ -41,10 +44,10 @@ final class DiscordProfile {
         if (event.phase != TickEvent.Phase.END || sdk == null || Util.getMillis() < notBefore) return;
         if (DiscordDms.state != DiscordDms.State.CONNECTED) return;
         String party = DiscordCall.party();
-        String now = GuiStyle.gameIcon || !party.isEmpty() ? where() + party : "off";
+        String where = where(), now = GuiStyle.gameIcon || !party.isEmpty() ? where + party : "off";
         if (now.equals(shown)) return;
         shown = now;
-        notBefore = Util.getMillis() + 5_000L; // Discord only takes a few changes a minute
+        notBefore = Util.getMillis() + 10_000L; // Discord only takes a few changes a minute
         if (now.equals("off")) {
             sdk.call("Client_ClearRichPresence", sdk.client);
             return;
@@ -54,7 +57,7 @@ final class DiscordProfile {
         sdk.call("Activity_SetType", activity, PLAYING);
         sdk.call("Activity_SetName", activity, sdk.text("Minecraft " + SharedConstants.getCurrentVersion().getName()));
         sdk.call("Activity_SetDetails", activity, sdk.pointerTo("With QuietRestart"));
-        sdk.call("Activity_SetState", activity, sdk.pointerTo(where()));
+        sdk.call("Activity_SetState", activity, sdk.pointerTo(where));
         sdk.call("ActivityAssets_Init", assets);
         sdk.call("ActivityAssets_SetLargeImage", assets, sdk.pointerTo(ICON));
         sdk.call("ActivityAssets_SetLargeText", assets, sdk.pointerTo("QuietRestart"));

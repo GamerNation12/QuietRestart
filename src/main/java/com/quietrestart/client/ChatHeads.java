@@ -65,15 +65,30 @@ final class ChatHeads {
         Component before = event.getMessage();
         PingList.quiet = note != null && note.old();
         show(event);
+        finish(event, before, note);
+        PingList.quiet = false;
+    }
+
+    /** A message that changed, made ready again without ringing. */
+    static Component again(Component message) {
+        ClientChatReceivedEvent event = new ClientChatReceivedEvent.System(null, message, false);
+        boolean before = PingList.quiet;
+        PingList.quiet = true;
+        show(event);
+        finish(event, message, ChatNote.find(message));
+        PingList.quiet = before;
+        return event.getMessage();
+    }
+
+    private static void finish(ClientChatReceivedEvent event, Component before, ChatNote note) {
         if (note != null) {
             Object[] args = before.getContents() instanceof TranslatableContents t ? t.getArgs() : new Object[0];
             String name = args.length > 1 ? text(args[0]) : "", said = args.length > 1 ? text(args[1]) : before.getString();
-            if (note.quote() != null && ChatActions.isMe(note.quote().player()) && !ChatActions.isMe(name)) PingList.ring();
+            if (note.quote() != null && !PingList.quiet && ChatActions.isMe(note.quote().player()) && !ChatActions.isMe(name)) PingList.ring();
             Component body = event.getMessage();
             if (note.old()) body = body.copy().withStyle(s -> s.getColor() == null ? s.withColor(ChatFormatting.GRAY) : s);
             event.setMessage(ChatActions.wrap(note, name.isEmpty() ? "this" : name, said, body));
         }
-        PingList.quiet = false;
     }
 
     private static void show(ClientChatReceivedEvent event) {

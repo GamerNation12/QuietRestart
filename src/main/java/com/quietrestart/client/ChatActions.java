@@ -4,12 +4,15 @@ import com.quietrestart.ChatNote;
 import com.quietrestart.Emojis;
 import com.quietrestart.QuietRestart;
 import com.quietrestart.network.C2SChatActionPacket;
+import com.quietrestart.network.C2SEditPacket;
 import com.quietrestart.network.ModNetwork;
+import com.quietrestart.network.S2CEditPacket;
 import com.quietrestart.network.S2CReactionsPacket;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.ChatComponent;
+import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
@@ -45,8 +48,27 @@ final class ChatActions {
     private static final Map<Long, Entry> entries = new LinkedHashMap<>();
     private static final Map<Long, List<S2CReactionsPacket.Reaction>> reactions = new LinkedHashMap<>();
 
+    /** The buttons on a message, in order. */
+    private enum Act {
+        REPLY("Reply"), REACT("React"), EDIT("Edit"), DELETE("Delete for everyone");
+
+        final String hint;
+
+        Act(String hint) {
+            this.hint = hint;
+        }
+    }
+
+    static final String SURE = "Click to delete";
+    static final String[] BIN = {"...XXX...", "XXXXXXXXX", ".........", ".XXXXXXX.", ".X.X.X.X.", ".X.X.X.X.", ".X.X.X.X.", ".X.X.X.X.", ".XXXXXXX."};
+    static final String[] PEN = {"......XX.", ".....XXXX", "....X.XXX", "...X...X.", "..X...X..", ".X...X...", "XX..X....", "XXXX.....", "XXX......"};
+    private static final int ENTER = 257, ENTER_PAD = 335, LENGTH = 256;
+
     private static ChatScreen screen = null;
-    private static Entry answering = null;
+    private static EditBox input = null;
+    private static Entry answering = null, editing = null, deleting = null;
+    /** What was being written when the editing began. */
+    private static String before = "";
     /** The message whose row of quick emojis is open, and where that row is. */
     private static long choosing = 0L;
     private static int barX, barY;
@@ -56,7 +78,7 @@ final class ChatActions {
     static void reset() {
         entries.clear();
         reactions.clear();
-        answering = null;
+        answering = editing = deleting = null;
         choosing = 0L;
     }
 
@@ -132,6 +154,66 @@ final class ChatActions {
             ChatNote note = ChatNote.find(old);
             return note != null && note.id() == packet.message() ? build(e) : old;
         });
+    }
+
+    static void onEdit(S2CEditPacket packet) {
+        long id = packet.message();
+        if (packet.now() == null) {
+            if (editing != null && editing.note.id() == id) stopEditing();
+            if (answering != null && answering.note.id() == id) answering = null;
+            entries.remove(id);
+            reactions.remove(id);
+            ChatPainter.replace(old -> isNote(old, id) ? null : old);
+        } else if (entries.containsKey(id)) {
+            Component now = ChatHeads.again(packet.now());
+            ChatPainter.replace(old -> isNote(old, id) ? now : old);
+        }
+    }
+
+    private static boolean isNote(Component message, long id) {
+        ChatNote note = ChatNote.find(message);
+        return note != null && note.id() == id;
+    }
+
+    // ---- Changing a message ----
+
+    /** Emojis by name where that turns back into the same thing. */
+    static String editable(String text) {
+        String names = Emojis.asNames(text);
+        return Emojis.finish(names).equals(text) ? names : text;
+    }
+
+    private static List<Act> acts(Entry e) {
+        Minecraft mc = Minecraft.getInstance();
+        boolean mine = e.note.by() != null && mc.player != null && e.note.by().equals(mc.player.getUUID().toString());
+        return !mine ? List.of(Act.REPLY, Act.REACT) : e.note.gif() ? List.of(Act.REPLY, Act.REACT, Act.DELETE) : List.of(Act.values());
+    }
+
+    private static void edit(Entry e) {
+        if (editing == null) before = input.getValue();
+        answering = null;
+        editing = e;
+        input.setValue(editable(e.text.endsWith(" (edited)") ? e.text.substring(0, e.text.length() - 9) : e.text));
+    }
+
+    /** Back to what was being written. */
+    static void stopEditing() {
+        if (editing == null) return;
+        editing = null;
+        if (input != null) input.setValue(before);
+    }
+
+    private static boolean sendEdit() {
+        if (editing == null || ChatDms.active()) return false;
+        String text = input.getValue().strip();
+        if (!text.isEmpty()) ModNetwork.CHANNEL.sendToServer(new C2SEditPacket(editing.note.id(), text.length() > LENGTH ? text.substring(0, LENGTH) : text));
+        stopEditing();
+        return true;
+    }
+
+    /** The game lists its suggestions where these things are. */
+    private static boolean typingCommand() {
+        return editing == null && input != null && input.getValue().startsWith("/");
     }
 
     // ---- Painting over the spaces ----
@@ -220,8 +302,8 @@ final class ChatActions {
         return note == null ? null : entries.get(note.id());
     }
 
-    private static int buttonsX(ChatPainter.Hit hit) {
-        return hit.right() - 2 * BUTTON - 1;
+    private static int buttonsX(ChatPainter.Hit hit, int count) {
+        return hit.right() - count * BUTTON - 1;
     }
 
     private static int buttonsY(ChatPainter.Hit hit) {
@@ -244,16 +326,22 @@ final class ChatActions {
         Font font = Minecraft.getInstance().font;
         g.pose().pushPose();
         g.pose().translate(0f, 0f, 280f);
-        ChatPainter.Hit hit = ChatDms.active() || ChatPicker.covers(mouseX, mouseY) || onBar(mouseX, mouseY) ? null : ChatPainter.at(mouseX, mouseY);
-        if (entryOf(hit) != null) {
+        ChatPainter.Hit hit = typingCommand() || ChatDms.active() || ChatPicker.covers(mouseX, mouseY) || onBar(mouseX, mouseY) ? null : ChatPainter.at(mouseX, mouseY);
+        Entry under = entryOf(hit);
+        if (under == null || deleting != null && deleting.note.id() != under.note.id()) deleting = null;
+        if (under != null) {
             g.fill(hit.left(), hit.top(), hit.right(), hit.bottom(), 0x16FFFFFF);
-            int x = buttonsX(hit), y = buttonsY(hit);
-            boolean onReply = inside(mouseX, mouseY, x, y, BUTTON, BUTTON), onReact = inside(mouseX, mouseY, x + BUTTON, y, BUTTON, BUTTON);
-            GuiStyle.box(g, x, y, 2 * BUTTON, BUTTON, GuiStyle.theme.panel, GuiStyle.theme.panel, GuiStyle.theme.line);
-            if (onReply || onReact) g.fill(x + (onReact ? BUTTON : 1), y + 1, x + (onReact ? 2 * BUTTON - 1 : BUTTON), y + BUTTON - 1, GuiStyle.theme.button);
-            arrow(g, x + 2, y + 3, onReply ? GuiStyle.theme.accent : GuiStyle.TEXT);
-            face(g, x + BUTTON + 2, y + 2, onReact ? GuiStyle.theme.accent : GuiStyle.TEXT);
-            if (onReply || onReact) g.renderTooltip(font, Component.literal(onReply ? "Reply" : "React"), mouseX, mouseY);
+            List<Act> acts = acts(under);
+            int x = buttonsX(hit, acts.size()), y = buttonsY(hit), width = acts.size() * BUTTON;
+            int on = inside(mouseX, mouseY, x, y, width, BUTTON) ? (mouseX - x) / BUTTON : -1;
+            Round.box(g, x, y, width, BUTTON, 4, GuiStyle.theme.panel, GuiStyle.theme.line);
+            if (on >= 0) Round.fill(g, x + on * BUTTON + 1, y + 1, BUTTON - 2, BUTTON - 2, 3, GuiStyle.theme.button);
+            for (int i = 0; i < acts.size(); i++) drawAct(g, acts.get(i), x + i * BUTTON, y, i == on);
+            if (deleting != null) {
+                int w = font.width(SURE) + 10;
+                Round.fill(g, x + width - w, y, w, BUTTON, 4, 0xFFDA373C);
+                g.drawString(font, SURE, x + width - w + 5, y + 3, 0xFFFFFFFF, false);
+            } else if (on >= 0) g.renderTooltip(font, Component.literal(acts.get(on).hint), mouseX, mouseY);
         }
         if (choosing != 0L) {
             GuiStyle.box(g, barX, barY, barWidth(), CELL + 4, GuiStyle.theme.panel, GuiStyle.theme.panel, GuiStyle.theme.accent);
@@ -268,11 +356,12 @@ final class ChatActions {
                 }
             }
         }
-        if (answering != null && !ChatDms.active()) {
+        Entry about = editing != null ? editing : answering;
+        if (about != null && !ChatDms.active() && !typingCommand()) {
             int y = bannerY(), left = ChatDms.tabsRight(), right = bannerRight();
             GuiStyle.box(g, left, y, right - left, 13, GuiStyle.theme.panel, GuiStyle.theme.panel, GuiStyle.theme.line);
             g.fill(left, y, left + 2, y + 13, GuiStyle.theme.accent);
-            String start = "Replying to ", name = answering.name, text = Emojis.asNames(answering.text);
+            String start = editing != null ? "Editing" : "Replying to ", name = editing != null ? "" : about.name, text = Emojis.asNames(about.text);
             g.drawString(font, start, left + 6, y + 3, GuiStyle.SUBTEXT, false);
             int x = left + 6 + font.width(start);
             g.drawString(font, name, x, y + 3, GuiStyle.theme.accent, false);
@@ -281,6 +370,16 @@ final class ChatActions {
             g.drawString(font, "x", right - 10, y + 2, inside(mouseX, mouseY, right - 15, y, 15, 13) ? GuiStyle.DANGER : GuiStyle.TEXT, false);
         }
         g.pose().popPose();
+    }
+
+    private static void drawAct(GuiGraphics g, Act act, int x, int y, boolean on) {
+        int color = !on ? GuiStyle.TEXT : act == Act.DELETE ? GuiStyle.DANGER : GuiStyle.theme.accent;
+        switch (act) {
+            case REPLY -> arrow(g, x + 2, y + 3, color);
+            case REACT -> face(g, x + 2, y + 2, color);
+            case EDIT -> pixels(g, PEN, x + 2, y + 2, color);
+            case DELETE -> pixels(g, BIN, x + 2, y + 2, color);
+        }
     }
 
     private static int bannerY() {
@@ -308,6 +407,7 @@ final class ChatActions {
     }
 
     private static void answer(Entry e) {
+        stopEditing();
         answering = e;
         choosing = 0L;
         ChatPicker.click();
@@ -320,9 +420,10 @@ final class ChatActions {
     }
 
     private static boolean clicked(double mx, double my, int button) {
-        if (ChatDms.active()) return false;
-        if (answering != null && button == 0 && inside(mx, my, bannerRight() - 15, bannerY(), 15, 13)) {
+        if (ChatDms.active() || typingCommand()) return false;
+        if ((answering != null || editing != null) && button == 0 && inside(mx, my, bannerRight() - 15, bannerY(), 15, 13)) {
             answering = null;
+            stopEditing();
             ChatPicker.click();
             return true;
         }
@@ -338,15 +439,33 @@ final class ChatActions {
         ChatPainter.Hit hit = ChatPainter.at(mx, my);
         Entry e = entryOf(hit);
         if (e == null) return false;
-        if (button == 0 && inside(mx, my, buttonsX(hit), buttonsY(hit), 2 * BUTTON, BUTTON)) {
-            if (mx < buttonsX(hit) + BUTTON) {
-                answer(e);
-                return true;
-            }
+        List<Act> acts = acts(e);
+        int x = buttonsX(hit, acts.size()), y = buttonsY(hit), width = acts.size() * BUTTON, sure = Minecraft.getInstance().font.width(SURE) + 10;
+        if (button == 0 && deleting != null && deleting.note.id() == e.note.id() && inside(mx, my, x + width - sure, y, sure, BUTTON)) {
+            ModNetwork.CHANNEL.sendToServer(new C2SEditPacket(e.note.id(), ""));
+            deleting = null;
             ChatPicker.click();
-            choosing = e.note.id();
-            barX = Math.max(2, Math.min(screen.width - barWidth() - 2, buttonsX(hit) + 2 * BUTTON - barWidth()));
-            barY = Math.max(2, buttonsY(hit) - CELL - 5);
+            return true;
+        }
+        deleting = null;
+        if (button == 0 && inside(mx, my, x, y, width, BUTTON)) {
+            switch (acts.get((int) ((mx - x) / BUTTON))) {
+                case REPLY -> answer(e);
+                case REACT -> {
+                    ChatPicker.click();
+                    choosing = e.note.id();
+                    barX = Math.max(2, Math.min(screen.width - barWidth() - 2, x + width - barWidth()));
+                    barY = Math.max(2, y - CELL - 5);
+                }
+                case EDIT -> {
+                    ChatPicker.click();
+                    edit(e);
+                }
+                case DELETE -> {
+                    ChatPicker.click();
+                    deleting = e;
+                }
+            }
             return true;
         }
         Style style = Minecraft.getInstance().gui.getChat().getClickedComponentStyleAt(mx, my);
@@ -381,13 +500,14 @@ final class ChatActions {
         if (!(event.getScreen() instanceof ChatScreen chat)) return;
         if (!GuiStyle.chatExtras()) {
             screen = null;
-            answering = null;
+            answering = editing = deleting = null;
             choosing = 0L;
             return;
         }
-        if (screen != chat) answering = null; // resizing keeps it
+        if (screen != chat) answering = editing = deleting = null; // resizing keeps it
         choosing = 0L;
         screen = chat;
+        input = event.getListenersList().stream().filter(EditBox.class::isInstance).map(EditBox.class::cast).findFirst().orElse(null);
     }
 
     @SubscribeEvent
@@ -403,8 +523,14 @@ final class ChatActions {
 
     @SubscribeEvent(priority = EventPriority.LOW)
     public static void onKey(ScreenEvent.KeyPressed.Pre event) {
-        if (event.getScreen() != screen || event.getKeyCode() != ESCAPE || answering == null && choosing == 0L) return;
+        if (event.getScreen() != screen || event.isCanceled()) return;
+        if (event.getKeyCode() == ENTER || event.getKeyCode() == ENTER_PAD) {
+            if (sendEdit()) event.setCanceled(true);
+            return;
+        }
+        if (event.getKeyCode() != ESCAPE || answering == null && editing == null && choosing == 0L) return;
         if (choosing != 0L) choosing = 0L;
+        else if (editing != null) stopEditing();
         else answering = null;
         event.setCanceled(true);
     }

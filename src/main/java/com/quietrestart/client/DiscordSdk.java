@@ -111,7 +111,16 @@ final class DiscordSdk {
 
     /** Room for one of Discord's objects. */
     Pointer handle() {
-        Memory m = new Memory(8);
+        return room(1);
+    }
+
+    /** A call is the only one that is three pointers big. With less room, Discord writes over someone else's memory. */
+    Pointer callHandle() {
+        return room(3);
+    }
+
+    private Pointer room(int pointers) {
+        Memory m = new Memory(8L * pointers);
         m.clear();
         return keep(m);
     }

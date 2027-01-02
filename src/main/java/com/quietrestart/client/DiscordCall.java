@@ -2,6 +2,7 @@ package com.quietrestart.client;
 
 import com.quietrestart.QuietRestart;
 import com.quietrestart.client.DiscordDms.Person;
+import com.mojang.logging.LogUtils;
 import com.sun.jna.Pointer;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
@@ -14,6 +15,8 @@ import net.minecraftforge.client.event.RenderGuiEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
+import org.slf4j.Logger;
+
 import java.util.UUID;
 
 /**
@@ -23,6 +26,7 @@ import java.util.UUID;
  */
 @Mod.EventBusSubscriber(modid = QuietRestart.MOD_ID, value = Dist.CLIENT)
 final class DiscordCall {
+    private static final Logger LOGGER = LogUtils.getLogger();
     private static final String PREFIX = "quietrestart-call-";
     private static final int JOIN = 1, DISCONNECTED = 0;
     private static final long RING_MS = 45_000L, SETUP_MS = 20_000L, CHIME_MS = 2_000L;
@@ -35,6 +39,11 @@ final class DiscordCall {
     /** Someone who is calling right now. */
     static Person caller = null;
     private static Pointer invite = null, call = null;
+    /** Why Discord's voice didn't connect, by its error number. */
+    private static final String[] ERRORS = {"", "couldn't reach Discord's voice server", "Discord's voice server hung up", "the voice connection failed, maybe because of a firewall", "joining took too long", "Discord didn't allow it"};
+    /** Held here for as long as Discord may use it. */
+    private static DiscordSdk.Status watch = null;
+    private static String voiceError = "";
     private static String secret = "";
     private static boolean mine = false, invited = false, wasConnected = false;
     private static long lobby = 0L, since = 0L, ringUntil = 0L, nextLook = 0L, nextChime = 0L;
@@ -86,6 +95,9 @@ final class DiscordCall {
         secret = name;
         mine = calling;
         muted = invited = wasConnected = false;
+        voiceError = "";
+        log(calling ? "calling" : "answering");
+        if (calling && p.game.isEmpty()) DiscordDms.problem = p.name + " doesn't seem to be in Minecraft with this mod, so this may not ring.";
         since = Util.getMillis();
         int n = ++number;
         sdk.call("Client_CreateOrJoinLobby", sdk.client, sdk.text(name), sdk.once((DiscordSdk.Sent) (r, id, u) -> {
@@ -98,12 +110,19 @@ final class DiscordCall {
                 return;
             }
             lobby = id;
-            Pointer made = sdk.handle();
+            Pointer made = sdk.callHandle();
             if (!sdk.test("Client_StartCall", sdk.client, id, made)) {
                 end("The call didn't start.");
                 return;
             }
             call = made;
+            log("room ready, voice starting");
+            watch = (status, error, detail, v) -> {
+                if (n != number) return;
+                log("voice status " + status + ", error " + error + "/" + detail);
+                if (error != 0) voiceError = ERRORS[Math.min(error, ERRORS.length - 1)];
+            };
+            sdk.call("Call_SetStatusChangedCallback", call, watch, null, null);
             if (mine) DiscordProfile.refresh(); // and then onProfile
         }), null, null);
     }
@@ -116,11 +135,13 @@ final class DiscordCall {
             return;
         }
         invited = true;
+        log("sending the invite");
         DiscordSdk sdk = DiscordDms.sdk();
         int n = number;
         sdk.call("Client_SendActivityInvite", sdk.client, with.id, sdk.text("I'm calling you from Minecraft! Answer in the DMs tab of QuietRestart."),
                 sdk.once((DiscordSdk.Done) (r, u) -> {
                     if (n != number) return;
+                    log("invite " + (sdk.worked(r) ? "sent" : "failed: " + sdk.problem(r)));
                     if (sdk.worked(r)) {
                         if (state == State.STARTING) state = State.RINGING;
                         since = state == State.RINGING ? Util.getMillis() : since;
@@ -132,6 +153,7 @@ final class DiscordCall {
         Pointer own = sdk.keepForLong(given.getLong(0));
         long from = sdk.id("ActivityInvite_SenderId", own);
         boolean ours = sdk.number("ActivityInvite_Type", own) == JOIN && Long.toUnsignedString(sdk.id("ActivityInvite_ApplicationId", own)).equals(DiscordDms.app());
+        log("invite arrived, " + (!ours ? "but for another game" : sdk.test("ActivityInvite_IsValid", own) ? "valid" : "but no longer valid"));
         if (!ours || !sdk.test("ActivityInvite_IsValid", own) || busy() || caller != null || from == DiscordDms.self.id || HiddenFriends.has(from)) {
             sdk.call("ActivityInvite_Drop", own);
             return;
@@ -181,6 +203,7 @@ final class DiscordCall {
         if (!busy()) return;
         DiscordSdk sdk = DiscordDms.sdk();
         boolean shown = mine;
+        log("over, " + state + (why.isEmpty() ? ", hung up here" : ""));
         number++;
         state = State.NONE;
         if (!why.isEmpty()) DiscordDms.problem = why;
@@ -193,6 +216,11 @@ final class DiscordCall {
         lobby = 0L;
         secret = "";
         if (shown) DiscordProfile.refresh();
+    }
+
+    /** Steps only, never who it is or the room's name. */
+    private static void log(String what) {
+        LOGGER.info("[QuietRestart] Discord call: {}", what);
     }
 
     private static void leave(DiscordSdk sdk, long id) {
@@ -216,7 +244,7 @@ final class DiscordCall {
             boolean gone = sdk.number("Call_GetStatus", call) == DISCONNECTED;
             if (!gone) wasConnected = true;
             else if (wasConnected) {
-                end("The call was cut off.");
+                end(voiceError.isEmpty() ? "The call was cut off." : "The call was cut off: " + voiceError + ".");
                 return;
             }
             DiscordSdk.Span people = new DiscordSdk.Span();
@@ -238,7 +266,7 @@ final class DiscordCall {
                 return;
             }
         }
-        if (state == State.STARTING && now - since > SETUP_MS) end("The call didn't connect.");
+        if (state == State.STARTING && now - since > SETUP_MS) end(voiceError.isEmpty() ? "The call didn't connect." : "The call didn't connect: " + voiceError + ".");
         else if (state == State.RINGING && now - since > RING_MS) end(with.name + " didn't answer.");
     }
 

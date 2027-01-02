@@ -415,6 +415,19 @@ final class DiscordDms {
         }), null, null);
     }
 
+    static void edit(Person p, Message m, String text) {
+        if (state != State.CONNECTED || sdk == null || !m.mine) return;
+        problem = "";
+        sdk.call("Client_EditUserMessage", sdk.client, p.id, m.id, sdk.text(text), sdk.once((DiscordSdk.Done) (r, u) -> {
+            if (!sdk.worked(r)) {
+                problem = "Not changed: " + sdk.problem(r);
+                return;
+            }
+            p.messages.replaceAll(old -> old.id == m.id ? new Message(m.id, true, m.name, text, m.at, m.extra, m.avatar, m.picture) : old);
+            version++;
+        }), null, null);
+    }
+
     /** Shows a message in the Discord app, which is the only place that can react to it. */
     static void openInDiscord(Message m) {
         if (state != State.CONNECTED || sdk == null) return;
