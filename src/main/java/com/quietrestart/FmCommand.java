@@ -34,6 +34,7 @@ public final class FmCommand {
 
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         dispatcher.register(Commands.literal("fm")
+                .requires(src -> ConfigEdits.get(QuietRestartConfig.MUSIC))
                 .executes(ctx -> withLinked(ctx.getSource(), user -> share(ctx.getSource(), user)))
                 .then(Commands.literal("share") // same as plain /fm
                         .executes(ctx -> withLinked(ctx.getSource(), user -> share(ctx.getSource(), user))))

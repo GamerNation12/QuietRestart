@@ -7,6 +7,9 @@ import java.util.List;
 /** Server-side rules, stored in config/quietrestart-common.toml. */
 public final class QuietRestartConfig {
     public static final ForgeConfigSpec SPEC;
+    public static final ForgeConfigSpec.BooleanValue CHAT_FEATURES;
+    public static final ForgeConfigSpec.BooleanValue MUSIC;
+    public static final ForgeConfigSpec.BooleanValue DISCORD_BOT;
     public static final ForgeConfigSpec.IntValue VOTE_PERCENT;
     public static final ForgeConfigSpec.IntValue VOTE_WINDOW_SECONDS;
     public static final ForgeConfigSpec.IntValue VOTE_COUNTDOWN_SECONDS;
@@ -15,6 +18,7 @@ public final class QuietRestartConfig {
     public static final ForgeConfigSpec.BooleanValue EMPTY_NEEDS_VISIT;
     public static final ForgeConfigSpec.BooleanValue AUTO_UPDATE;
     public static final ForgeConfigSpec.BooleanValue UPDATE_RESTART;
+    public static final ForgeConfigSpec.BooleanValue BETA_UPDATES;
     public static final ForgeConfigSpec.BooleanValue OFFLINE_SKINS;
     public static final ForgeConfigSpec.BooleanValue HOST_RESTART;
     public static final ForgeConfigSpec.BooleanValue WEB_ENABLED;
@@ -22,6 +26,7 @@ public final class QuietRestartConfig {
     public static final ForgeConfigSpec.BooleanValue WEB_CHAT;
     public static final ForgeConfigSpec.BooleanValue WEB_COMMANDS;
     public static final ForgeConfigSpec.ConfigValue<String> WEB_ADDRESS;
+    public static final ForgeConfigSpec.BooleanValue CHAT_HISTORY;
     public static final ForgeConfigSpec.BooleanValue DISCORD_CHAT;
     public static final ForgeConfigSpec.BooleanValue DISCORD_IN_GAME;
     public static final ForgeConfigSpec.BooleanValue DISCORD_PINGS;
@@ -36,6 +41,14 @@ public final class QuietRestartConfig {
 
     static {
         ForgeConfigSpec.Builder b = new ForgeConfigSpec.Builder();
+        b.push("features");
+        CHAT_FEATURES = b.comment("The chat features in the game: emojis, GIFs, replies, reactions, pings and earlier messages.")
+                .define("chat", true);
+        MUSIC = b.comment("The /fm command, which shows what players listen to.")
+                .define("music", true);
+        DISCORD_BOT = b.comment("Connect the Discord bot, if it is set up.")
+                .define("discordBot", true);
+        b.pop();
         b.push("voting");
         VOTE_PERCENT = b.comment("Percentage of online players that must vote for a restart.")
                 .defineInRange("requiredPercent", 60, 1, 100);
@@ -59,10 +72,16 @@ public final class QuietRestartConfig {
                 .define("automatic", true);
         UPDATE_RESTART = b.comment("Restart the server by itself once a new version is downloaded, after warning everyone.")
                 .define("restartServer", true);
+        BETA_UPDATES = b.comment("The update channel: true also gets test versions, false only finished ones.")
+                .define("beta", false);
         b.pop();
         b.push("offlineMode");
         OFFLINE_SKINS = b.comment("With online-mode=false, show each player the skin of the Minecraft account with their name.")
                 .define("realSkins", true);
+        b.pop();
+        b.push("chat");
+        CHAT_HISTORY = b.comment("Show players the last messages when they join.")
+                .define("showEarlierMessages", true);
         b.pop();
         b.push("hosting");
         HOST_RESTART = b.comment(
@@ -95,8 +114,8 @@ public final class QuietRestartConfig {
                 .define("postPlayerEvents", true);
         DISCORD_STATUS = b.comment("Post restart votes, restarts, and when the server goes online or offline.")
                 .define("postServerStatus", true);
-        DISCORD_COMMANDS = b.comment("Give the bot commands: /players and /status for everyone,",
-                        "/restart and /cancel for people who may manage the Discord server.")
+        DISCORD_COMMANDS = b.comment("Give the bot commands: /players, /status, /stats and more for everyone,",
+                        "/restart, /cancel and /announce for people who may manage the Discord server.")
                 .define("commands", true);
         b.pop();
         b.push("gifs");
@@ -105,8 +124,8 @@ public final class QuietRestartConfig {
                 .define("klipyKey", "");
         b.pop();
         SPEC = b.build();
-        ALL = List.of(VOTE_PERCENT, VOTE_WINDOW_SECONDS, VOTE_COUNTDOWN_SECONDS, EMPTY_RESTART, EMPTY_LIMIT_SECONDS,
-                EMPTY_NEEDS_VISIT, AUTO_UPDATE, UPDATE_RESTART, OFFLINE_SKINS, HOST_RESTART, WEB_ENABLED, WEB_PORT, WEB_CHAT, WEB_COMMANDS, WEB_ADDRESS,
+        ALL = List.of(CHAT_FEATURES, MUSIC, DISCORD_BOT, VOTE_PERCENT, VOTE_WINDOW_SECONDS, VOTE_COUNTDOWN_SECONDS, EMPTY_RESTART, EMPTY_LIMIT_SECONDS,
+                EMPTY_NEEDS_VISIT, AUTO_UPDATE, UPDATE_RESTART, BETA_UPDATES, OFFLINE_SKINS, CHAT_HISTORY, HOST_RESTART, WEB_ENABLED, WEB_PORT, WEB_CHAT, WEB_COMMANDS, WEB_ADDRESS,
                 DISCORD_CHAT, DISCORD_IN_GAME, DISCORD_PINGS, DISCORD_EVENTS, DISCORD_STATUS, DISCORD_COMMANDS, KLIPY_KEY);
     }
 

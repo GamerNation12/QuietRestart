@@ -49,6 +49,10 @@ public final class DiscordSetup {
                 DiscordCommand.claim(player);
                 yield DiscordBridge.choose(value);
             }
+            case MORE -> {
+                DiscordCommand.claim(player);
+                yield DiscordBridge.toggleMore(value);
+            }
             case OFF -> {
                 DiscordBridge.unlink();
                 yield CompletableFuture.completedFuture("");
@@ -61,6 +65,6 @@ public final class DiscordSetup {
         boolean ready = DiscordBridge.isReady();
         ModNetwork.sendDiscord(player, new S2CDiscordPacket(DiscordBridge.state(), player.getServer().usesAuthentication(),
                 ready ? DiscordBridge.botName() : "", ready ? DiscordBridge.inviteUrl() : "",
-                note.isEmpty() ? DiscordBridge.problem() : note, DiscordBridge.channel(), channels));
+                note.isEmpty() ? DiscordBridge.problem() : note, DiscordBridge.channel(), channels, DiscordRooms.shown()));
     }
 }

@@ -25,8 +25,9 @@ final class WebCommands {
 
     /** Returns why it didn't run, or null. What the command answers shows up on the page. Server thread only. */
     static String run(MinecraftServer server, WebLogins.User user, String typed) {
+        String command = SharedConstants.filterText(typed).strip(), whispered = Whispers.fromWeb(server, user, command);
+        if (whispered != null) return whispered.isEmpty() ? null : whispered;
         if (!isOn()) return "Commands are turned off on this page.";
-        String command = SharedConstants.filterText(typed).strip();
         if (command.length() > WebChat.MAX_LENGTH) return "That command is too long.";
         if (user.inGame() == null && !user.operator()) return "Join the game to use commands.";
         if (WebChat.isTooFast(user.id())) return "Slow down a little.";

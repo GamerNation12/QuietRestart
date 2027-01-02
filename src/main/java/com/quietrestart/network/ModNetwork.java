@@ -112,6 +112,42 @@ public final class ModNetwork {
                 .decoder(S2CPeoplePacket::decode)
                 .consumerMainThread(S2CPeoplePacket::handle)
                 .add();
+
+        CHANNEL.messageBuilder(C2SChatActionPacket.class, nextId(), NetworkDirection.PLAY_TO_SERVER)
+                .encoder(C2SChatActionPacket::encode)
+                .decoder(C2SChatActionPacket::decode)
+                .consumerMainThread(C2SChatActionPacket::handle)
+                .add();
+
+        CHANNEL.messageBuilder(S2CReactionsPacket.class, nextId(), NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(S2CReactionsPacket::encode)
+                .decoder(S2CReactionsPacket::decode)
+                .consumerMainThread(S2CReactionsPacket::handle)
+                .add();
+
+        CHANNEL.messageBuilder(C2SRoomPacket.class, nextId(), NetworkDirection.PLAY_TO_SERVER)
+                .encoder(C2SRoomPacket::encode)
+                .decoder(C2SRoomPacket::decode)
+                .consumerMainThread(C2SRoomPacket::handle)
+                .add();
+
+        CHANNEL.messageBuilder(S2CRoomPacket.class, nextId(), NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(S2CRoomPacket::encode)
+                .decoder(S2CRoomPacket::decode)
+                .consumerMainThread(S2CRoomPacket::handle)
+                .add();
+
+        CHANNEL.messageBuilder(C2SEditPacket.class, nextId(), NetworkDirection.PLAY_TO_SERVER)
+                .encoder(C2SEditPacket::encode)
+                .decoder(C2SEditPacket::decode)
+                .consumerMainThread(C2SEditPacket::handle)
+                .add();
+
+        CHANNEL.messageBuilder(S2CEditPacket.class, nextId(), NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(S2CEditPacket::encode)
+                .decoder(S2CEditPacket::decode)
+                .consumerMainThread(S2CEditPacket::handle)
+                .add();
     }
 
     public static void sendNowPlaying(ServerPlayer player, S2CNowPlayingPacket packet) {
@@ -131,6 +167,18 @@ public final class ModNetwork {
     }
 
     public static void sendPeople(ServerPlayer player, S2CPeoplePacket packet) {
+        CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), packet);
+    }
+
+    public static void sendReactions(ServerPlayer player, S2CReactionsPacket packet) {
+        CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), packet);
+    }
+
+    public static void sendEdit(ServerPlayer player, S2CEditPacket packet) {
+        CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), packet);
+    }
+
+    public static void sendRoom(ServerPlayer player, S2CRoomPacket packet) {
         CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), packet);
     }
 

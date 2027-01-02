@@ -29,7 +29,8 @@ public record S2CStatusPacket(
         java.util.List<UUID> voterUuids,
         java.util.List<String> voterNames,
         java.util.List<UUID> onlineUuids,
-        java.util.List<String> onlineNames
+        java.util.List<String> onlineNames,
+        boolean plainChat
 ) {
     // Encode and decode must agree on these, or the rest of the packet is misread.
     private static final int MAX_VOTERS = 128;
@@ -74,6 +75,7 @@ public record S2CStatusPacket(
             buf.writeUUID(ouuids.get(i));
             buf.writeUtf(onames.get(i) == null ? "" : onames.get(i), 32);
         }
+        buf.writeBoolean(msg.plainChat); // at the end, where older versions don't look
     }
 
     public static S2CStatusPacket decode(FriendlyByteBuf buf) {
@@ -131,7 +133,8 @@ public record S2CStatusPacket(
                 voterUuids,
                 voterNames,
                 onlineUuids,
-                onlineNames
+                onlineNames,
+                buf.isReadable() && buf.readBoolean() // older servers don't send it
         );
     }
 

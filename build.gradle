@@ -63,6 +63,7 @@ dependencies {
 }
 
 tasks.named('processResources', ProcessResources) {
+    from('private') // Discord's own file, which isn't in the public source
     from('CHANGELOG.md') { into 'assets/quietrestart' } // shown in the game
     var replaceProperties = [
             minecraft_version      : minecraft_version,

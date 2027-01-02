@@ -192,7 +192,7 @@ public final class RestartManager {
             switch (r.outcome()) {
                 case INSTALLED -> src.sendSuccess(() -> RestartMessages.updateReady(r.version()), true);
                 case UP_TO_DATE -> src.sendSuccess(() -> RestartMessages.status(
-                        "Version " + r.version() + " is the newest."), false);
+                        Updater.upToDate() + " This is " + r.version() + ", on the " + (Updater.isBeta() ? "Beta" : "Stable") + " channel."), false);
                 case FAILED -> src.sendFailure(Component.literal("Could not update: " + r.detail()));
             }
         }, src.getServer());
@@ -273,6 +273,10 @@ public final class RestartManager {
         int oldPort = ConfigEdits.get(QuietRestartConfig.WEB_PORT), badPort = 0;
         Map<ServerSetting, Integer> changed = ServerSetting.apply(changes, web,
                 source.getEntity() instanceof ServerPlayer p && DiscordCommand.mayManage(p));
+        if (changed.containsKey(ServerSetting.MUSIC)) { // /fm comes or goes
+            server.getPlayerList().getPlayers().forEach(p -> server.getCommands().sendCommands(p));
+        }
+        if (changed.containsKey(ServerSetting.DISCORD_BOT)) DiscordBridge.turned(server);
         if (changed.containsKey(ServerSetting.DISCORD_COMMANDS)) DiscordBridge.syncCommands();
         changed.keySet().removeIf(ServerSetting::isDiscord); // saved, but not the other operators' business
         if (changed.keySet().stream().anyMatch(ServerSetting::isWeb) && !WebConsole.refresh(server)) {
@@ -346,6 +350,10 @@ public final class RestartManager {
     }
 
     /** A vote from the web console counts like one in the game. Returns what went wrong, or null. */
+    static boolean hasVoted(UUID player) {
+        return voters.containsKey(player);
+    }
+
     static String voteFromWeb(ServerPlayer player) {
         if (player == null) return "Join the game to vote.";
         if (!enabled) return "Voting is paused.";
@@ -661,11 +669,26 @@ public final class RestartManager {
                 new ArrayList<>(voters.keySet()),
                 new ArrayList<>(voters.values()),
                 onlineUuids,
-                onlineNames
+                onlineNames,
+                !ConfigEdits.chat()
         );
     }
 
     /** JSON snapshot for the web console. Call on the server thread. */
+    /** The color of the bot's dot on Discord, and what it says next to it. */
+    static String[] forBot(MinecraftServer server) {
+        if (restartCountdown >= 0) {
+            int minutes = (restartCountdown + 59) / 60;
+            return new String[]{"dnd", restartCountdown < 60 ? "\ud83d\udd04 Restarting any moment now" : "\ud83d\udd04 Restarting in " + (minutes == 1 ? "1 minute" : minutes < 90 ? minutes + " minutes" : Math.round(minutes / 60f) + " hours")};
+        }
+        java.util.List<ServerPlayer> online = server.getPlayerList().getPlayers();
+        if (!voters.isEmpty()) return new String[]{"online", "\ud83d\uddf3\ufe0f Restart vote: " + voters.size() + " of " + requiredVotesFor(online.size())};
+        if (online.isEmpty()) return new String[]{"idle", "\ud83d\udca4 Nobody is playing right now"};
+        String first = online.get(0).getGameProfile().getName();
+        return new String[]{"online", "\u26cf\ufe0f " + (online.size() == 1 ? first + " is playing" : online.size() == 2 ? first + " and " + online.get(1).getGameProfile().getName() + " are playing"
+                : online.size() + " of " + server.getMaxPlayers() + " players online")};
+    }
+
     public static String statusJson(MinecraftServer server) {
         long uptime = Math.max(0L, (System.currentTimeMillis() - startTimeMs) / 1000L);
         int online = server == null ? 0 : server.getPlayerCount();

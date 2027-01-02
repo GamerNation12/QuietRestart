@@ -12,6 +12,12 @@ import static com.quietrestart.ServerSetting.Kind.*;
 
 /** The server's rules that operators can change in the game. Switches travel as 0 and 1. */
 public enum ServerSetting {
+    CHAT_FEATURES(QuietRestartConfig.CHAT_FEATURES, SWITCH, "Chat features",
+            "Emojis, GIFs, replies, reactions, pings, player heads and earlier messages, for everyone in the game."),
+    MUSIC(QuietRestartConfig.MUSIC, SWITCH, "Music",
+            "The /fm command, which shows what players listen to."),
+    DISCORD_BOT(QuietRestartConfig.DISCORD_BOT, SWITCH, "Discord bot",
+            "Connects your bot to your Discord server. Turning it off keeps its setup."),
     VOTE_PERCENT(QuietRestartConfig.VOTE_PERCENT, PERCENT, "Votes needed",
             "Share of online players that must vote for a restart.",
             1, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 100),
@@ -32,8 +38,12 @@ public enum ServerSetting {
             "Get new QuietRestart versions from GitHub."),
     UPDATE_RESTART(QuietRestartConfig.UPDATE_RESTART, SWITCH, "Restart to update",
             "Warn everyone and restart once an update has downloaded."),
+    UPDATE_CHANNEL(QuietRestartConfig.BETA_UPDATES, SWITCH, "Update channel",
+            "Beta also gets test versions, which can have bugs. After changing it, type /qr update. Going back to Stable keeps the version you have until a newer stable one is out.", 0, 1),
     OFFLINE_SKINS(QuietRestartConfig.OFFLINE_SKINS, SWITCH, "Real skins",
             "Only matters when online-mode is false in server.properties."),
+    CHAT_HISTORY(QuietRestartConfig.CHAT_HISTORY, SWITCH, "Earlier messages",
+            "Players see the last chat messages when they join."),
     HOST_RESTART(QuietRestartConfig.HOST_RESTART, SWITCH, "Restart through host",
             "Closes the server fully so your host starts it again. Resets the uptime in its panel. Only works if the host restarts crashed servers."),
     WEB_ENABLED(QuietRestartConfig.WEB_ENABLED, SWITCH, "Web console",
@@ -55,7 +65,7 @@ public enum ServerSetting {
     DISCORD_STATUS(QuietRestartConfig.DISCORD_STATUS, SWITCH, "Server status",
             "Posts restart votes, restarts, and when the server goes online or offline."),
     DISCORD_COMMANDS(QuietRestartConfig.DISCORD_COMMANDS, SWITCH, "Bot commands",
-            "/players and /status for everyone. /restart and /cancel for people who can manage your Discord server.");
+            "/status, /stats and more for everyone. /restart, /cancel and /announce for people who can manage your Discord server.");
 
     public enum Kind { SWITCH, PERCENT, TIME, PORT }
 
@@ -95,7 +105,7 @@ public enum ServerSetting {
             o.addProperty("about", s.description);
             o.addProperty("value", s.current());
             if (s.isWeb()) o.addProperty("web", true);
-            if (s.kind != SWITCH) {
+            if (s.kind != SWITCH || s == UPDATE_CHANNEL) {
                 JsonArray choices = new JsonArray();
                 java.util.stream.IntStream.concat(java.util.Arrays.stream(s.steps), java.util.stream.IntStream.of(s.current()))
                         .distinct().sorted().forEach(v -> {
@@ -117,7 +127,7 @@ public enum ServerSetting {
 
     public String format(int value) {
         return switch (kind) {
-            case SWITCH -> value != 0 ? "On" : "Off";
+            case SWITCH -> this == UPDATE_CHANNEL ? value != 0 ? "Beta" : "Stable" : value != 0 ? "On" : "Off";
             case PERCENT -> value + "%";
             case TIME -> time(value);
             case PORT -> Integer.toString(value);
@@ -137,8 +147,13 @@ public enum ServerSetting {
 
     /** Only the player who manages the Discord bot gets to see these. */
     public boolean isDiscord() {
-        return this == DISCORD_CHAT || this == DISCORD_IN_GAME || this == DISCORD_PINGS || this == DISCORD_EVENTS || this == DISCORD_STATUS
+        return this == DISCORD_BOT || this == DISCORD_CHAT || this == DISCORD_IN_GAME || this == DISCORD_PINGS || this == DISCORD_EVENTS || this == DISCORD_STATUS
                 || this == DISCORD_COMMANDS;
+    }
+
+    /** Whole features, which have a page of their own. */
+    public boolean isFeature() {
+        return this == CHAT_FEATURES || this == MUSIC || this == DISCORD_BOT;
     }
 
     private boolean offered(boolean web, boolean discord) {

@@ -9,7 +9,7 @@ import java.util.function.Supplier;
 
 /** One step on the Discord bot's page. The value is the bot's token or a channel's id. */
 public record C2SDiscordPacket(Action action, String value) {
-    public enum Action { SHOW, TOKEN, CHANNEL, OFF }
+    public enum Action { SHOW, TOKEN, CHANNEL, OFF, MORE }
 
     public static final int MAX_LENGTH = 128;
 

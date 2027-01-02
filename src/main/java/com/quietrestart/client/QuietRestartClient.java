@@ -11,6 +11,7 @@ import com.quietrestart.network.S2CSettingsPacket;
 import com.quietrestart.network.S2CStatusPacket;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.commands.Commands;
+import com.mojang.brigadier.arguments.LongArgumentType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.toasts.SystemToast;
 import net.minecraft.client.gui.screens.DisconnectedScreen;
@@ -87,6 +88,7 @@ public final class QuietRestartClient {
 
     public static void applySettings(S2CSettingsPacket packet) {
         if (Minecraft.getInstance().screen instanceof SettingsScreen screen) screen.onSettings(packet);
+        if (Minecraft.getInstance().screen instanceof FeaturesScreen screen) screen.onSettings(packet);
     }
 
     public static void applyDiscord(S2CDiscordPacket packet) {
@@ -99,6 +101,18 @@ public final class QuietRestartClient {
 
     public static void applyPeople(com.quietrestart.network.S2CPeoplePacket packet) {
         PingList.onPeople(packet);
+    }
+
+    public static void applyReactions(com.quietrestart.network.S2CReactionsPacket packet) {
+        ChatActions.onReactions(packet);
+    }
+
+    public static void applyEdit(com.quietrestart.network.S2CEditPacket packet) {
+        ChatActions.onEdit(packet);
+    }
+
+    public static void applyRoom(com.quietrestart.network.S2CRoomPacket packet) {
+        ServerRooms.onAnswer(packet);
     }
 
     public static void applyPicker(S2CPickerPacket packet) {
@@ -175,8 +189,17 @@ public final class QuietRestartClient {
                 event.getDispatcher().register(Commands.literal(name)
                         .then(Commands.literal("settings").executes(ctx -> open(
                                 () -> new SettingsScreen(null, lastStatus != null && lastStatus.isOp()))))
+                        .then(Commands.literal("features").executes(ctx -> open(() -> new FeaturesScreen(null))))
+                        .then(Commands.literal("dms").executes(ctx -> dms(0L))
+                                .then(Commands.argument("person", LongArgumentType.longArg(0L)).executes(ctx -> dms(LongArgumentType.getLong(ctx, "person")))))
                         .then(Commands.literal("changelog").executes(ctx -> open(() -> new NotesScreen(null)))));
             }
+        }
+
+        private static int dms(long person) {
+            if (!GuiStyle.discordDms) return open(() -> new FeaturesScreen(null));
+            Minecraft.getInstance().tell(() -> ChatDms.openWith(person));
+            return 1;
         }
 
         private static int open(java.util.function.Supplier<net.minecraft.client.gui.screens.Screen> screen) {

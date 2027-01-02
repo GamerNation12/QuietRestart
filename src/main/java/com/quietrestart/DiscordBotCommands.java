@@ -4,6 +4,11 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import net.minecraft.ChatFormatting;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.game.ClientboundSetSubtitleTextPacket;
+import net.minecraft.network.protocol.game.ClientboundSetTitleTextPacket;
+import net.minecraft.network.protocol.game.ClientboundSetTitlesAnimationPacket;
 import net.minecraft.network.protocol.status.ServerStatus;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
@@ -47,7 +52,45 @@ final class DiscordBotCommands {
         restart.add("options", options);
         return List.of(command("players", "See who is on the Minecraft server", false),
                 command("status", "See how the Minecraft server is doing", false),
+                command("vote", "Vote to restart the Minecraft server while you play, or take your vote back", false),
+                withPlayer(command("stats", "See someone's play time, deaths and more", false)),
+                top(), command("world", "See the day, the time and the weather in Minecraft", false),
+                command("mod", "Get the mod you need to join the Minecraft server", false),
+                command("help", "See everything this bot can do", false), announce(),
                 restart, command("cancel", "Stop a restart or a vote on the Minecraft server", true));
+    }
+
+    private static JsonObject withPlayer(JsonObject command) {
+        return with(command, option(STRING, "player", "Their name in Minecraft, or yours if left out"), false, 16);
+    }
+
+    private static JsonObject announce() {
+        return with(command("announce", "Show a message to everyone in Minecraft, in big letters", true), option(STRING, "message", "What to say"), true, 100);
+    }
+
+    private static JsonObject with(JsonObject command, JsonObject option, boolean needed, int length) {
+        option.addProperty("required", needed);
+        option.addProperty("max_length", length);
+        JsonArray options = new JsonArray();
+        options.add(option);
+        command.add("options", options);
+        return command;
+    }
+
+    private static JsonObject top() {
+        JsonObject by = option(STRING, "by", "What to compare, play time if left out");
+        JsonArray choices = new JsonArray(), options = new JsonArray();
+        for (PlayerStats.Kind k : PlayerStats.Kind.values()) {
+            JsonObject c = new JsonObject();
+            c.addProperty("name", k.title);
+            c.addProperty("value", k.name());
+            choices.add(c);
+        }
+        by.add("choices", choices);
+        options.add(by);
+        JsonObject o = command("top", "See who leads on the Minecraft server", false);
+        o.add("options", options);
+        return o;
     }
 
     private static JsonObject command(String name, String description, boolean managers) {
@@ -93,16 +136,16 @@ final class DiscordBotCommands {
         String path = "/interactions/" + DiscordBridge.text(d, "id") + "/" + DiscordBridge.text(d, "token") + "/callback";
         CompletableFuture.supplyAsync(() -> {
             JsonObject data = answer(mc, guild, d);
-            return new Answer(data, data.has("components") ? icon(mc) : null);
+            return new Answer(data, isStatus(data) ? icon(mc) : null);
         }, mc).thenAcceptAsync(answer -> {
             JsonObject data = answer.data;
             if (answer.icon != null) addIcon(data);
             JsonObject body = new JsonObject();
-            body.addProperty("type", again && data.has("components") ? 7 : 4); // 7 changes the message, 4 is a new one
+            body.addProperty("type", again && isStatus(data) ? 7 : 4); // 7 changes the message, 4 is a new one
             body.add("data", data);
             try {
                 int status = DiscordBridge.answer(path, body, answer.icon);
-                if (status == 400 && withoutPage(data)) status = DiscordBridge.answer(path, body, answer.icon);
+                if (status == 400 && isStatus(data) && withoutPage(data)) status = DiscordBridge.answer(path, body, answer.icon);
                 if (status >= 300) System.err.println("[QuietRestart] Discord refused an answer to a command: " + status);
             } catch (Exception e) {
                 System.err.println("[QuietRestart] Could not answer a Discord command: " + e.getClass().getSimpleName());
@@ -111,6 +154,10 @@ final class DiscordBotCommands {
             System.err.println("[QuietRestart] A Discord command failed: " + e);
             return null;
         });
+    }
+
+    private static boolean isStatus(JsonObject data) {
+        return data.has("components") && data.get("components").toString().contains(REFRESH);
     }
 
     private record Answer(JsonObject data, byte[] icon) {}
@@ -126,14 +173,43 @@ final class DiscordBotCommands {
                 return players(mc);
             case "status":
                 return status(mc);
+            case "vote":
+                return vote(mc, d);
+            case "stats":
+                return stats(mc, d, given(data, "player"));
+            case "top":
+                return top(mc, given(data, "by"));
+            case "world":
+                return world(mc);
+            case "mod":
+                return mod();
+            case "help":
+                return help();
             case "restart":
             case "cancel":
+            case "announce":
                 break;
             default:
                 return refuse("The Minecraft server doesn't know that command.");
         }
         if (!isManager(d)) return refuse("You need the Manage Server permission for that.");
         String who = DiscordText.nameOf(d.getAsJsonObject("member"));
+        if (name.equals("announce")) {
+            String text = DiscordText.cut(DiscordText.plain(given(data, "message")), 100);
+            if (text.isEmpty()) return refuse("Write a message first.");
+            System.out.println("[QuietRestart] " + who + " announced from Discord: " + text);
+            for (ServerPlayer p : mc.getPlayerList().getPlayers()) {
+                p.connection.send(new ClientboundSetTitlesAnimationPacket(10, 100, 20));
+                p.connection.send(new ClientboundSetSubtitleTextPacket(Component.literal(text)));
+                p.connection.send(new ClientboundSetTitleTextPacket(Component.literal("Announcement").withStyle(ChatFormatting.GOLD)));
+                p.sendSystemMessage(Component.literal("Announcement from " + who + ": ").withStyle(ChatFormatting.GOLD).append(Component.literal(text).withStyle(ChatFormatting.WHITE)));
+            }
+            int saw = mc.getPlayerCount();
+            JsonObject done = card("\ud83d\udce2 " + DiscordText.escape(text), saw == 0 ? GOLD : GREEN), footer = new JsonObject();
+            footer.addProperty("text", saw == 0 ? "Nobody is online to see it." : saw == 1 ? "1 player saw it." : saw + " players saw it.");
+            done.getAsJsonArray("embeds").get(0).getAsJsonObject().add("footer", footer);
+            return done;
+        }
         if (name.equals("cancel")) {
             if (!RestartManager.isBusy()) return refuse("There is no restart or vote to stop.");
             System.out.println("[QuietRestart] " + who + " cancelled the restart from Discord.");
@@ -155,6 +231,98 @@ final class DiscordBotCommands {
         return card("The server restarts in " + RestartMessages.formatDuration(seconds) + ". Stop it with /cancel.", GOLD);
     }
 
+    private static String given(JsonObject data, String option) {
+        if (data.has("options")) for (JsonElement e : data.getAsJsonArray("options")) {
+            if (DiscordBridge.text(e.getAsJsonObject(), "name").equals(option)) return DiscordBridge.text(e.getAsJsonObject(), "value");
+        }
+        return "";
+    }
+
+    private static JsonObject stats(MinecraftServer mc, JsonObject d, String typed) {
+        java.util.UUID id = null;
+        if (typed.isBlank()) {
+            var link = DiscordLinks.find(DiscordBridge.text(d.getAsJsonObject("member").getAsJsonObject("user"), "id"));
+            if (link == null) return refuse("Type a player's name, or connect your own account with /qr login in Minecraft.");
+            id = link.getKey();
+            typed = link.getValue().player();
+        }
+        for (var e : ChatStore.players().entrySet()) {
+            if (id == null && e.getValue().equalsIgnoreCase(typed.strip())) id = e.getKey();
+            if (e.getKey().equals(id)) typed = e.getValue();
+        }
+        PlayerStats.Stats s = id == null ? null : PlayerStats.of(mc, id);
+        if (s == null) return refuse("No player with that name has played here.");
+        ServerPlayer p = mc.getPlayerList().getPlayer(id);
+        JsonObject out = DiscordBridge.embed(typed, DiscordBridge.headOf(id, typed), p == null ? GOLD : GREEN);
+        JsonObject embed = out.getAsJsonArray("embeds").get(0).getAsJsonObject();
+        embed.addProperty("description", p == null ? "Not online right now" : "\ud83d\udfe2 **Playing now** - level " + p.experienceLevel + ", "
+                + String.format(Locale.ROOT, "%.0f of %.0f hearts", p.getHealth() / 2, p.getMaxHealth() / 2));
+        JsonArray fields = new JsonArray();
+        for (PlayerStats.Kind k : PlayerStats.Kind.values()) fields.add(field(k.title, k.show(s.get(k)), true));
+        embed.add("fields", fields);
+        return message(out.getAsJsonArray("embeds"));
+    }
+
+    private static JsonObject top(MinecraftServer mc, String by) {
+        PlayerStats.Kind kind = PlayerStats.Kind.PLAY_TIME;
+        for (PlayerStats.Kind k : PlayerStats.Kind.values()) if (k.name().equals(by)) kind = k;
+        StringJoiner out = new StringJoiner("\n");
+        int place = 0;
+        for (var e : PlayerStats.top(mc, kind)) {
+            String medal = ++place == 1 ? "\ud83e\udd47" : place == 2 ? "\ud83e\udd48" : place == 3 ? "\ud83e\udd49" : "**" + place + ".**";
+            out.add(medal + " " + DiscordText.escape(e.getKey()) + " - " + kind.show(e.getValue()));
+        }
+        JsonObject o = card(place == 0 ? "Nobody has any yet." : out.toString(), GREEN);
+        o.getAsJsonArray("embeds").get(0).getAsJsonObject().addProperty("title", "Top players: " + kind.title.toLowerCase(Locale.ROOT));
+        return o;
+    }
+
+    private static JsonObject world(MinecraftServer mc) {
+        var level = mc.overworld();
+        long time = Math.floorMod(level.getDayTime(), 24000L);
+        int minutes = (int) ((time * 60 / 1000 + 6 * 60) % (24 * 60)), hour = minutes / 60;
+        boolean night = time >= 12542 && time < 23460;
+        JsonObject o = card(level.isThundering() ? "\u26c8\ufe0f A thunderstorm" : level.isRaining() ? "\ud83c\udf27\ufe0f It's raining" : night ? "\ud83c\udf19 A clear night" : "\u2600\ufe0f A clear day", night ? 0x5865F2 : GOLD);
+        JsonObject embed = o.getAsJsonArray("embeds").get(0).getAsJsonObject();
+        embed.addProperty("title", "Day " + level.getDayTime() / 24000L);
+        JsonArray fields = new JsonArray();
+        fields.add(field("Time", String.format(Locale.ROOT, "%d:%02d %s", hour % 12 == 0 ? 12 : hour % 12, minutes % 60, hour < 12 ? "AM" : "PM"), true));
+        fields.add(field("Monsters", level.getDifficulty() == net.minecraft.world.Difficulty.PEACEFUL ? "None on peaceful" : night || level.isThundering() ? "Coming out now" : "Hiding from the sun", true));
+        String difficulty = level.getDifficulty().getKey();
+        fields.add(field("Difficulty", difficulty.substring(0, 1).toUpperCase(Locale.ROOT) + difficulty.substring(1), true));
+        embed.add("fields", fields);
+        return o;
+    }
+
+    private static JsonObject mod() {
+        String version = Updater.currentVersion();
+        JsonObject o = card("The server needs **QuietRestart " + version + "**. Put it in your mods folder for Minecraft 1.20.1 with Forge. It keeps itself up to date after that.", GREEN);
+        JsonObject get = button("Download the mod", 5), row = new JsonObject();
+        get.addProperty("url", "https://github.com/GamerNation12/QuietRestart/releases/download/v" + version + "/quietrestart-" + version + ".jar");
+        JsonArray buttons = new JsonArray(), rows = new JsonArray();
+        buttons.add(get);
+        row.addProperty("type", 1);
+        row.add("components", buttons);
+        rows.add(row);
+        o.add("components", rows);
+        return o;
+    }
+
+    private static JsonObject help() {
+        StringJoiner all = new StringJoiner("\n"), managers = new StringJoiner("\n");
+        for (JsonObject c : all()) {
+            (c.has("default_member_permissions") ? managers : all).add("**/" + DiscordBridge.text(c, "name") + "** - " + DiscordBridge.text(c, "description"));
+        }
+        JsonObject o = card(all.toString(), GREEN);
+        JsonObject embed = o.getAsJsonArray("embeds").get(0).getAsJsonObject();
+        embed.addProperty("title", "What I can do");
+        JsonArray fields = new JsonArray();
+        fields.add(field("With the Manage Server permission", managers.toString(), false));
+        embed.add("fields", fields);
+        o.addProperty("flags", 1 << 6);
+        return o;
+    }
+
     /** Checked here too, because a server's owner can give everyone the command. */
     private static boolean isManager(JsonObject d) {
         try {
@@ -162,6 +330,19 @@ final class DiscordBotCommands {
         } catch (RuntimeException e) {
             return false;
         }
+    }
+
+    private static JsonObject vote(MinecraftServer mc, JsonObject d) {
+        var link = DiscordLinks.find(DiscordBridge.text(d.getAsJsonObject("member").getAsJsonObject("user"), "id"));
+        if (link == null) return refuse("Connect your account first. Type /qr login in Minecraft, open the link and press Connect Discord.");
+        boolean before = RestartManager.hasVoted(link.getKey());
+        String problem = RestartManager.voteFromWeb(mc.getPlayerList().getPlayer(link.getKey()));
+        if (problem != null) return refuse(problem);
+        JsonObject now = JsonParser.parseString(RestartManager.statusJson(mc)).getAsJsonObject();
+        String name = DiscordText.escape(link.getValue().player());
+        return before ? card(name + " took their vote back.", GOLD) : now.get("restartCountdown").getAsInt() >= 0
+                ? card(name + " voted, and that was enough. The server restarts " + in(now.get("restartCountdown").getAsInt()) + ".", GREEN)
+                : card(name + " voted to restart: **" + now.get("votes").getAsInt() + "** of " + now.get("requiredVotes").getAsInt() + ".", GREEN);
     }
 
     private static JsonObject players(MinecraftServer mc) {

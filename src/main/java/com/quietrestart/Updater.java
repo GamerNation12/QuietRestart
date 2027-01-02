@@ -47,6 +47,7 @@ public final class Updater {
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final String REPO = "GamerNation12/QuietRestart";
     private static final String LATEST = "https://api.github.com/repos/" + REPO + "/releases/latest";
+    private static final String ALL = "https://api.github.com/repos/" + REPO + "/releases?per_page=15";
     private static final String DOWNLOADS = "https://github.com/" + REPO + "/releases/download/";
     private static final int CHECK_EVERY_HOURS = 6;
     private static final long MAX_BYTES = 20_000_000L;
@@ -103,9 +104,19 @@ public final class Updater {
                 .map(c -> c.getModInfo().getVersion().toString()).orElse("0");
     }
 
+    /** The Stable channel never sees releases that are marked as pre-releases on GitHub. */
+    public static boolean isBeta() {
+        return ConfigEdits.get(QuietRestartConfig.BETA_UPDATES);
+    }
+
+    /** For when a check finds nothing. */
+    public static String upToDate() {
+        return !isBeta() && currentVersion().contains("-") ? "No newer stable version yet." : "You have the newest version.";
+    }
+
     private static Result checkNow() {
-        LOGGER.info("[QuietRestart] Checking GitHub for updates (this is version {})", currentVersion());
-        Result r = update(LATEST, DOWNLOADS, FMLPaths.MODSDIR.get(), currentVersion());
+        LOGGER.info("[QuietRestart] Checking GitHub for updates (this is version {}, {} channel)", currentVersion(), isBeta() ? "Beta" : "Stable");
+        Result r = update(isBeta() ? ALL : LATEST, DOWNLOADS, FMLPaths.MODSDIR.get(), currentVersion());
         switch (r.outcome) {
             case INSTALLED -> {
                 if (readyVersion == null) {
@@ -143,8 +154,9 @@ public final class Updater {
             if (res.statusCode() == 404) return new Result(Outcome.UP_TO_DATE, current, "nothing released yet");
             if (res.statusCode() != 200) return failed("GitHub answered " + res.statusCode());
 
-            JsonObject release = JsonParser.parseString(res.body()).getAsJsonObject();
-            String version = release.get("tag_name").getAsString().replaceFirst("^v", "");
+            JsonObject release = newest(JsonParser.parseString(res.body()));
+            if (release == null) return new Result(Outcome.UP_TO_DATE, current, "nothing released yet");
+            String version = versionOf(release);
             if (!version.matches("[0-9A-Za-z.+-]{1,40}")) return failed("odd version name");
             if (!isNewer(version, current)) return new Result(Outcome.UP_TO_DATE, current, "");
 
@@ -168,6 +180,22 @@ public final class Updater {
         } catch (Exception e) {
             return failed(e.toString());
         }
+    }
+
+    /** GitHub gives the latest stable release, or a list with the test versions in it. */
+    private static JsonObject newest(JsonElement answer) {
+        if (answer.isJsonObject()) return answer.getAsJsonObject();
+        JsonObject best = null;
+        for (JsonElement e : answer.getAsJsonArray()) {
+            JsonObject release = e.getAsJsonObject();
+            if (release.get("draft").getAsBoolean()) continue;
+            if (best == null || isNewer(versionOf(release), versionOf(best))) best = release;
+        }
+        return best;
+    }
+
+    private static String versionOf(JsonObject release) {
+        return release.get("tag_name").getAsString().replaceFirst("^v", "");
     }
 
     private static Result install(JsonObject asset, String downloads, Path target, String version) throws Exception {

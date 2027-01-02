@@ -68,7 +68,7 @@ final class PingList {
 
     /** What is being typed after an "@", or null. */
     private static String typing() {
-        if (input == null || !input.isFocused()) return null;
+        if (input == null || !input.isFocused() || ChatDms.active()) return null;
         String before = input.getValue().substring(0, Math.min(input.getCursorPosition(), input.getValue().length()));
         if (before.startsWith("/")) return null; // "@" means something else in commands
         Matcher m = TYPING.matcher(before);
@@ -184,6 +184,13 @@ final class PingList {
     // ---- When it's about this player ----
 
     /** Makes this player's own name stand out in a message, and plays a sound. */
+    static void ring() {
+        if (GuiStyle.sounds && !quiet) Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.NOTE_BLOCK_BELL.value(), 1.4f));
+    }
+
+    /** While earlier messages come in. */
+    static boolean quiet = false;
+
     static Component heard(String sender, Component message) {
         String me = "@" + Minecraft.getInstance().getUser().getName();
         boolean[] any = {false};
@@ -195,8 +202,9 @@ final class PingList {
             return Optional.empty();
         }, Style.EMPTY);
         if (!any[0]) return message;
-        if (GuiStyle.sounds && !Minecraft.getInstance().getUser().getName().equals(sender)) {
-            Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.NOTE_BLOCK_BELL.value(), 1.4f));
+        if (!Minecraft.getInstance().getUser().getName().equals(sender)) {
+            ring();
+            quiet = true; // once is enough if it's also an answer
         }
         return out;
     }
@@ -207,7 +215,7 @@ final class PingList {
     public static void onInit(ScreenEvent.Init.Post event) {
         if (!(event.getScreen() instanceof ChatScreen chat)) return;
         screen = chat;
-        input = QuietRestartClient.lastStatus == null ? null
+        input = QuietRestartClient.lastStatus == null || !GuiStyle.chatExtras() ? null
                 : event.getListenersList().stream().filter(EditBox.class::isInstance).map(EditBox.class::cast).findFirst().orElse(null);
         query = closed = null;
         rows = List.of();

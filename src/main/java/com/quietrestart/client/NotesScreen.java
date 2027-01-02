@@ -210,7 +210,8 @@ final class NotesScreen extends Screen {
         if (b.label != null && b.color == VERSION) {
             g.drawString(font, "Version " + b.label, left, y + 1, GuiStyle.TEXT, false);
             String state = b.label.equals(Updater.readyVersion()) ? "Ready to install"
-                    : b.label.equals(Updater.currentVersion()) ? "You have this one" : "";
+                    : b.label.equals(Updater.currentVersion()) ? "You have this one"
+                    : Updater.currentVersion().startsWith(b.label + "-") ? "You have a test version" : "";
             g.drawString(font, state, right - font.width(state), y + 1, t.accent, false);
             return;
         }

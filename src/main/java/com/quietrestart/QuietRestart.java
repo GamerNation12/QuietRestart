@@ -52,6 +52,7 @@ public final class QuietRestart {
         HostRestart.onServerStarted();
         MonthlyPlayers.reset();
         FmLinks.load();
+        ChatStore.start(event.getServer());
         WebCertificate.start(event.getServer());
         WebConsole.refresh(event.getServer());
         DiscordBridge.start(event.getServer());
@@ -62,6 +63,7 @@ public final class QuietRestart {
         WebConsole.stop();
         WebCertificate.stop();
         DiscordBridge.stop();
+        ChatStore.stop();
     }
 
     @SubscribeEvent
@@ -89,6 +91,7 @@ public final class QuietRestart {
     public void onServerTick(TickEvent.ServerTickEvent event) {
         if (event.phase == TickEvent.Phase.END) {
             ConfigEdits.tick();
+            ChatStore.tick();
             RestartManager.tick(event.getServer());
         }
     }

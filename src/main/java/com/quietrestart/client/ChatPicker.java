@@ -37,12 +37,12 @@ import java.util.Set;
  */
 @Mod.EventBusSubscriber(modid = QuietRestart.MOD_ID, value = Dist.CLIENT)
 final class ChatPicker {
-    private static final int W = 196, MAX_H = 190, PAD = 6, CELL = 18, COLUMNS = 10, TITLE = 13, ICON = 12, GAP = 4;
-    private static final int TOP = 58, FOOT = 15, BUTTONS = 44, MAX_RECENT = 20;
+    private static final int W = 214, MAX_H = 200, PAD = 7, CELL = 20, COLUMNS = 10, TITLE = 14, ICON = 14, GAP = 4;
+    private static final int TOP = 60, FOOT = 15, EMOJI_FOOT = 24, BUTTONS = 44, MAX_RECENT = 20, MAX_FAVORITES = 100, GOLD = 0xFFFFC83D;
     private static final int ENTER = 257, ENTER_PAD = 335, ESCAPE = 256;
     private static final long SEARCH_AFTER_MS = 450L, NO_REPLY_MS = 6_000L;
     private static final String PORTAL = "https://partner.klipy.com";
-    private static final String RECENT = "Recent", OWN = "Discord";
+    private static final String RECENT = "Recent", OWN = "Discord", FAVORITES = "Favorites";
     private static final int FOLDER_H = 42, STAR = 13;
 
     /** {@code text} is what goes into the chat. */
@@ -75,6 +75,8 @@ final class ChatPicker {
 
     private List<Row> rows = List.of();
     private Item hovered = null;
+    /** The message that gets the emoji, or 0 when it goes into the text. */
+    private long reactTo = 0L;
 
     private View view = View.HOME;
     private List<Folder> folders = List.of();
@@ -125,6 +127,7 @@ final class ChatPicker {
         boolean first = !open;
         open = true;
         gifs = wantGifs;
+        if (gifs) reactTo = 0L;
         scroll = 0;
         note = "";
         search.setValue("");
@@ -137,8 +140,23 @@ final class ChatPicker {
         focus(true);
     }
 
+    /** Opens the emojis to put one on a message. */
+    static void chooseFor(long message) {
+        if (now == null) return;
+        if (now.open) now.close();
+        now.toggle(false);
+        now.reactTo = message;
+        click();
+    }
+
+    /** Whether the open picker is here, so nothing below it reacts to the mouse. */
+    static boolean covers(double x, double y) {
+        return now != null && now.open && Minecraft.getInstance().screen == now.screen && x >= now.px && x < now.px + W && y >= now.py && y < now.py + now.h;
+    }
+
     private void close() {
         open = false;
+        reactTo = 0L;
         focus(false);
     }
 
@@ -176,7 +194,7 @@ final class ChatPicker {
     }
 
     private int bottom() {
-        return py + h - FOOT;
+        return py + h - (gifs ? FOOT : EMOJI_FOOT);
     }
 
     private int maxScroll() {
@@ -229,6 +247,9 @@ final class ChatPicker {
             for (Item i : all) if (i.names.stream().anyMatch(n -> n.indexOf(wanted) > 0) && !found.contains(i)) found.add(i);
             addRows(out, null, found);
         } else {
+            List<Item> favorites = new ArrayList<>();
+            for (String text : favorites()) all.stream().filter(i -> i.text.equals(text)).findFirst().ifPresent(favorites::add);
+            if (!favorites.isEmpty()) addRows(out, FAVORITES, favorites);
             List<Item> recent = new ArrayList<>();
             for (String text : GuiStyle.recentEmojis.split(" ")) all.stream().filter(i -> i.text.equals(text)).findFirst().ifPresent(recent::add);
             if (!recent.isEmpty()) addRows(out, RECENT, recent);
@@ -237,6 +258,26 @@ final class ChatPicker {
         }
         rows = out;
         scroll = Mth.clamp(scroll, 0, maxScroll());
+    }
+
+    private static List<String> favorites() {
+        List<String> out = new ArrayList<>(Arrays.asList(GuiStyle.favoriteEmojis.split(" ")));
+        out.removeIf(String::isEmpty);
+        return out;
+    }
+
+    private void favorite(Item item) {
+        List<String> all = favorites();
+        int before = maxScroll();
+        if (!all.remove(item.text)) {
+            if (all.size() >= MAX_FAVORITES) return;
+            all.add(item.text);
+        }
+        GuiStyle.setFavoriteEmojis(String.join(" ", all));
+        click();
+        layoutEmojis();
+        // Another row of favorites pushes the rest down; keep this emoji under the mouse.
+        if (scroll > 0) scroll = Mth.clamp(scroll + maxScroll() - before, 0, maxScroll());
     }
 
     private static void addRows(List<Row> out, String title, List<Item> items) {
@@ -262,12 +303,17 @@ final class ChatPicker {
         recent.removeIf(r -> r.isEmpty() || r.equals(item.text));
         recent.add(0, item.text);
         GuiStyle.setRecentEmojis(String.join(" ", recent.subList(0, Math.min(MAX_RECENT, recent.size()))));
+        if (reactTo != 0L) {
+            ChatActions.react(reactTo, item.text);
+            close();
+            return;
+        }
         input.insertText(item.text + " ");
         click();
         if (!Screen.hasShiftDown()) close();
     }
 
-    private static void click() {
+    static void click() {
         if (GuiStyle.sounds) Minecraft.getInstance().getSoundManager().play(
                 net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(net.minecraft.sounds.SoundEvents.UI_BUTTON_CLICK, 1f));
     }
@@ -377,11 +423,18 @@ final class ChatPicker {
     }
 
     private void send(ChatPicture gif) {
+        if (ChatDms.active()) {
+            ChatDms.send(gif.link());
+            click();
+            close();
+            return;
+        }
         JsonObject o = new JsonObject();
         o.addProperty("link", gif.link());
         o.addProperty("show", gif.show());
         o.addProperty("width", gif.width());
         o.addProperty("height", gif.height());
+        ChatActions.beforeSending();
         ModNetwork.CHANNEL.sendToServer(new C2SPickerPacket(C2SPickerPacket.Action.GIF, o.toString()));
         click();
         close();
@@ -427,7 +480,7 @@ final class ChatPicker {
         GuiStyle.box(g, px, py, W, h, t.panel, t.panel, t.line);
         int gifX = px + PAD + font.width("Emojis") + 12;
         g.drawString(font, "Emojis", px + PAD, py + 7, gifs ? GuiStyle.SUBTEXT : GuiStyle.TEXT, false);
-        g.drawString(font, "GIFs", gifX, py + 7, gifs ? GuiStyle.TEXT : GuiStyle.SUBTEXT, false);
+        if (reactTo == 0L) g.drawString(font, "GIFs", gifX, py + 7, gifs ? GuiStyle.TEXT : GuiStyle.SUBTEXT, false);
         int from = gifs ? gifX : px + PAD;
         g.fill(from, py + 17, from + font.width(gifs ? "GIFs" : "Emojis"), py + 18, t.accent);
         closeButton.render(g, mouseX, mouseY, partialTick);
@@ -453,9 +506,29 @@ final class ChatPicker {
             g.drawString(font, "<", px + PAD + 2, py + 43, over ? GuiStyle.theme.accent : GuiStyle.SUBTEXT, false);
             g.drawString(font, GuiStyle.ellipsize(font, title, W - 2 * PAD - 14), px + PAD + 12, py + 43, over ? GuiStyle.theme.accent : GuiStyle.TEXT, false);
         }
-        Tile on = gifs ? tileAt(mouseX, mouseY) : null;
-        String foot = on != null && isOnStar(on, mouseX, mouseY) ? SavedGifs.has(on.gif) ? "Remove from saved" : "Save this GIF" : gifs ? "Powered by KLIPY" : hovered != null ? hovered.name : Screen.hasShiftDown() ? "Stays open" : "Hold Shift to pick more";
-        g.drawString(font, GuiStyle.ellipsize(font, foot, W - 2 * PAD), px + PAD, bottom() + 4, hovered != null ? GuiStyle.TEXT : GuiStyle.SUBTEXT, false);
+        if (!gifs) {
+            drawEmojiFoot(g);
+            return;
+        }
+        Tile on = tileAt(mouseX, mouseY);
+        String foot = on != null && isOnStar(on, mouseX, mouseY) ? SavedGifs.has(on.gif) ? "Remove from saved" : "Save this GIF" : "Powered by KLIPY";
+        g.drawString(font, GuiStyle.ellipsize(font, foot, W - 2 * PAD), px + PAD, bottom() + 4, GuiStyle.SUBTEXT, false);
+    }
+
+    /** The emoji under the mouse, larger, with its name. */
+    private void drawEmojiFoot(GuiGraphics g) {
+        int y = bottom();
+        g.fill(px + 1, y, px + W - 1, py + h - 1, GuiStyle.theme.stageTop);
+        g.fill(px + 1, y, px + W - 1, y + 1, GuiStyle.theme.line);
+        if (hovered == null) {
+            g.drawString(font, reactTo != 0L ? "Pick a reaction" : Screen.hasShiftDown() ? "Stays open" : "Hold Shift to pick more", px + PAD, y + 8, GuiStyle.SUBTEXT, false);
+            return;
+        }
+        boolean favorite = favorites().contains(hovered.text);
+        emoji(g, hovered, px + PAD, y + 3, 18);
+        g.drawString(font, GuiStyle.ellipsize(font, hovered.name, W - 2 * PAD - 40), px + PAD + 24, y + 3, GuiStyle.TEXT, false);
+        g.drawString(font, favorite ? "Right-click: not a favorite" : "Right-click: favorite", px + PAD + 24, y + 13, GuiStyle.SUBTEXT, false);
+        star(g, px + W - PAD - 11, y + 7, favorite ? GOLD : GuiStyle.DISABLED_TEXT);
     }
 
     private void drawEmojis(GuiGraphics g, int mouseX, int mouseY) {
@@ -464,37 +537,58 @@ final class ChatPicker {
         for (Row r : rows) {
             int y = top() + r.y - scroll;
             if (y + CELL < top() || y > bottom()) continue;
-            if (r.items.isEmpty()) g.drawString(font, r.title, px + PAD, y + 3, GuiStyle.SUBTEXT, false);
+            if (r.items.isEmpty()) {
+                int x = px + PAD;
+                if (r.title.equals(FAVORITES)) {
+                    star(g, x, y + 2, GOLD);
+                    x += 13;
+                }
+                g.drawString(font, r.title, x, y + 4, GuiStyle.SUBTEXT, false);
+                g.fill(x + font.width(r.title) + 5, y + 8, px + W - PAD - 2, y + 9, GuiStyle.theme.line);
+            }
             for (int i = 0; i < r.items.size(); i++) {
                 Item item = r.items.get(i);
                 int x = px + PAD + i * CELL;
-                if (item == hovered) GuiStyle.box(g, x, y, CELL, CELL, GuiStyle.theme.button, GuiStyle.theme.button, GuiStyle.theme.accent);
-                emoji(g, item, x + (CELL - ICON) / 2, y + (CELL - ICON) / 2, ICON);
+                int size = item == hovered ? ICON + 2 : ICON; // it grows a little
+                if (item == hovered) rounded(g, x, y, CELL, CELL, GuiStyle.theme.button);
+                emoji(g, item, x + (CELL - size) / 2, y + (CELL - size) / 2, size);
             }
         }
     }
 
+    private static void rounded(GuiGraphics g, int x, int y, int w, int h, int color) {
+        g.fill(x + 2, y, x + w - 2, y + h, color);
+        g.fill(x + 1, y + 1, x + w - 1, y + h - 1, color);
+        g.fill(x, y + 2, x + w, y + h - 2, color);
+    }
+
     private void drawGroups(GuiGraphics g, int mouseX, int mouseY) {
+        if (!groups().isEmpty()) g.fill(px + 1, py + 57, px + W - 1, py + 58, GuiStyle.theme.line);
         List<Row> groups = groups();
         Row current = null;
         for (Row r : groups) if (r.y <= scroll || current == null) current = r;
         for (int i = 0; i < groups.size(); i++) {
             int x = px + PAD + i * groupWidth(groups.size()), w = groupWidth(groups.size());
             boolean over = groupAt(mouseX, mouseY) == groups.get(i);
-            if (over) g.fill(x, py + 39, x + w, py + 54, GuiStyle.theme.button);
-            emoji(g, firstOf(groups.get(i)), x + (w - 10) / 2, py + 41, 10);
-            if (groups.get(i) == current) g.fill(x + 2, py + 54, x + w - 2, py + 55, GuiStyle.theme.accent);
+            if (over) rounded(g, x, py + 39, w, 16, GuiStyle.theme.button);
+            if (groups.get(i).title.equals(FAVORITES)) star(g, x + (w - 9) / 2, py + 43, GOLD);
+            else {
+                if (!over && groups.get(i) != current) g.setColor(1f, 1f, 1f, 0.55f);
+                emoji(g, firstOf(groups.get(i)), x + (w - 11) / 2, py + 41, 11);
+                g.setColor(1f, 1f, 1f, 1f);
+            }
+            if (groups.get(i) == current) g.fill(x + 3, py + 56, x + w - 3, py + 58, GuiStyle.theme.accent);
         }
     }
 
     private static int groupWidth(int count) {
-        return Math.min(CELL + 2, (W - 2 * PAD) / Math.max(1, count));
+        return (W - 2 * PAD) / Math.max(7, count);
     }
 
     private Row groupAt(double x, double y) {
         List<Row> groups = groups();
         int i = (int) Math.floor((x - px - PAD) / groupWidth(groups.size()));
-        return !gifs && y >= py + 39 && y < py + 56 && i >= 0 && i < groups.size() ? groups.get(i) : null;
+        return !gifs && y >= py + 39 && y < py + 58 && i >= 0 && i < groups.size() ? groups.get(i) : null;
     }
 
     private static void emoji(GuiGraphics g, Item item, int x, int y, int size) {
@@ -597,11 +691,16 @@ final class ChatPicker {
             focus(false);
             return false;
         }
+        if (button == 1 && !gifs) {
+            Item item = itemAt(x, y);
+            if (item != null) favorite(item);
+            return true;
+        }
         if (button != 0 || closeButton.mouseClicked(x, y, button)) return true;
         focus(true);
         if (y < py + 20) {
             boolean wantGifs = x >= px + PAD + font.width("Emojis") + 6;
-            if (wantGifs != gifs) {
+            if (wantGifs != gifs && reactTo == 0L) {
                 click();
                 toggle(wantGifs);
             }
@@ -658,7 +757,7 @@ final class ChatPicker {
     public static void onInit(ScreenEvent.Init.Post event) {
         if (!(event.getScreen() instanceof ChatScreen chat)) return;
         // Needs the mod on the server, and pictures in the chat.
-        if (QuietRestartClient.lastStatus == null || !GuiStyle.pictures) {
+        if (QuietRestartClient.lastStatus == null || !GuiStyle.showPictures()) {
             now = null;
             return;
         }

@@ -147,7 +147,7 @@ public final class Emojis {
     }
 
     /** Turns ":name:" into the emoji. */
-    static String finish(String text) {
+    public static String finish(String text) {
         Matcher m = PARTS.matcher(text);
         StringBuilder out = new StringBuilder();
         while (m.find()) {
@@ -186,6 +186,48 @@ public final class Emojis {
         }
         if (done < text.length()) out.append(Mentions.show(text.substring(done)));
         return out;
+    }
+
+    /** The one emoji this text is, always written the same way. Null if it's anything else, or an emoji of a server the bot isn't in. */
+    static String only(String text) {
+        if (FINISHED.matcher(text).matches()) return custom.containsValue(text) ? text : null;
+        return usual(text);
+    }
+
+    /** An emoji character, always written the same way, or null. */
+    static String usual(String text) {
+        Found f = text.isEmpty() ? null : at(text, 0);
+        if (f == null || f.end() != text.length()) return null;
+        StringBuilder s = new StringBuilder();
+        for (String hex : f.file().split("-")) s.appendCodePoint(Integer.parseInt(hex, 16));
+        if (Table.TEXT.containsKey(s.toString().replace(String.valueOf(PICTURE), "")) && s.indexOf(String.valueOf(PICTURE)) < 0) s.append(PICTURE);
+        return s.toString();
+    }
+
+    /** For places that can only show letters: emojis become ":name:". */
+    public static String asNames(String text) {
+        StringBuilder out = new StringBuilder();
+        text = text.replaceAll("<a?(:\\w{2,32}:)\\d{15,21}>", "$1");
+        for (int i = 0; i < text.length(); ) {
+            Found f = at(text, i);
+            if (f == null) {
+                out.appendCodePoint(text.codePointAt(i));
+                i += Character.charCount(text.codePointAt(i));
+                continue;
+            }
+            String name = Names.ALL.get(f.file());
+            out.append(name == null ? "" : ":" + name + ":");
+            i = f.end();
+        }
+        return out.toString();
+    }
+
+    private static final class Names {
+        static final Map<String, String> ALL = new HashMap<>();
+
+        static {
+            groups().values().forEach(l -> l.forEach(c -> ALL.put(c.file(), c.names().get(0))));
+        }
     }
 
     /** Whether {@link #show} would find an emoji. */

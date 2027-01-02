@@ -26,10 +26,12 @@
 | ⏱️ **Countdown everywhere** | Players see it on screen, on the web page and in the server list. |
 | 🌙 **Restarts when empty** | After everyone leaves, the server can restart while nobody is playing. |
 | 💬 **Better chat** | Every message shows the player's head and name. |
+| ↩️ **Replies and reactions** | Answer a message or put an emoji on it, in the game, on the web page and on Discord. |
 | 🎵 **Your song in chat** | `/fm` posts what you're listening to, with its cover. |
 | 🤖 **Discord chat** | Your own bot connects the game's chat to a Discord channel, both ways. |
 | 🌐 **Web page** | Chat, vote, run commands, change settings and download the mod from any browser. |
 | ⚙️ **Settings in the game** | Operators change the server's rules with `/qr settings`. |
+| 🎯 **Choose your features** | Turn off what you don't want with `/qr features`, for your game or the whole server. **Restarts only** keeps just the restarts. |
 | ⬆️ **Updates itself** | New versions download from this page, on the server and for every player. |
 
 ## A closer look
@@ -66,7 +68,7 @@ Type `@` to ping someone, in the game or on the web page, and pick them from the
 
 To hear it in the game when someone pings you on Discord, type `/qr login`, open the link and press **Connect Discord** on the web page. Discord only tells the server your name and account number. This needs one address added to the bot first: the operator who set it up sees it on the web page, and adds it on the bot's **OAuth2** page under **Redirects**. Players who haven't connected are told about it when they join, three times at most. Connected accounts are kept in `config/quietrestart-discord-players.json` on the server.
 
-Your bot also gets commands: `/players` and `/status` for everyone, and `/restart` and `/cancel` for people with **Manage Server** in your Discord server.
+Your bot also gets commands: `/status`, `/players`, `/stats`, `/top`, `/world`, `/vote`, `/mod` and `/help` for everyone, and `/restart`, `/cancel` and `/announce` for people with **Manage Server** in your Discord server.
 
 The token is like a password. It's only kept in `config/quietrestart-discord.properties` on the server and never sent back to anyone, so don't share that file or type the token in chat. If your server is in offline mode, the connection to it isn't encrypted, so you may prefer to put the token in that file yourself, after `token=`.
 
@@ -102,6 +104,7 @@ You only do this once. After that, the mod updates itself.
 | `/qr` | Opens the restart screen | Everyone |
 | `/qr vote`, `/qr withdraw` | Votes, or takes your vote back | Everyone |
 | `/qr settings` | Opens the settings page, with the server's rules for operators | Everyone |
+| `/qr features` | Turns parts of the mod on or off, for your game or, as an operator, the server | Everyone |
 | `/qr changelog` | Shows what changed in every version | Everyone |
 | `/qr login`, `/qr logout` | Gives you a link that logs you in to the web page, or logs you out there | Everyone |
 | `/qr address <address>` | Sets the web page's own address | Operators |
@@ -111,6 +114,8 @@ You only do this once. After that, the mod updates itself.
 | `/qr pause`, `/qr resume` | Turns voting off or on | Operators |
 | `/qr update` | Checks for a new version now | Operators |
 | `/qr discord`, `/qr discord off` | Connects the chat to a Discord channel, or stops it | The operator who connected it |
+| `/qr dms [name]` | Opens your own Discord DMs in the chat, with calls, voice channels and GIFs (test, Windows only). The server never sees your DMs | Everyone |
+| `/msg <name> <text>` | Writes to one person in the game, on the web page, or on Discord if they connected it and are away | Everyone |
 | `/fm login`, `/fm logout` | Links your music with a click, or unlinks it | Everyone |
 | `/fm link <name>` | Links a Last.fm or DJ Scratch name by hand | Everyone |
 | `/fm` | Posts your current song in chat | Everyone |
@@ -135,7 +140,9 @@ On a Linux host, a restart keeps the panel online, so the uptime it shows does n
 | `emptyServer.afterSeconds` | 300 | How long it must be empty first |
 | `emptyServer.onlyAfterPlayersJoined` | true | Skip this if nobody has joined since the last start |
 | `updates.automatic` | true | Download new versions by itself |
+| `updates.beta` | false | The update channel. `true` also gets test versions, `false` only finished ones |
 | `updates.restartServer` | true | Restart the server after an update, with a warning first |
+| `chat.showEarlierMessages` | true | Show players the last messages when they join |
 | `offlineMode.realSkins` | true | With `online-mode=false`, show each player the skin of the account with their name |
 | `hosting.restartThroughHost` | false | Linux only. Close completely and let the host start the server again |
 | `webConsole.enabled` | true | Run the web console |
