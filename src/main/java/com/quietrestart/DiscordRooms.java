@@ -58,6 +58,28 @@ public final class DiscordRooms {
         return DiscordBridge.more().contains(id) ? rooms.computeIfAbsent(id, Room::new) : null;
     }
 
+    /** Only channels of the Discord server that the chat is in. The bot may be in others too, which are nobody's business here. */
+    private static synchronized boolean isHere(Room r) {
+        return DiscordBridge.channel().isEmpty() || !r.guild.isEmpty() && r.guild.equals(DiscordBridge.guild());
+    }
+
+    /** Like {@link #room}, for what players ask for. */
+    private static synchronized Room open(String id) {
+        Room r = room(id);
+        return r != null && isHere(r) ? r : null;
+    }
+
+    /** The channels that players can see. */
+    static List<String> shown() {
+        return inOrder().stream().map(r -> r.id).toList();
+    }
+
+    /** Whether this channel is known to be on another Discord server than {@code guild}. */
+    static synchronized boolean isElsewhere(String id, String guild) {
+        Room r = room(id);
+        return r != null && !r.guild.isEmpty() && !r.guild.equals(guild);
+    }
+
     /** After a new connection. Version numbers go on, so games notice. */
     static synchronized void forget() {
         for (Room r : rooms.values()) {
@@ -107,7 +129,11 @@ public final class DiscordRooms {
 
     /** In the order that Discord shows them. */
     private static synchronized List<Room> inOrder() {
-        return DiscordBridge.more().stream().map(DiscordRooms::room).filter(java.util.Objects::nonNull)
+        for (String id : DiscordBridge.more()) {
+            Room r = room(id);
+            if (r != null && r.guild.isEmpty() && isOn()) load(r); // it can't show before its server is known
+        }
+        return DiscordBridge.more().stream().map(DiscordRooms::room).filter(java.util.Objects::nonNull).filter(DiscordRooms::isHere)
                 .sorted(java.util.Comparator.<Room, String>comparing(r -> r.server, String.CASE_INSENSITIVE_ORDER).thenComparingInt(r -> r.category).thenComparingInt(r -> r.position)).toList();
     }
 
@@ -117,15 +143,12 @@ public final class DiscordRooms {
         if (!guild.isEmpty()) r.guild = guild;
     }
 
-    /** The Discord servers that belong to this Minecraft server: where its chat and its other channels are. */
+    /** The Discord server that belongs to this Minecraft server: where its chat is. Without a chat channel, where its other channels are. */
     private static synchronized List<Long> guilds() {
         if (!DiscordBridge.isReady() || !ConfigEdits.get(QuietRestartConfig.DISCORD_BOT)) return List.of();
         java.util.Set<Long> all = new java.util.LinkedHashSet<>();
         if (DiscordBridge.guild().matches("\\d{1,20}")) all.add(Long.parseUnsignedLong(DiscordBridge.guild()));
-        for (String id : DiscordBridge.more()) {
-            Room r = room(id);
-            if (r != null && r.guild.matches("\\d{1,20}")) all.add(Long.parseUnsignedLong(r.guild));
-        }
+        for (Room r : inOrder()) if (r.guild.matches("\\d{1,20}")) all.add(Long.parseUnsignedLong(r.guild));
         return List.copyOf(all);
     }
 
@@ -134,7 +157,7 @@ public final class DiscordRooms {
             ModNetwork.sendRoom(player, new S2CRoomPacket(List.of(), "", 0, "", List.of(), List.of(), "", false, guilds()));
             return;
         }
-        Room room = room(packet.room());
+        Room room = open(packet.room());
         String note = room == null ? "" : packet.target() != 0L ? change(player.getUUID(), player.getGameProfile().getName(), room, packet.target(), packet.text()) : packet.text().isBlank() ? "" : send(player.getServer(), player.getUUID(), player.getGameProfile().getName(), room, packet.text());
         List<S2CRoomPacket.Room> list = new ArrayList<>();
         synchronized (DiscordRooms.class) {
@@ -158,7 +181,7 @@ public final class DiscordRooms {
     // ---- On the web page, for players who are logged in there ----
 
     static boolean onWeb() {
-        return WebChat.isOn() && isOn() && !DiscordBridge.more().isEmpty();
+        return WebChat.isOn() && isOn() && !shown().isEmpty();
     }
 
     /** The channels, and the messages of one if they changed since {@code version}. */
@@ -176,7 +199,7 @@ public final class DiscordRooms {
                 o.addProperty("server", r.server);
                 list.add(o);
             }
-            Room r = room(id);
+            Room r = open(id);
             if (r == null) return out.toString();
             out.addProperty("room", r.id);
             out.addProperty("version", r.version);
@@ -207,7 +230,7 @@ public final class DiscordRooms {
 
     /** Writes, changes or, with an empty text, deletes. Returns what went wrong, or null. */
     static String fromWeb(MinecraftServer server, WebLogins.User user, String id, String message, String text) {
-        Room r = onWeb() ? room(id) : null;
+        Room r = onWeb() ? open(id) : null;
         if (r == null) return "That channel isn't here any more.";
         if (text.length() > 1900) return "That message is too long.";
         String problem = message.isEmpty() ? send(server, user.id(), user.name(), r, Emojis.finish(text))
@@ -217,7 +240,7 @@ public final class DiscordRooms {
 
     /** The channel's name and its newest messages, once. */
     private static void load(Room r) {
-        if (r.lines != null || System.currentTimeMillis() - r.askedAt < TRY_AGAIN_MS) return;
+        if (r.lines != null && !r.guild.isEmpty() || System.currentTimeMillis() - r.askedAt < TRY_AGAIN_MS) return;
         r.askedAt = System.currentTimeMillis();
         DiscordBridge.post(() -> {
             HttpResponse<String> about = DiscordBridge.call("GET", "/channels/" + r.id, null, true);

@@ -65,6 +65,6 @@ public final class DiscordSetup {
         boolean ready = DiscordBridge.isReady();
         ModNetwork.sendDiscord(player, new S2CDiscordPacket(DiscordBridge.state(), player.getServer().usesAuthentication(),
                 ready ? DiscordBridge.botName() : "", ready ? DiscordBridge.inviteUrl() : "",
-                note.isEmpty() ? DiscordBridge.problem() : note, DiscordBridge.channel(), channels, DiscordBridge.more()));
+                note.isEmpty() ? DiscordBridge.problem() : note, DiscordBridge.channel(), channels, DiscordRooms.shown()));
     }
 }

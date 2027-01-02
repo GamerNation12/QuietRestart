@@ -195,6 +195,18 @@ final class ChatDms {
     }
 
     /** From a message in the chat. */
+    private static final String OPEN = "/qr dms ";
+
+    /** The game sends a clicked command to the server, which doesn't know this one. */
+    private static boolean opens(double mouseX, double mouseY) {
+        var style = Minecraft.getInstance().gui.getChat().getClickedComponentStyleAt(mouseX, mouseY);
+        ClickEvent click = style == null ? null : style.getClickEvent();
+        if (click == null || click.getAction() != ClickEvent.Action.RUN_COMMAND || !click.getValue().matches(OPEN + "\\d{1,19}")) return false;
+        if (GuiStyle.discordDms) openWith(Long.parseUnsignedLong(click.getValue().substring(OPEN.length())));
+        else Minecraft.getInstance().setScreen(new FeaturesScreen(null));
+        return true;
+    }
+
     static void openWith(long id) {
         startHere = true;
         chosen = id;
@@ -214,7 +226,7 @@ final class ChatDms {
                 .append(Component.literal(p.name).withStyle(s -> s.withColor(ChatFormatting.WHITE).withBold(false)))
                 .append(Component.literal(" \u00bb " + Emojis.asNames(said(m)).replace('\n', ' ')).withStyle(s -> s.withColor(0xC9CDD6).withBold(false)))
                 .withStyle(s -> s.withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, hint))
-                        .withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, "/qr dms " + p.id)));
+                        .withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, OPEN + p.id)));
         quietly(line);
     }
 
@@ -223,7 +235,7 @@ final class ChatDms {
         if (Minecraft.getInstance().level == null || active()) return;
         quietly(Component.literal("Call ").withStyle(s -> s.withColor(0x57F287).withBold(true))
                 .append(Component.literal(p.name + " is calling you on Discord. Click to answer").withStyle(s -> s.withColor(ChatFormatting.WHITE).withBold(false)))
-                .withStyle(s -> s.withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, "/qr dms " + p.id))));
+                .withStyle(s -> s.withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, OPEN + p.id))));
     }
 
     private static void quietly(Component line) {
@@ -1329,7 +1341,8 @@ final class ChatDms {
     @SubscribeEvent(priority = EventPriority.HIGH)
     public static void onClick(ScreenEvent.MouseButtonPressed.Pre event) {
         if (event.getScreen() != screen || ChatPicker.covers(event.getMouseX(), event.getMouseY())) return;
-        if (clicked(event.getMouseX(), event.getMouseY(), event.getButton())) event.setCanceled(true);
+        if (clicked(event.getMouseX(), event.getMouseY(), event.getButton())
+                || !active() && event.getButton() == 0 && opens(event.getMouseX(), event.getMouseY())) event.setCanceled(true);
     }
 
     @SubscribeEvent(priority = EventPriority.HIGH)

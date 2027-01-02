@@ -153,9 +153,15 @@ final class DiscordScreen extends Screen {
         return true;
     }
 
+    /** Only channels on the same Discord server as the chat can be on the Servers page. */
+    private boolean canTick(S2CDiscordPacket.Channel c) {
+        if (now.more() == null || c.id().equals(now.channel())) return false;
+        return now.more().contains(c.id()) || now.channels().stream().filter(o -> o.id().equals(now.channel())).allMatch(o -> o.server().equals(c.server()));
+    }
+
     /** The little box at the end of a row, for the Servers page. */
     private boolean onMore(S2CDiscordPacket.Channel c, double mouseX) {
-        return c != null && now.more() != null && !c.id().equals(now.channel()) && mouseX >= px + WIDTH - PAD - 19;
+        return c != null && canTick(c) && mouseX >= px + WIDTH - PAD - 19;
     }
 
     @Override
@@ -218,7 +224,7 @@ final class DiscordScreen extends Screen {
             if (chosen) g.fill(left + 1, y, right - 1, y + ROW, t.accent);
             else if (c == hovered) g.fill(left + 1, y, right - 1, y + ROW, t.button);
             String server = GuiStyle.ellipsize(font, c.server(), 80);
-            if (now.more() != null && !chosen) {
+            if (canTick(c)) {
                 boolean on = now.more().contains(c.id());
                 GuiStyle.box(g, right - 16, y + 2, 10, 10, on ? t.accent : t.panel, on ? t.accent : t.panel, c == hovered && onMore(c, mouseX) ? t.accent : t.line);
                 if (on) g.drawCenteredString(font, "+", right - 11, y + 3, t.onAccent);

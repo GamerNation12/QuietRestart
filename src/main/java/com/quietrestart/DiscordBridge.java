@@ -326,6 +326,13 @@ final class DiscordBridge {
             List<String> now = new ArrayList<>(settings.more());
             if (!now.remove(channel)) {
                 if (!channel.matches("\\d{5,25}") || channel.equals(settings.channel())) return "That's already the chat's channel.";
+                if (!settings.channel().isEmpty()) {
+                    HttpResponse<String> res = call("GET", "/channels/" + channel, null, true);
+                    if (res.statusCode() == 200 && !text(JsonParser.parseString(res.body()).getAsJsonObject(), "guild_id").equals(guild)) {
+                        return "That channel is on another Discord server than the chat.";
+                    }
+                    now.removeIf(id -> DiscordRooms.isElsewhere(id, guild)); // from before, and they don't show any more
+                }
                 if (now.size() >= DiscordSettings.MAX_MORE) return "That's the most channels there can be.";
                 if (call("GET", "/channels/" + channel + "/messages?limit=1", null, true).statusCode() != 200) {
                     return "The bot can't read that channel. Allow View Channel and Read Message History for it there.";
@@ -334,6 +341,7 @@ final class DiscordBridge {
             }
             settings = settings.withMore(now);
             settings.save();
+            DiscordRooms.loadAll();
             return "";
         });
     }
